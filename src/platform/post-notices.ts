@@ -11,7 +11,7 @@ export async function notifyPost(tx:any,post:any){const followers=await tx.userF
 export async function announcePost(tx:any,post:any){
  // An unpublished post (is_public=false) keeps its notice held until the author or an operator publishes it again (2026-11-07).
  const pending=!post.is_public||!await postMediaReady(tx,post.id);if(!pending)await notifyPost(tx,post);
- if(pending!==!!post.notify_pending)await tx.posting.update({where:{id:post.id},data:{notify_pending:pending}});
+ if(pending!==!!post.notify_pending)await tx.$executeRaw`UPDATE postings SET notify_pending=${pending} WHERE id=${post.id}`/* 2026-11-22: keeps 최근 수정 */;
 }
 /** Worker loop: announce held posts whose media has finished. Returns how many were announced. */
 export async function releaseHeldNotices(db:any){
@@ -20,7 +20,7 @@ export async function releaseHeldNotices(db:any){
   await db.$transaction(async(tx:any)=>{
    await tx.$queryRaw`SELECT id FROM postings WHERE id=${id} FOR UPDATE`;
    const post=await tx.posting.findUnique({where:{id}});if(!post?.notify_pending||post.status!=='PUBLISHED'||post.is_deleted||!post.is_public||!await postMediaReady(tx,id))return;
-   await notifyPost(tx,post);await tx.posting.update({where:{id},data:{notify_pending:false}});count++;
+   await notifyPost(tx,post);await tx.$executeRaw`UPDATE postings SET notify_pending=false WHERE id=${id}`/* 2026-11-22: keeps 최근 수정 */;count++;
   });
  }
  return count;
