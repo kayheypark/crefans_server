@@ -418,6 +418,18 @@ test('2026-11-22 face library reference transfers facial features; a library pho
  reset();await photos.edit(who,base({sourceId:target,kind:'combined',editKinds:['outfit','makeup','expression','pose','background','camera','lens','body','face'],prompt:'가슴 크기는 조금 작게, 키 비율은 조금 크게',libraryIds:[face]}),await mask());assert.equal(calls.filter(x=>x.kind==='edit').length,1,'all nine kinds may be combined');
 });
 
+test('2026-11-22 the library photo chosen as edit target is remembered per member and re-checked',async()=>{
+ const who=await makeCreator('src_'+tag),other=await makeCreator('src2_'+tag);for(const id of [who,other])await db.aiPhotoGrant.create({data:{creator_user_id:id,reason:'편집 대상 QA'}});
+ const target=await media(who),plain=await media(who),foreign=await media(other);
+ assert.deepEqual(await photos.librarySource(who),{item:null});
+ await assert.rejects(photos.rememberLibrarySource(who,{id:plain}),code('LIBRARY_ASSET_NOT_FOUND'),'only saved library photos');
+ await photos.saveLibrary(other,{id:foreign,title:'남의 사진',category:'pose'});await assert.rejects(photos.rememberLibrarySource(who,{id:foreign}),code('LIBRARY_ASSET_NOT_FOUND'));
+ await photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'face'});assert.equal((await photos.rememberLibrarySource(who,{id:target})).item.id,target);
+ assert.equal((await photos.librarySource(who)).item.id,target);assert.deepEqual(await photos.librarySource(other),{item:null});
+ await photos.saveLibrary(who,{id:target,remove:true});assert.deepEqual(await photos.librarySource(who),{item:null},'removed from the library -> not offered');
+ await photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'face'});await photos.rememberLibrarySource(who,{id:null});assert.deepEqual(await photos.librarySource(who),{item:null});
+});
+
 const floorPose='바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.';
 const compositeRequest=sourceId=>base({
  sourceId,mode:'cosplay',kind:'combined',style:'cosplay',editKinds:['outfit','pose'],costumeIds:['d63f76'],

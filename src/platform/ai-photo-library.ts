@@ -36,3 +36,18 @@ export async function photoLibraryReferences(db:any,sub:string,raw:unknown,kinds
   if(categories.has(asset.category)||!kinds.includes(asset.category))reject(400,'INVALID_LIBRARY_REFERENCES','분류마다 사진 한 장을 선택하고 편집 항목을 확인해 주세요.');categories.add(asset.category);return libraryAsset(row);
  });
 }
+// 2026-11-22 user request: the library photo last chosen with "이 사진 편집하기" opens as the AI edit target next time.
+// Kept per member in platform_settings (any device, no schema change); only the media id is stored and it is re-checked on read.
+const sourceKey=(sub:string)=>`ai-photo-source:${sub}`;
+const libraryMedia=(db:any,sub:string,id:string)=>db.media.findFirst({where:{id,user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',AND:[{metadata:{path:'$.aiLibrary.active',equals:true}}]}});
+export async function recentLibrarySource(db:any,sub:string){
+ const id=((await db.platformSetting.findUnique({where:{key:sourceKey(sub)}}))?.value as any)?.id;
+ const row=typeof id==='string'?await libraryMedia(db,sub,id):null;return {item:row?libraryAsset(row):null};
+}
+export async function rememberLibrarySource(db:any,sub:string,input:any){
+ const id=input?.id,key=sourceKey(sub);
+ if(id===null){await db.platformSetting.deleteMany({where:{key}});return {item:null};}
+ if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_LIBRARY_ASSET','사진을 다시 선택해 주세요.');
+ const row=await libraryMedia(db,sub,id);if(!row)reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
+ await db.platformSetting.upsert({where:{key},create:{key,value:{id},updated_by:sub},update:{value:{id},updated_by:sub}});return {item:libraryAsset(row)};
+}

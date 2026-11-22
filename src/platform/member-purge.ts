@@ -30,6 +30,7 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
   // marker makes them ordinary unused photos, so the same daily cleanup deletes them (privacy policy §7). Unsaved AI results
   // were never exempt and already go through that cleanup.
   for(const m of await tx.media.findMany({where:{user_sub:id,metadata:{path:'$.aiLibrary.active',equals:true}},select:{id:true,metadata:true}}))await tx.media.update({where:{id:m.id},data:{metadata:{...m.metadata,aiLibrary:{active:false}}}});
+  await tx.platformSetting.deleteMany({where:{key:`ai-photo-source:${id}`}}); // 2026-11-22: remembered edit-target library photo
   await tx.creator.updateMany({where:{user_id:id},data:{display_name:WITHDRAWN_NAME,handle:null,about:null,links:Prisma.DbNull,avatar:null,cover:null}});
   await tx.userProfile.deleteMany({where:{user_id:id}});
   await tx.settlementAccount.updateMany({where:{creator_id:id},data:{account_encrypted:null,holder_alias:'',verified:false}});
