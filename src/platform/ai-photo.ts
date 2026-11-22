@@ -1,4 +1,4 @@
-import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
+import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
 import {heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
 import {paidPhotoCount} from './ai-shop';
 import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-usage';
@@ -234,6 +234,8 @@ export class AiPhotoService{
  }
  async library(sub:string,query:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return listPhotoLibrary(this.service.db,sub,query);}
  async saveLibrary(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return savePhotoLibrary(this.service.db,sub,input);}
+ async librarySource(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return recentLibrarySource(this.service.db,sub);}
+ async rememberLibrarySource(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return rememberLibrarySource(this.service.db,sub,input);}
  async crop(sub:string,input:any){
   await this.service.member(sub);
   const bytes=await this.source(sub,input?.sourceId);
@@ -405,6 +407,8 @@ export class AiPhotoController{
  constructor(private photos:AiPhotoService){}
  @Get('library') library(@Req() req:any,@Query() query:any){return this.photos.library(req.user.sub,query);}
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
+ @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
+ @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
