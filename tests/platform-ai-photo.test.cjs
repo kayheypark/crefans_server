@@ -407,6 +407,17 @@ test('library photos are real image references, individually moderated and numbe
  reset();flags=[false,true];const before=(await photos.quota(who)).remaining;await assert.rejects(photos.edit(who,base({sourceId:original,kind:'background',libraryIds:[background]})),code('UNSAFE_INPUT'));assert.equal(calls.filter(x=>x.kind==='edit').length,0);assert.equal((await photos.quota(who)).remaining,before-1,'existing unsafe-input charging policy is preserved');
 });
 
+test('2026-11-22 face library reference transfers facial features; a library photo can be the edit source itself',async()=>{
+ reset();const who=await makeCreator('face_'+tag);await db.aiPhotoGrant.create({data:{creator_user_id:who,reason:'얼굴 참고 QA'}});const target=await media(who),face=await media(who,500,700);
+ await photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'pose'});await photos.saveLibrary(who,{id:face,title:'얼굴',category:'face'});
+ assert.equal((await photos.library(who,{category:'face'})).items[0].id,face);
+ await photos.edit(who,base({sourceId:target,kind:'face',libraryIds:[face]}));
+ const single=calls.find(x=>x.kind==='edit');assert.equal(single.images.length,2);assert.match(single.fields.prompt,/Change only the facial features/);assert.match(single.fields.prompt,/Image 2 is a personal face reference/);assert.doesNotMatch(single.fields.prompt,/facial structure, identity, age, body shape and skin tone exactly the same/);
+ reset();await photos.edit(who,base({sourceId:target,kind:'combined',editKinds:['face','background'],prompt:'바다 배경',libraryIds:[face]}));
+ const combined=calls.find(x=>x.kind==='edit');assert.match(combined.fields.prompt,/Face: apply the facial features/);assert.match(combined.fields.prompt,/Apply the facial features from the personal face reference/);
+ reset();await photos.edit(who,base({sourceId:target,kind:'combined',editKinds:['outfit','makeup','expression','pose','background','camera','lens','body','face'],prompt:'가슴 크기는 조금 작게, 키 비율은 조금 크게',libraryIds:[face]}),await mask());assert.equal(calls.filter(x=>x.kind==='edit').length,1,'all nine kinds may be combined');
+});
+
 const floorPose='바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.';
 const compositeRequest=sourceId=>base({
  sourceId,mode:'cosplay',kind:'combined',style:'cosplay',editKinds:['outfit','pose'],costumeIds:['d63f76'],
