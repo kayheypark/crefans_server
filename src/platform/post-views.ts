@@ -34,7 +34,8 @@ export async function recordPostView(service:PlatformService,id:string,input:any
   await tx.postViewWindow.upsert({where:{posting_id_visitor_hash:key},create:{...key,flags:delta.flags,expires_at:expires},update:{flags:delta.flags,expires_at:expires}});
   const counters={...delta.counters,...(fresh?{visits:1}:{})};
   await tx.postMetric.upsert({where:{posting_id:id},create:{posting_id:id,...counters},update:Object.fromEntries(Object.entries(counters).map(([key,n])=>[key,{increment:n}]))});
-  if(delta.counted)await tx.posting.update({where:{id},data:{total_view_count:{increment:1}}});
+  // 2026-11-22: counting a view must not change the post's 최근 수정 (updated_at), so this bypasses Prisma @updatedAt.
+  if(delta.counted)await tx.$executeRaw`UPDATE postings SET total_view_count=total_view_count+1 WHERE id=${id}`;
   return{recorded:true,views:post.total_view_count+(delta.counted?1:0)};
  });
 }

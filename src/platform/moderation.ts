@@ -27,7 +27,7 @@ export async function moderatePost(db:any,admin:any,id:string,input:any){
   if(!post||post.is_deleted)reject(404,'POST_NOT_FOUND','게시물을 찾을 수 없습니다.');
   if(!!post.hidden_at===input.hidden)return{message:input.hidden?'이미 숨긴 게시물입니다.':'숨기지 않은 게시물입니다.'};
   // Hiding is itself a review decision, so the post leaves the review queue.
-  await tx.posting.update({where:{id},data:input.hidden?{hidden_at:new Date(),hidden_reason:reason,hidden_by:admin.id,reviewed_at:new Date(),reviewed_by:admin.id}:{hidden_at:null,hidden_reason:null,hidden_by:null}});
+  /* 2026-11-22: an operator hide/unhide is not the author's edit, so 최근 수정 (updated_at) stays */if(input.hidden){const at=new Date();await tx.$executeRaw`UPDATE postings SET hidden_at=${at},hidden_reason=${reason},hidden_by=${admin.id},reviewed_at=${at},reviewed_by=${admin.id} WHERE id=${id}`;}else await tx.$executeRaw`UPDATE postings SET hidden_at=NULL,hidden_reason=NULL,hidden_by=NULL WHERE id=${id}`;
   const row=await record(tx,'POST',id,input.hidden?'post.hidden':'post.unhidden',reason,admin,null,publicReason);
   await tell(tx,row,post.user_sub,input.hidden?'운영 정책에 따라 게시물이 숨겨졌습니다.':'게시물 숨김이 해제되었습니다.',`/post/${id}`,[['조치',input.hidden?'게시물 숨김':'게시물 숨김 해제'],['게시물',post.title||'(제목 없음)']],publicReason);
   await appendAudit(tx,{category:'admin',action:input.hidden?'admin.post_hidden':'admin.post_unhidden',entityId:id,data:{targetId:id,memberId:post.user_sub}});
@@ -44,7 +44,7 @@ export async function moderateComment(db:any,admin:any,id:string,input:any){
   if(!comment||comment.is_deleted)reject(404,'COMMENT_NOT_FOUND','댓글을 찾을 수 없습니다.');
   if(comment.hidden===input.hidden)return{message:input.hidden?'이미 숨긴 댓글입니다.':'숨기지 않은 댓글입니다.'};
   await tx.comment.update({where:{id},data:{hidden:input.hidden}});
-  await tx.posting.update({where:{id:comment.posting_id},data:{comment_count:input.hidden?{decrement:1}:{increment:1}}});
+  await tx.$executeRaw`UPDATE postings SET comment_count=comment_count+${input.hidden?-1:1} WHERE id=${comment.posting_id}`/* 2026-11-22: keeps 최근 수정 */;
   const row=await record(tx,'COMMENT',id,input.hidden?'comment.hidden':'comment.unhidden',reason,admin,null,publicReason);
   await tell(tx,row,comment.author_id,input.hidden?'운영 정책에 따라 댓글이 숨겨졌습니다.':'댓글 숨김이 해제되었습니다.',`/post/${comment.posting_id}`,[['조치',input.hidden?'댓글 숨김':'댓글 숨김 해제'],['댓글',String(comment.content).slice(0,60)]],publicReason);
   await appendAudit(tx,{category:'admin',action:input.hidden?'admin.comment_hidden':'admin.comment_unhidden',entityId:id,data:{targetId:id,memberId:comment.author_id,postId:comment.posting_id}});
@@ -58,7 +58,7 @@ export async function reviewPost(db:any,admin:any,id:string){
   const post=await tx.posting.findUnique({where:{id}});
   if(!post||post.is_deleted)reject(404,'POST_NOT_FOUND','게시물을 찾을 수 없습니다.');
   if(post.reviewed_at)return{message:'이미 검수한 게시물입니다.'};
-  await tx.posting.update({where:{id},data:{reviewed_at:new Date(),reviewed_by:admin.id}});
+  await tx.$executeRaw`UPDATE postings SET reviewed_at=${new Date()},reviewed_by=${admin.id} WHERE id=${id}`/* 2026-11-22: keeps 최근 수정 */;
   await record(tx,'POST',id,'post.reviewed','검수 완료',admin);
   return{message:'검수 완료로 표시했습니다.'};
  });
