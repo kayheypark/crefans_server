@@ -25,18 +25,19 @@ test('input: whole stars 1–5, one of three choices, words optional and at most
  assert.deepEqual(reviews.reviewInput({rating:1,sentiment:'bad'}),{rating:1,sentiment:'bad',comment:null});
 });
 
-test('member: no review before a success; one per successful photo; 20 hearts each inside the daily cap of 100',async()=>{
+test('member: no review before a success; 2026-11-22 once a KST day (not once per photo); 20 hearts inside the daily cap',async()=>{
  const m=await member();
  assert.equal((await reviews.reviewStatus(db,m)).eligible,false,'no photo yet');
  await assert.rejects(send(m,{rating:5,sentiment:'good'}),code('REVIEW_NOT_AVAILABLE'));
  await made(m);assert.equal((await reviews.reviewStatus(db,m)).eligible,true);
  const first=await send(m,{rating:4,sentiment:'good',comment:'예뻐요'});assert.equal(first.hearts,20);assert.deepEqual(first.wallet,{hearts:20,credits:0});
- assert.equal((await reviews.reviewStatus(db,m)).eligible,false,'one per photo');await assert.rejects(send(m,{rating:4,sentiment:'good'}),code('REVIEW_NOT_AVAILABLE'));
  const row=await db.aiPhotoReview.findUnique({where:{id:first.id}});assert.deepEqual([row.rating,row.sentiment,row.comment,row.guest,row.reward_hearts],[4,'good','예뻐요',false,20]);
- for(let i=0;i<6;i++)await made(m);
- const got=[];for(let i=0;i<6;i++)got.push((await send(m,{rating:3,sentiment:'unsure'})).hearts);
- assert.deepEqual(got,[20,20,20,20,0,0],'100 a day including the first review');
- assert.equal((await db.aiHeartWallet.findUnique({where:{user_id:m}})).credits,10,'100 hearts became 10 credits');
+ for(let i=0;i<3;i++)await made(m);
+ assert.equal((await reviews.reviewStatus(db,m)).eligible,false,'once a day even after more photos');
+ await assert.rejects(send(m,{rating:4,sentiment:'good'}),err=>err?.getResponse?.()?.code==='REVIEW_NOT_AVAILABLE'&&/오늘은 이미/.test(err.getResponse().message));
+ await db.aiPhotoReview.update({where:{id:first.id},data:{created_at:new Date(Date.now()-36*3600000)}});
+ assert.equal((await reviews.reviewStatus(db,m)).eligible,true,'a review from an earlier KST day does not block today');
+ assert.equal((await send(m,{rating:3,sentiment:'unsure'})).hearts,20);assert.equal((await reviews.reviewStatus(db,m)).eligible,false);
 });
 
 test('visitor: once a KST day after a success; reward is the guest heart credit (0.5)',async()=>{

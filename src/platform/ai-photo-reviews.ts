@@ -9,6 +9,8 @@ import {requestContext} from './request-context';
 // 좋아요/별로예요/잘 모르겠어요, optional words) instead of the heart game. Reward: members 20 hearts (inside the daily heart cap),
 // signed-out visitors the same credit as a full heart game (guest-policy grantGuestHeartReward, shared daily limit).
 // User decision (same day): visitors review once a KST day; members once per successful photo.
+// 2026-11-22 user report: members saw the review on almost every try (every unreviewed AI photo, crops included, counted).
+// Now members also review at most once a KST day.
 export const REVIEW_HEARTS=20,REVIEW_COMMENT_MAX=500,REVIEW_SENTIMENTS=['good','bad','unsure'] as const;
 const kstDay=(now=Date.now())=>new Date(now+9*3600000).toISOString().slice(0,10);
 const aiMedia=(db:any,user:string)=>db.media.count({where:{user_sub:user,metadata:{path:'$.aiGenerated',equals:true}}});
@@ -17,7 +19,7 @@ const aiMedia=(db:any,user:string)=>db.media.count({where:{user_sub:user,metadat
 export async function reviewStatus(db:any,user:string){
  const made=await aiMedia(db,user);if(!made)return{eligible:false};
  if(isGuestId(user)){const today=await db.aiPhotoReview.findUnique({where:{user_id_guest_day:{user_id:user,guest_day:new Date(kstDay()+'T00:00:00Z')}}});return{eligible:!today,rewardTickets:0.5};}
- const reviews=await db.aiPhotoReview.count({where:{user_id:user}});return{eligible:reviews<made,rewardHearts:REVIEW_HEARTS};
+ const today=await db.aiPhotoReview.count({where:{user_id:user,created_at:{gte:new Date(`${kstDay()}T00:00:00+09:00`)}}});return{eligible:!today,rewardHearts:REVIEW_HEARTS};
 }
 
 export function reviewInput(input:any){
@@ -33,7 +35,7 @@ export async function submitReview(db:any,user:string,input:any){
  const review=reviewInput(input),guest=isGuestId(user);
  return db.$transaction(async(tx:any)=>{
   await lockHeartUser(tx,user);
-  if(!(await reviewStatus(tx,user)).eligible)reject(409,'REVIEW_NOT_AVAILABLE',guest?'오늘은 이미 리뷰를 남겼어요.':'사진을 만든 뒤에 리뷰를 남길 수 있어요.');
+  if(!(await reviewStatus(tx,user)).eligible)reject(409,'REVIEW_NOT_AVAILABLE',await aiMedia(tx,user)?'오늘은 이미 리뷰를 남겼어요.':'사진을 만든 뒤에 리뷰를 남길 수 있어요.');
   let hearts=0,tickets=0,capped=false,wallet:any=null;
   if(guest){tickets=await grantGuestHeartReward(tx,user,guestIpHashFromEnv(requestContext.getStore()?.ip));capped=!tickets;}
   else{
