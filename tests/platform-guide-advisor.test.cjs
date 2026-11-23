@@ -206,23 +206,25 @@ test('fusion keeps sections found by either search, both-found first',()=>{
  assert.deepEqual(fuse([[{chunk:a},{chunk:b}],[{chunk:b},{chunk:c}]]).map(r=>r.chunk),[b,a,c]);
  assert.deepEqual(fuse([[],[]]),[]);
 });
-test('CORS: guide origin only on the advisor route, without credentials; service routes never admit the guide',async()=>{
+test('CORS: guide origin only on the advisor route, with credentials (2026-11-24); service routes never admit the guide',async()=>{
  const ok=await preflight('/api/v1/guide/advisor',GUIDE);
- assert.equal(ok.headers.get('access-control-allow-origin'),GUIDE);assert.equal(ok.headers.get('access-control-allow-credentials'),null);
- for(const origin of[SERVICE,'https://evil.example'])assert.equal((await preflight('/api/v1/guide/advisor',origin)).headers.get('access-control-allow-origin'),null,origin);
+ assert.equal(ok.headers.get('access-control-allow-origin'),GUIDE);assert.equal(ok.headers.get('access-control-allow-credentials'),'true');assert.match(ok.headers.get('vary')||'',/Origin/);
+ for(const origin of[SERVICE,ADMIN,'https://evil.example','https://guide.crefans.com.evil.example','http://guide.crefans.com','null']){const r=await preflight('/api/v1/guide/advisor',origin);assert.equal(r.headers.get('access-control-allow-origin'),null,origin);assert.equal(r.headers.get('access-control-allow-credentials'),null,origin);}
  assert.equal((await preflight('/api/v1/me',GUIDE)).headers.get('access-control-allow-origin'),null);
+ // Every other route keeps the service boundary: the guide origin is never admitted, with or without credentials.
+ for(const path of['/api/v1/me','/api/v1/bootstrap','/api/v1/guest/session','/api/v1/support/tickets','/api/v1/admin/me','/api/v1/guide/advisor-logs','/api/v1/guide']){const r=await preflight(path,GUIDE);assert.equal(r.headers.get('access-control-allow-origin'),null,path);}
  const service=await preflight('/api/v1/me',SERVICE);assert.equal(service.headers.get('access-control-allow-origin'),SERVICE);assert.equal(service.headers.get('access-control-allow-credentials'),'true');
 });
 test('HTTP: guide and same-origin service POST answer in the common envelope; console, other or missing origins are refused',async()=>{
  const res=await post(GUIDE),body=await res.json();
- assert.equal(res.status,201);assert.equal(body.success,true);assert.equal(body.data.found,true);assert.equal(res.headers.get('access-control-allow-origin'),GUIDE);
+ assert.equal(res.status,201);assert.equal(body.success,true);assert.equal(body.data.found,true);assert.equal(res.headers.get('access-control-allow-origin'),GUIDE);assert.equal(res.headers.get('access-control-allow-credentials'),'true');assert.match(res.headers.get('vary')||'',/Origin/);
  {const r=await post(SERVICE),b=await r.json();assert.equal(r.status,201);assert.equal(b.success,true);}
  for(const origin of[ADMIN,'https://evil.example',undefined]){const r=await post(origin);assert.equal(r.status,403,String(origin));assert.equal((await r.json()).errorCode,'INVALID_ORIGIN');}
  const long=await post(GUIDE,{question:'환'.repeat(501)});assert.equal(long.status,400);assert.equal((await long.json()).errorCode,'INVALID_INPUT');
 });
 test('equivalent Express paths keep the same advisor origin and CORS boundary',async()=>{
  for(const path of ['/api/v1/guide/advisor/','/API/v1/guide/ADVISOR']){
-  const allowed=await preflight(path,GUIDE);assert.equal(allowed.headers.get('access-control-allow-origin'),GUIDE);assert.equal(allowed.headers.get('access-control-allow-credentials'),null);
+  const allowed=await preflight(path,GUIDE);assert.equal(allowed.headers.get('access-control-allow-origin'),GUIDE);assert.equal(allowed.headers.get('access-control-allow-credentials'),'true');
   for(const origin of [undefined,ADMIN]){
    const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(origin?{Origin:origin}:{})},body:JSON.stringify({question:'환불 기준'})});
    assert.equal(r.status,403,path+' '+origin);

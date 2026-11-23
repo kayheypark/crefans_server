@@ -159,8 +159,9 @@ export function legalChunks(service=new LegalDocumentsService()):Chunk[]{
 }
 
 // Question log (2026-11-24): who asked. source comes from the request Origin; member and guest only from this site's own cookies,
-// which reach the server from the service page (same origin). The guide calls without credentials (CORS below), so its rows
-// carry only the hashed browser id (client_key) and ip_hash.
+// which reach the server from the service page (same origin) and, since the credentialed advisor CORS (middleware.ts, same
+// day), from guide.crefans.com too (same site, SameSite=Lax cookies are sent). Without cookies a row keeps only the hashed
+// browser id (client_key) and ip_hash.
 export type AdvisorAsker={source:'guide'|'service';memberId?:string|null;guestId?:string|null;ipHash?:string|null};
 type AdvisorTrace={question?:string;client?:string;modelAnswer?:string};
 const REFUSED=new Set(['PERSONAL_DATA','OUT_OF_SCOPE','UNSAFE_INPUT']);

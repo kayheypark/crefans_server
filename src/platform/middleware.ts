@@ -10,7 +10,7 @@ export const originList=(value:string|undefined,fallback:string)=>(value||fallba
 export function originGuard(origins:string[],adminOrigins:string[],guideOrigins:string[]=[]){
  const consoleOrigins=adminOrigins.length?adminOrigins:origins,fanOrigins=origins.filter(o=>!adminOrigins.includes(o));
  return (req:any,res:any,next:any)=>{
-  // The guide advisor is the only route the static guide may call (credential-less CORS below). The fan service
+  // The guide advisor is the only route the static guide may call (credentialed CORS below, 2026-11-24). The fan service
   // calls it same-origin from its support page (2026-11-08); the console origin is never accepted here.
   if(isGuideAdvisorPath(req.path)&&req.method!=='OPTIONS')return [...guideOrigins,...fanOrigins].includes(req.get('Origin'))?next():res.status(403).json(fail('허용되지 않은 요청입니다.','INVALID_ORIGIN'));
   if(req.path==='/api/v1/identity/callback'||req.path==='/api/v1/marketing/unsubscribe'||['GET','HEAD','OPTIONS'].includes(req.method))return next();
@@ -21,10 +21,15 @@ export function originGuard(origins:string[],adminOrigins:string[],guideOrigins:
  };
 }
 
-// Per-request CORS: the guide origin gets a credential-less POST on the advisor route only; every other route keeps the service list.
+// Per-request CORS: every route but the advisor keeps the service list. The advisor route admits only an exact GUIDE_ORIGINS
+// entry, and since 2026-11-24 (user decision) with credentials, so a signed-in member's or guest trial's cookies link the
+// guide's question log (guide-advisor.ts asker). The matched Origin is echoed (never "*", Vary: Origin); any other Origin gets
+// no CORS headers at all. Its POST still needs that Origin (originGuard above), and it only reads the session to log who asked.
 export function corsOptions(origins:string[],guideOrigins:string[]){
+ const guide=guideOrigins.filter(o=>o!=='*');
  return (req:any,callback:(error:Error|null,options:any)=>void)=>{
-  const path=String(req.originalUrl||req.url||'').split('?')[0];
-  callback(null,isGuideAdvisorPath(path)?{origin:guideOrigins,credentials:false,methods:['POST'],allowedHeaders:['Content-Type'],maxAge:600}:{origin:origins,credentials:true,exposedHeaders:['X-Request-ID']});
+  const path=String(req.originalUrl||req.url||'').split('?')[0],origin=req.headers?.origin;
+  if(isGuideAdvisorPath(path))return callback(null,guide.includes(origin)?{origin,credentials:true,methods:['POST'],allowedHeaders:['Content-Type'],maxAge:600}:{origin:false});
+  callback(null,{origin:origins,credentials:true,exposedHeaders:['X-Request-ID']});
  };
 }
