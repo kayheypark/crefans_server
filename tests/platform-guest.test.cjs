@@ -309,3 +309,39 @@ test('admin AI trial favorites are per operator, filter the list, and combine wi
   await assert.rejects(setTrialFavorite(db,viewer,g1.id,true),e=>e.getStatus?.()===403);
  }finally{await db.platformSetting.deleteMany({where:{key:{in:['admin-fav:ai-trial:'+a.id,'admin-fav:ai-trial:'+b.id]}}});}
 });
+
+// 2026-11-23 user request: the trial list shows an IP, the detail every IP seen, and the console searches by an exact IP
+// (IPv4, IPv6 in any spelling, IPv4-mapped IPv6). The operator's own reads (category admin) never count as the trial's IP.
+test('admin AI trial IP: list IP with fallback, detail IP list, exact IP search, admin rows excluded',async()=>{
+ const {listAiTrials,aiTrialDetail}=require('../dist/src/platform/admin-ai-trials');
+ const config=app.get(require('@nestjs/config').ConfigService),admin={id:'ip-'+tag,role:'SUPER_ADMIN',is_active:true};
+ const r=()=>crypto.randomInt(1,255),v4=`198.18.${r()}.${r()}`,later=`198.19.${r()}.${r()}`,fallback=`198.19.${r()}.${r()}`,operator=`198.18.${r()}.${r()}`;
+ const hex=crypto.randomBytes(2).toString('hex').replace(/^0+/,'')||'1',v6=`2001:db8:${hex}::7`;
+ const startAt=async ip=>{const b=browser();await requestContext.run({ip,peerIp:ip,requestId:crypto.randomUUID()},()=>guestsService.start(b.req,b.res,{consent:true,version:GUEST_CONSENT_VERSION}));const id=guestFromRequest(b.req);guests.push(id);return id;};
+ const g4=await startAt(v4),g6=await startAt(v6),none=(await startGuest()).id;
+ const row=(action,extra)=>({category:'business',action,level:'info',release:'test',environment:'test',metadata:{},...extra});
+ await db.platformAuditLog.createMany({data:[
+  row('ai-photo.succeeded',{actor_id:g4,ip:later,occurred_at:new Date(Date.now()+1000)}),
+  row('ai-photo.failed',{actor_id:none,ip:fallback}),
+  {...row('admin.ai_trial_viewed',{entity_id:g4,ip:operator}),category:'admin'},
+ ]});
+ const ids=async q=>(await listAiTrials(db,admin,{q})).items.map(i=>i.id);
+ assert.deepEqual(await ids(v4),[g4],'IPv4');
+ assert.deepEqual(await ids(' ::FFFF:'+v4+' '),[g4],'IPv4-mapped IPv6 finds the IPv4 trial');
+ assert.deepEqual(await ids(`2001:0DB8:${hex.padStart(4,'0').toUpperCase()}:0:0:0:0:7`),[g6],'IPv6 in an expanded, upper-case spelling');
+ assert.deepEqual(await ids(later),[g4],'any of the trial’s own rows counts');
+ assert.deepEqual(await ids(fallback),[none]);
+ assert.deepEqual(await ids(operator),[],'the operator’s read of a trial is not the trial’s IP');
+ assert.deepEqual(await ids('198.18.255.254'),[],'an unknown IP finds nothing');
+ for(const q of ['198.18.1','198.18.1.1.1','2001:db8::zz','198.18.1.1/24','198.18','fe80::1%en0'])await assert.rejects(listAiTrials(db,admin,{q}),code('AI_TRIAL_QUERY_INVALID'),q);
+ await assert.rejects(listAiTrials(db,admin,{q:'hello'}),e=>e.getResponse?.().message==='체험 번호, PostHog 세션·방문자 번호, IP 주소를 입력해 주세요.');
+
+ const listed=new Map((await listAiTrials(db,admin,{})).items.map(i=>[i.id,i.ip]));
+ assert.equal(listed.get(g4),v4,'the first consent IP, not a later one');assert.equal(listed.get(g6),v6);
+ assert.equal(listed.get(none),fallback,'no consent IP → the trial’s latest row with an IP');
+
+ const detail=await aiTrialDetail(db,admin,g4,config);
+ assert.deepEqual(detail.ips.map(x=>[x.ip,x.count]),[[later,1],[v4,1]],'distinct IPs, newest first, operator IP excluded');
+ assert.ok(detail.ips.every(x=>x.firstAt&&x.lastAt));
+ assert.deepEqual((await aiTrialDetail(db,admin,g6,config)).ips.map(x=>x.ip),[v6]);
+});

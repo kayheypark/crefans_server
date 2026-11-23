@@ -6,6 +6,7 @@ import {reject} from './http';
 import {GUEST_PREFIX} from './guest-policy';
 import {costumeSlug} from './ai-photo-costume-references';
 import {landingFrom} from './funnel-stats';
+import {literalIp} from './security.service';
 
 // 2026-11-20 user request: an "AI 체험관리" console view of each signed-out trial — the photos the visitor uploaded (the
 // built-in sample shows as the sample), every generation with the presets used and its result, and whether a post followed.
@@ -18,6 +19,10 @@ const PAGE=30;
 const REPLAY_URL='https://us.posthog.com/replay/';
 const isTrialId=(id:unknown):id is string=>typeof id==='string'&&id.startsWith(GUEST_PREFIX)&&/^guest:[0-9a-f]{40}$/.test(id);
 const aiFlag={path:'$.aiGenerated',equals:true};
+// 2026-11-23 user request: show and search the trial's IP. A trial's rows are its own audit rows (actor or entity = trial id)
+// except the console's own reads (category admin: admin.read, admin.ai_trial_viewed), which carry the operator's IP.
+const trialRows=(id:string)=>({category:{not:'admin'},OR:[{actor_id:id},{entity_id:id}]});
+const IP_SEARCH_MAX=500,IP_LIST_MAX=20;
 
 // 2026-11-22 user request: each signed-in operator can star trials and list only their stars. Stored per admin in
 // platform_settings (key admin-fav:ai-trial:<admin id>, newest first, at most FAVORITE_MAX), no schema change.
@@ -57,7 +62,13 @@ export async function listAiTrials(db:any,admin:any,query:any){
  if(q){
   if(isTrialId(q))only=only?only.filter(x=>x===q):[q];
   else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(q))only=[...new Set<string>((await db.platformAuditLog.findMany({where:{action:{in:['guest.replay_session','guest.replay_visitor']},source_id:{endsWith:':'+q}},select:{entity_id:true},take:50})).map((r:any)=>r.entity_id))].filter(x=>!only||only.includes(x));
-  else reject(400,'AI_TRIAL_QUERY_INVALID','체험 번호(guest:…)나 PostHog 세션·방문자 번호를 입력해 주세요.');
+  else if(literalIp(q)){
+   // Exact match only: uses the (ip, occurred_at) index; stored IPs are canonical (security.service literalIp), so is the query.
+   const ip=literalIp(q)!;
+   const found:any[]=await db.$queryRaw`SELECT entity_id AS id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND entity_id LIKE 'guest:%' UNION SELECT actor_id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND actor_id LIKE 'guest:%' LIMIT ${IP_SEARCH_MAX}`;
+   only=found.map(r=>String(r.id)).filter(x=>isTrialId(x)&&(!only||only.includes(x)));
+  }
+  else reject(400,'AI_TRIAL_QUERY_INVALID','체험 번호, PostHog 세션·방문자 번호, IP 주소를 입력해 주세요.');
  }
  const where={action:'guest.consented',entity_id:only?{in:only}:{startsWith:GUEST_PREFIX}};
  const groups=await db.platformAuditLog.groupBy({by:['entity_id'],where,_min:{occurred_at:true},orderBy:{_min:{occurred_at:'desc'}},skip:(page-1)*PAGE,take:PAGE});
@@ -71,6 +82,10 @@ export async function listAiTrials(db:any,admin:any,query:any){
   byActor('ai-photo.succeeded'),byActor('ai-photo.failed'),byUser('posting',{is_deleted:false,status:'PUBLISHED'}),
   db.platformAuditLog.groupBy({by:['actor_id'],where:{actor_id:{in:ids}},_max:{occurred_at:true}}),
  ]);
+ // Representative IP: the first consent's IP, else the trial's most recent own row with an IP.
+ const ips=new Map<string,string>();
+ for(const r of await db.platformAuditLog.findMany({where:{action:'guest.consented',entity_id:{in:ids}},orderBy:{occurred_at:'asc'},select:{entity_id:true,ip:true}}))if(!ips.has(r.entity_id))ips.set(r.entity_id,r.ip);
+ await Promise.all(ids.filter(id=>!ips.get(id)).map(async id=>{const r=await db.platformAuditLog.findFirst({where:{...trialRows(id),ip:{not:null}},orderBy:{occurred_at:'desc'},select:{ip:true}});ips.set(id,r?.ip??null);}));
  const counts=(rows:any[],key:string)=>new Map<string,number>(rows.map(r=>[r[key],r._count._all]));
  const [mediaN,aiN,sampleN,okN,failedN,postN]=[counts(media,'user_sub'),counts(ai,'user_sub'),counts(samples,'user_sub'),counts(ok,'actor_id'),counts(failed,'actor_id'),counts(posts,'user_sub')];
  const entries=new Map<string,ReturnType<typeof entryOf>>((await db.platformAuditLog.findMany({where:{action:'guest.entry_source',entity_id:{in:ids}},select:{entity_id:true,metadata:true}})).map((r:any)=>[r.entity_id,entryOf(r.metadata)]));
@@ -78,7 +93,7 @@ export async function listAiTrials(db:any,admin:any,query:any){
  const claimed=new Set((await db.platformAuditLog.findMany({where:{action:'guest.claimed',OR:ids.map(id=>({metadata:{path:'$.guest',equals:id}}))},select:{metadata:true}})).map((r:any)=>r.metadata?.guest));
  return{total,page,pageSize:PAGE,items:rows.map((g:any)=>{const id=g.entity_id,generated=aiN.get(id)||0,total=mediaN.get(id)||0;return{
   id,startedAt:g._min.occurred_at,lastActivityAt:lastAt.get(id)||g._min.occurred_at,
-  uploads:total-generated,sampleUploads:sampleN.get(id)||0,generated,succeeded:okN.get(id)||0,failed:failedN.get(id)||0,posts:postN.get(id)||0,claimed:claimed.has(id),favorite:favorites.has(id),entry:entries.get(id)?.label??null};})};
+  uploads:total-generated,sampleUploads:sampleN.get(id)||0,generated,succeeded:okN.get(id)||0,failed:failedN.get(id)||0,posts:postN.get(id)||0,claimed:claimed.has(id),favorite:favorites.has(id),entry:entries.get(id)?.label??null,ip:ips.get(id)||null};})};
 }
 
 /** The first entry of a trial (guest.entry_source) with a readable label, e.g. '당근 · utm_campaign=…'. */
@@ -107,6 +122,7 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
  const details=new Map((await db.aiPhotoFailureDetail.findMany({where:{request_id:{in:events.map((e:any)=>e.request_id).filter(Boolean)},expires_at:{gt:new Date()}}})).map((r:any)=>[r.request_id,r]));
  const entryRow=await db.platformAuditLog.findFirst({where:{action:'guest.entry_source',entity_id:id},select:{metadata:true,occurred_at:true}});
  const replays=await db.platformAuditLog.findMany({where:{action:'guest.replay_session',entity_id:id},orderBy:{occurred_at:'asc'},select:{occurred_at:true,source_id:true}});
+ const ips=await db.platformAuditLog.groupBy({by:['ip'],where:{...trialRows(id),ip:{not:null}},_min:{occurred_at:true},_max:{occurred_at:true},_count:{_all:true},orderBy:{_max:{occurred_at:'desc'}},take:IP_LIST_MAX});
  const showPrompt=can(admin,'logs','view');
  const resultsBySource=new Map<string,string[]>();
  for(const m of trialMedia){const meta=m.metadata as any;if(meta?.aiGenerated===true&&typeof meta.aiSourceId==='string')resultsBySource.set(meta.aiSourceId,[...(resultsBySource.get(meta.aiSourceId)||[]),m.id]);}
@@ -123,6 +139,7 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
  return{
   id,favorite:(await trialFavorites(db,admin)).includes(id),startedAt:consents[0].occurred_at,consents:consents.map((c:any)=>({at:c.occurred_at,version:c.metadata?.version??null})),
   claimed:claim?{at:claim.occurred_at}:null,promptVisible:showPrompt,
+  ips:ips.map((r:any)=>({ip:r.ip,firstAt:r._min.occurred_at,lastAt:r._max.occurred_at,count:r._count._all})),
   entry:entryRow?{...entryOf(entryRow.metadata),at:entryRow.occurred_at}:null,
   // The session UUID lives in source_id (guest-replay:<trial>:<uuid>); audit metadata keeps only allow-listed keys.
   replays:replays.map((r:any)=>{const sessionId=String(r.source_id||'').split(':').pop()||'';return{sessionId,at:r.occurred_at,url:REPLAY_URL+encodeURIComponent(sessionId)};}).filter((r:any)=>/^[0-9a-f-]{36}$/.test(r.sessionId)),

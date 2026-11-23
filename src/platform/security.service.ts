@@ -14,7 +14,7 @@ const WINDOW=10*60*1000,BLOCK=24*60*60*1000;
 type IpState={ip:string;blocked_until:Date|null;window_start:Date;count:number;detected_at:Date|null};
 type SecurityEvent={type:string;data:{ip:string;count:number;blockedUntil:string|null;rule:string;action:string};key:string};
 
-function literalIp(value:unknown):string|undefined {
+export function literalIp(value:unknown):string|undefined {
  if(typeof value!=='string'||!isIP(value)||value.includes('%'))return;
  if(isIP(value)===4)return value;
  const canonical=new URL(`http://[${value}]/`).hostname.slice(1,-1);

@@ -1,3 +1,12 @@
+## 2026-11-23 AI 체험 관리 IP 표시·IP 검색 (feat/ai-trial-ip) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시: "AI 체험 관리에서 아이피 관리되고 있는 것 맞지? 검색도 아이피로 검색할 수 있게".
+- `admin-ai-trials.ts`: 목록 항목 `ip`(첫 guest.consented 행 IP, 없으면 체험 자신의 최근 감사 행 IP), 상세 `ips`(서로 다른 IP·최초/최근·건수, 최근 순 20개). 체험 행 = actor_id/entity_id=체험 id 이고 category≠admin(운영자 열람 행은 운영자 IP라 제외).
+- 검색 q 가 IPv4/IPv6(security.service `literalIp`로 정규화·소문자, ::ffff:a.b.c.d→a.b.c.d)면 그 IP의 guest 체험 행으로 정확 일치 필터(최대 500 체험). 오류 문구 '체험 번호, PostHog 세션·방문자 번호, IP 주소를 입력해 주세요.'
+- 인덱스: 기존 (ip, occurred_at) 인덱스로 ref 조회(e2e EXPLAIN), 운영에도 같은 인덱스 확인 → 마이그레이션·기간 제한 없음. 열람 기록: 목록·상세 GET은 기존대로 admin.read, 상세는 admin.ai_trial_viewed. 외부 발송 없음.
+- 운영 읽기(2026-11-23 17:5x KST, SELECT만, 값 미출력): guest.consented 189행 중 ip 채움 189(100%), 서로 다른 IP 163, ip=peer_ip 0.
+- 검증(맥, worktree, npm run build 0, e2e DB 3307): platform-guest 17/17 + openapi 15/15(새 테스트: IPv4·IPv6 표기 변형·mapped 검색, 없는 IP 빈 결과, 잘못된 입력 6종 400, 목록 IP·대체 IP, 상세 IP 목록, 운영자 IP 제외). 대조: origin/dev 구현에서 새 테스트 실패, category≠admin 제외를 빼면 '운영자 IP' 단언 실패.
+
 ## 2026-11-23 AI 요청 기록·비회원 체험 기록·리뷰 10년 보관 + 처리방침 generic.4 (feat/retain-ai-trial-records) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 결정(2026-11-23): "AI 체험 기록과 리뷰는 무제한으로 보관. 운영 콘솔에서 쓰이니까 무제한 가질 수 있음. 처리방침은 범용 문구로." → 같은 날 변경 "10년 보관으로 하자".
