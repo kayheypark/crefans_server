@@ -549,7 +549,7 @@ const xAdsCatalog:LegalCatalog={...guestDailyCatalog,documents:{...guestDailyCat
 // GENERIC_PRIVACY_EFFECTIVE only. The catalog switches on that KST day; before it the x-ads revision stays in force.
 // 2026-11-23 user decisions: same-day effect (effective = published), X purchase amount kept, payment/identity processors
 // worded as "when that feature is used" (no development status).
-export const GENERIC_PRIVACY_DATE='2026-11-24';
+export const GENERIC_PRIVACY_DATE='2026-11-23';
 export const GENERIC_PRIVACY_EFFECTIVE:string=GENERIC_PRIVACY_DATE;
 const koDate=(day:string)=>{const [y,m,d]=day.split('-').map(Number);return `${y}년 ${m}월 ${d}일`;};
 const GENERIC_PRIVACY_BODIES:Record<string,string>={
@@ -666,7 +666,7 @@ AI 처리와 국외 이전: 사진 생성(BytePlus)과 유해성 검사(OpenAI),
 
 화면 이용 기록(PostHog, 미국): 체험을 시작할 때 받는 이 항의 동의에는 체험 화면의 이용 기록이 포함됩니다. 사용 흐름과 불편을 분석해 서비스를 개선하려고 체험 화면의 녹화(올린 사진의 축소본, AI로 만든 사진, 게시물 제목·본문, 검색어와 화면 구성·스크롤·클릭 움직임)를 HTTPS로 PostHog, Inc.(미국, privacy@posthog.com)에 보내고 최대 30일 보관합니다. 국외 이전 시기는 체험 화면을 이용할 때마다이며, 그 밖의 처리 항목·쿠키·거부 방법은 9조 ④와 10조를 따릅니다. 이 동의를 원하지 않으면 체험을 이용하지 않거나 회원가입 후 스튜디오를 이용할 수 있습니다.`,
 };
-export const GENERIC_PRIVACY:LegalDocument={...X_ADS_PRIVACY,version:'2026-11-24.generic.1',updatedAt:GENERIC_PRIVACY_DATE,publishedAt:GENERIC_PRIVACY_DATE,effectiveAt:GENERIC_PRIVACY_EFFECTIVE,status:'published',
+export const GENERIC_PRIVACY:LegalDocument={...X_ADS_PRIVACY,version:'2026-11-23.generic.1',updatedAt:GENERIC_PRIVACY_DATE,publishedAt:GENERIC_PRIVACY_DATE,effectiveAt:GENERIC_PRIVACY_EFFECTIVE,status:'published',
  notice:`${koDate(GENERIC_PRIVACY_DATE)} 공개했고 ${koDate(GENERIC_PRIVACY_EFFECTIVE)}부터 적용합니다. 조항 번호와 제목은 그대로 두고 처리 항목을 범주와 대표 예시로 다시 정리했습니다. 처리하는 정보가 늘어난 부분: 가입할 때 첫 방문 유입 경로 정보를 회원 정보와 함께 저장(2조), 화면 이용 기록에 게시물 제목·본문 같은 입력 내용 포함(비밀번호·인증·결제수단·계좌 정보 제외, 9조 ④), X로 보내는 결제 전환 정보에 결제 금액과 통화 추가(9조 ⑤). 이전 개정 내역은 이전 버전에서 볼 수 있습니다.`,
  sections:X_ADS_PRIVACY.sections.map(sec=>{const body=GENERIC_PRIVACY_BODIES[sec.title];if(body===undefined)throw Error(`Legal revision anchor missing in ${sec.title}`);return{...sec,body};})};
 if(Object.keys(GENERIC_PRIVACY_BODIES).length!==X_ADS_PRIVACY.sections.length)throw Error('Generic privacy sections do not match the article list');

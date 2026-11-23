@@ -6,8 +6,8 @@ const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {PlatformService}=require('../dist/src/platform/service');
 const {publishedCatalog,blockedCatalog}=require('./legal-fixture.cjs');
 const error=code=>e=>e.getResponse().code===code;
-// 2026-11-24 generic.1 replaces the detailed privacy text; checks of the earlier detailed wording read the day before it.
-const XADS_DAY=new Date('2026-11-23T12:00:00+09:00');
+// 2026-11-23 generic.1 replaces the detailed privacy text; checks of the earlier detailed wording read the day before it.
+const XADS_DAY=new Date('2026-11-22T12:00:00+09:00');
 const currentPrivacy=legal=>new RegExp('^'+legal.catalog().documents.privacy.version.replace(/\./g,'\\.')+':[0-9a-f]{64}$');
 test('the released documents are in force with no open items: terms/policy from 2026-11-06, collection/marketing from 2026-10-30',()=>{
  const source=new LegalDocumentsService();assert.deepEqual(source.catalog().blockers,[]);assert.equal(source.signup().signupReady,true);
@@ -282,7 +282,7 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-24.generic.1','later revisions follow (separate test)');
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.1','later revisions follow (separate test)');
  const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
@@ -448,14 +448,14 @@ const genericProblems=doc=>{
  for(const w of GENERIC_FORBIDDEN)if(all.includes(w))problems.push('detail '+w);
  return problems;
 };
-test('2026-11-24 generic.1: same article numbers/titles, every statutory element and recipient, the three expansions, no internal details',()=>{
+test('2026-11-23 generic.1: same article numbers/titles, every statutory element and recipient, the three expansions, no internal details',()=>{
  const m=require('../dist/src/platform/legal-documents'),{GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev,GENERIC_PRIVACY_DATE,GENERIC_PRIVACY_EFFECTIVE}=m,legal=new LegalDocumentsService();
- assert.equal(p.version,'2026-11-24.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(GENERIC_PRIVACY_EFFECTIVE,GENERIC_PRIVACY_DATE,'2026-11-23 user decision: same-day effect');assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
+ assert.equal(p.version,'2026-11-23.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(GENERIC_PRIVACY_EFFECTIVE,GENERIC_PRIVACY_DATE,'2026-11-23 user decision: same-day effect');assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
  // switches on the effective KST day; the day before keeps x-ads.1; later days keep generic.1
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
  assert.deepEqual(legal.catalog(day).documents.privacy,p);
  assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
- assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-24.generic.1');
+ assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.1');
  // only the privacy policy changes
  const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
  for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
@@ -470,9 +470,9 @@ test('2026-11-24 generic.1: same article numbers/titles, every statutory element
  for(const pending of ['시행 전','개방 전','확정하지 않았','아직 자동 삭제'])assert.ok(!JSON.stringify(p).includes(pending),pending);
  // signup on the effective day records generic.1 (signupReady also needs the real KST day to reach effectiveAt, so it is not asserted here)
  legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||day);
- assert.match(legal.signup().versions.privacy,/^2026-11-24\.generic\.1:[0-9a-f]{64}$/);
+ assert.match(legal.signup().versions.privacy,/^2026-11-23\.generic\.1:[0-9a-f]{64}$/);
 });
-test('2026-11-24 generic.1 control: the checker flags the detailed x-ads.1 text and a generic copy with a recipient or feature removed',()=>{
+test('2026-11-23 generic.1 control: the checker flags the detailed x-ads.1 text and a generic copy with a recipient or feature removed',()=>{
  const {GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev}=require('../dist/src/platform/legal-documents');
  const old=genericProblems(prev);
  for(const w of ['detail cf_post_visitor','detail cf_guest','detail SHA-256','detail 하루 200회','detail 결제 금액, 카드·계좌','detail 입력한 값은 가리고','missing 9. 주문 식별번호, 결제 금액과 통화','missing 2. 유입 출처·매체·캠페인·광고 소재'])assert.ok(old.includes(w),w);
