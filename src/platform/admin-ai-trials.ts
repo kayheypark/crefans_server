@@ -7,6 +7,7 @@ import {GUEST_PREFIX} from './guest-policy';
 import {costumeSlug} from './ai-photo-costume-references';
 import {landingFrom} from './funnel-stats';
 import {literalIp} from './security.service';
+import {officialAccount,officialCommentsByPost} from './official-trial-comments';
 
 // 2026-11-20 user request: an "AI 체험관리" console view of each signed-out trial — the photos the visitor uploaded (the
 // built-in sample shows as the sample), every generation with the presets used and its result, and whether a post followed.
@@ -135,10 +136,13 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
    prompt:payload&&showPrompt?payload.prompt??null:undefined};
  });
  const posts=await db.posting.findMany({where:{user_sub:{in:owners},created_at:{gte:consents[0].occurred_at,...(claim?{lte:claim.occurred_at}:{})}},orderBy:{created_at:'asc'},select:{id:true,title:true,content:true,status:true,is_public:true,is_deleted:true,published_at:true,created_at:true,hidden_at:true,medias:{select:{media_id:true},orderBy:{sort_order:'asc'}}}});
+ // 2026-11-24: official-account comments per post and whether the official account is set (official-trial-comments.ts).
+ const official=await officialAccount(db,config),officialComments=await officialCommentsByPost(db,posts.map((p:any)=>p.id));
  await appendAudit(db,{category:'admin',action:'admin.ai_trial_viewed',entityId:id,data:{changedBy:admin.id}});
  return{
   id,favorite:(await trialFavorites(db,admin)).includes(id),startedAt:consents[0].occurred_at,consents:consents.map((c:any)=>({at:c.occurred_at,version:c.metadata?.version??null})),
   claimed:claim?{at:claim.occurred_at}:null,promptVisible:showPrompt,
+  officialAccount:official?{name:official.name}:null,
   ips:ips.map((r:any)=>({ip:r.ip,firstAt:r._min.occurred_at,lastAt:r._max.occurred_at,count:r._count._all})),
   entry:entryRow?{...entryOf(entryRow.metadata),at:entryRow.occurred_at}:null,
   // The session UUID lives in source_id (guest-replay:<trial>:<uuid>); audit metadata keeps only allow-listed keys.
@@ -146,7 +150,7 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
   uploads:trialMedia.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true).map((m:any)=>({id:m.id,at:m.created_at,sample:m.original_name===SAMPLE_PHOTO_NAME,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
   results:trialMedia.filter((m:any)=>(m.metadata as any)?.aiGenerated===true).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
   generations,
-  posts:posts.map((p:any)=>({id:p.id,title:p.title,body:p.content,status:p.status,public:p.is_public,deleted:p.is_deleted,hidden:!!p.hidden_at,publishedAt:p.published_at,createdAt:p.created_at,mediaIds:p.medias.map((x:any)=>x.media_id)})),
+  posts:posts.map((p:any)=>({id:p.id,title:p.title,body:p.content,status:p.status,public:p.is_public,deleted:p.is_deleted,hidden:!!p.hidden_at,publishedAt:p.published_at,createdAt:p.created_at,mediaIds:p.medias.map((x:any)=>x.media_id),officialComments:officialComments.get(p.id)||[]})),
  };
 }
 

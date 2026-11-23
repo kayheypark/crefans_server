@@ -515,6 +515,8 @@ model Comment {
   mentions Json?
   /// Set when the author edits the body; shown as "수정됨".
   edited_at DateTime?
+  /// 운영자가 '크레팬스 공식 계정' 명의로 AI 체험 게시물에 쓴 댓글이면 작성 운영자 ID(admins.id). null=일반 댓글 (2026-11-24)
+  official_by String? @db.VarChar(191)
   likes          CommentLike[]
   parent         Comment?      @relation("CommentToComment", fields: [parent_id], references: [id])
   children       Comment[]     @relation("CommentToComment")

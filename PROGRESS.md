@@ -1,3 +1,12 @@
+## 2026-11-24 AI 체험 게시물에 크레팬스 공식 계정 댓글(운영자 전용) (feat/official-trial-comment) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시: "AI 체험 게시글은 운영자는 댓글 달 수 있도록 … 크레팬스 공식 계정으로 댓글 달 수 있어야 된다."
+- 공식 계정: 운영 DB(SELECT만) members/creators 핸들 `crefans`(활동명 크레팬스, 인증 크리에이터, 사용 중) 1건 존재. 서버 env `CREFANS_OFFICIAL_ACCOUNT_ID`에 그 회원 ID를 넣어야 켜짐(비었거나 비활성 회원이면 503 OFFICIAL_ACCOUNT_UNAVAILABLE). runtime.env.example에 항목 추가, 운영 runtime.env 반영은 사용자 몫.
+- `official-trial-comments.ts`: POST/DELETE `admin/ai-trials/:id/posts/:postId/official-comments[/:commentId]`(content.update). 그 체험의 게시물(가입 연결 전 포함)만. 마이그레이션 20261124130000 `comments.official_by`(작성 운영자 admins.id) + 감사 admin.official_comment_created/deleted(changedBy·postId·guest). 게시물 allow_comments=false 유지 → 회원·비회원 댓글·답글·좋아요는 계속 403 COMMENTS_DISABLED.
+- 공개 조회(`comments`, `comments-page`): 댓글 닫힌 게시물은 official_by 있는 1뎁스 댓글만(official:true, 운영자 ID 비공개), 답글 목록은 빈 배열. 댓글 수는 comment_count에 포함. 알림: 작성자가 비회원이면 없음, 가입 연결된 회원이면 일반 댓글과 같은 문구(차단 관계 제외).
+- 체험 상세 응답: officialAccount{name}|null, posts[].officialComments(작성 운영자 id·이름). OpenAPI +2(313, 콘솔 142).
+- 검증(맥, 2026-11-24, worktree npm ci+prisma generate, build 0, e2e DB 3307): platform-guest 18/18(새 테스트 1), openapi 15/15, comment-social 9/9, moderation 7/7, member-erase 4/4. studio-replies 1·member-posts 1 실패는 origin/dev 동일. 이후 재실행에서 guest 8·12(비회원 하루 200회 공유 DB 소진), 16(즐겨찾기 교착)은 origin/dev에서도 실패. 대조: 기존 service.ts로 되돌리면·official_by 조건 빼면 새 테스트 실패.
+- 미확인: 운영 반영·실제 콘솔 화면 클릭, 운영 env 설정.
 ## 2026-11-24 운영자 → 회원 AI 사진 이용권 보내기 (feat/admin-grant-tickets) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시(2026-11-24): "운영 콘솔에서 특정 회원에게 크리에이터든 아니든 이용권 전송 … 알림센터에서 확인".

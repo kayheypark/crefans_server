@@ -1,4 +1,4 @@
-import {Body,Controller,Get,Header,Param,Post,Query,Req,Res,UseGuards} from '@nestjs/common';
+import {Body,Controller,Delete,Get,Header,Param,Post,Query,Req,Res,UseGuards} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {join,resolve} from 'node:path';
 import {pipeline} from 'node:stream/promises';
@@ -10,6 +10,7 @@ import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {reject} from './http';
 import {aiTrialDetail,aiTrialMedia,listAiTrials,setTrialFavorite} from './admin-ai-trials';
 import {listReviews} from './ai-photo-reviews';
+import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-trial-comments';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
 @Controller('admin') @UseGuards(PlatformAdminGuard)
@@ -21,6 +22,9 @@ export class AiTrialsAdminController {
  // 2026-11-22: per-operator star (members.view; personal, not a business change).
  @Post('ai-trials/:id/favorite') @Permit(['members','view']) favorite(@Param('id') id:string,@Body() body:any,@Req() req:any){return setTrialFavorite(this.service.db,req.admin,id,body?.favorite);}
  @Get('ai-trials/:id') @Header('Cache-Control','private, no-store') @Permit(['members','view']) detail(@Param('id') id:string,@Req() req:any){return aiTrialDetail(this.service.db,req.admin,id,this.config);}
+ // 2026-11-24 user request: comment on the trial's post as the official crefans account (content.update; viewing the trial needs members.view).
+ @Post('ai-trials/:id/posts/:postId/official-comments') @Permit(['content','update']) officialComment(@Param('id') id:string,@Param('postId') postId:string,@Body() body:any,@Req() req:any){return addOfficialTrialComment(this.service.db,this.config,req.admin,id,postId,body);}
+ @Delete('ai-trials/:id/posts/:postId/official-comments/:commentId') @Permit(['content','update']) deleteOfficialComment(@Param('id') id:string,@Param('postId') postId:string,@Param('commentId') commentId:string,@Req() req:any){return deleteOfficialTrialComment(this.service.db,req.admin,id,postId,commentId);}
  @Get('ai-trials/:id/media/:mediaId') @Permit(['members','view'])
  async media(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){
   const m=await aiTrialMedia(this.service.db,req.admin,id,mediaId);

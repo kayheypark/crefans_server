@@ -345,3 +345,63 @@ test('admin AI trial IP: list IP with fallback, detail IP list, exact IP search,
  assert.ok(detail.ips.every(x=>x.firstAt&&x.lastAt));
  assert.deepEqual((await aiTrialDetail(db,admin,g6,config)).ips.map(x=>x.ip),[v6]);
 });
+
+// 2026-11-24 user request: operators comment on AI trial posts as the official crefans account; members and visitors still cannot.
+test('official-account comments on trial posts: operator only, public list shows them, notices only after linking, delete',async()=>{
+ const {addOfficialTrialComment,deleteOfficialTrialComment,OFFICIAL_ACCOUNT_ENV}=require('../dist/src/platform/official-trial-comments');
+ const {aiTrialDetail}=require('../dist/src/platform/admin-ai-trials'),{ConfigService}=require('@nestjs/config'),config=app.get(ConfigService);
+ const admin={id:'admin-oc-'+tag,role:'SUPER_ADMIN',is_active:true},viewOnly={id:'viewer-oc-'+tag,role:'SUB_ADMIN',is_active:true,permissions:{members:{view:true},content:{view:true}}};
+ const official=crypto.randomUUID(),fan=crypto.randomUUID(),linked=crypto.randomUUID();members.push(official,fan,linked);
+ for(const [id,name] of [[official,'크레팬스 '+tag],[fan,'체험 팬 '+tag],[linked,'체험 연결 '+tag]])await db.member.create({data:{id,email:id+'@guest.test.invalid',name,nickname:name,preferred_username:'oc_'+id.slice(0,8),password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
+ await db.creator.create({data:{user_id:official,display_name:'크레팬스 '+tag,is_verified:true}});
+ const previous=process.env[OFFICIAL_ACCOUNT_ENV];const posts=[];
+ try{
+  const g=await startGuest(),other=await startGuest();
+  const {id:postId}=await studio.saveContent(g.id,await aiPost(g.id),{guest:true});posts.push(postId);
+  const {id:otherPost}=await studio.saveContent(other.id,await aiPost(other.id),{guest:true});posts.push(otherPost);
+  delete process.env[OFFICIAL_ACCOUNT_ENV];
+  await assert.rejects(addOfficialTrialComment(db,config,admin,g.id,postId,{body:'환영해요'}),code('OFFICIAL_ACCOUNT_UNAVAILABLE'),'unset = feature off');
+  assert.equal((await aiTrialDetail(db,admin,g.id,config)).officialAccount,null);
+  process.env[OFFICIAL_ACCOUNT_ENV]=official;
+  await assert.rejects(addOfficialTrialComment(db,config,viewOnly,g.id,postId,{body:'환영해요'}),code('ADMIN_PERMISSION_REQUIRED'),'content.update needed');
+  await assert.rejects(addOfficialTrialComment(db,config,admin,g.id,otherPost,{body:'환영해요'}),code('AI_TRIAL_POST_NOT_FOUND'),'only that trial’s posts');
+  await assert.rejects(addOfficialTrialComment(db,config,admin,g.id,postId,{body:'  '}),code('INVALID_INPUT'));
+  const first=await addOfficialTrialComment(db,config,admin,g.id,postId,{body:' 크레팬스에 오신 걸 환영해요 '});
+  const row=await db.comment.findUnique({where:{id:first.id}});assert.equal(row.author_id,official);assert.equal(row.official_by,admin.id);assert.equal(row.content,'크레팬스에 오신 걸 환영해요');
+  assert.equal((await db.posting.findUnique({where:{id:postId}})).comment_count,1);assert.equal((await db.posting.findUnique({where:{id:postId}})).allow_comments,false,'comments stay closed');
+  const audit=await db.platformAuditLog.findFirst({where:{action:'admin.official_comment_created',entity_id:first.id}});assert.equal(audit.metadata.changedBy,admin.id);assert.equal(audit.metadata.guest,g.id);
+  assert.equal(await db.memberNotification.count({where:{actor_id:official}}),0,'a visitor author gets no notice');
+  // Public views: listed (anonymous too) as official with the account's name and verified badge; no replies; count shows on the card.
+  const list=await service.comments(postId,undefined);assert.equal(list.length,1);assert.equal(list[0].official,true);assert.equal(list[0].author.name,'크레팬스 '+tag);assert.equal(list[0].author.isVerified,true);assert.equal(list[0].body,'크레팬스에 오신 걸 환영해요');
+  assert.equal(JSON.stringify(list).includes(admin.id),false,'the operator is not exposed');
+  assert.deepEqual(await service.comments(postId,undefined,first.id),[],'no replies on a closed post');
+  const page=await service.commentPage(postId,fan);assert.equal(page.comments.length,1);assert.equal(page.nextOffset,null);
+  const dto=await service.post(await db.posting.findUnique({where:{id:postId},include:{medias:{include:{media:true}}}}),undefined,false);assert.equal(dto.comments,1);assert.equal(dto.commentsEnabled,false);
+  // Members (and the official member itself through the normal route) still cannot comment, reply or like on trial posts.
+  await assert.rejects(service.addComment(fan,postId,{body:'저도요'}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.addComment(fan,postId,{body:'답글',parentId:first.id}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.addComment(official,postId,{body:'일반 경로'}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.likeComment(fan,postId,first.id,true),code('COMMENTS_DISABLED'));
+  const detail=await aiTrialDetail(db,admin,g.id,config);assert.deepEqual(detail.officialAccount,{name:'크레팬스 '+tag});
+  assert.deepEqual(detail.posts[0].officialComments.map(c=>[c.id,c.body,c.by.id]),[[first.id,'크레팬스에 오신 걸 환영해요',admin.id]]);
+  // After the visitor links the trial to an account, a new official comment notifies that member like an ordinary comment.
+  await guestsService.claim(linked,g.req,g.res);
+  const second=await addOfficialTrialComment(db,config,admin,g.id,postId,{body:'가입 축하해요'});
+  const notices=await db.memberNotification.findMany({where:{actor_id:official}});assert.deepEqual(notices.map(n=>[n.member_id,n.type,n.text,n.path]),[[linked,'comment','내 게시물에 새 댓글이 달렸습니다.',`/post/${postId}`]]);
+  // Delete: only the trial's official comments; the count drops once and the list no longer shows it.
+  await assert.rejects(deleteOfficialTrialComment(db,viewOnly,g.id,postId,second.id),code('ADMIN_PERMISSION_REQUIRED'));
+  await assert.rejects(deleteOfficialTrialComment(db,admin,other.id,postId,second.id),code('AI_TRIAL_POST_NOT_FOUND'));
+  await deleteOfficialTrialComment(db,admin,g.id,postId,second.id);
+  await assert.rejects(deleteOfficialTrialComment(db,admin,g.id,postId,second.id),code('COMMENT_NOT_FOUND'),'twice');
+  assert.equal((await db.posting.findUnique({where:{id:postId}})).comment_count,1);
+  assert.deepEqual((await service.comments(postId,linked)).map(c=>c.id),[first.id]);
+  assert.ok(await db.platformAuditLog.findFirst({where:{action:'admin.official_comment_deleted',entity_id:second.id,metadata:{path:'$.changedBy',equals:admin.id}}}));
+  // Unrelated: a creator post with comments switched off still lists no ordinary comments.
+  const normal=await db.comment.create({data:{posting_id:postId,author_id:fan,content:'예전 일반 댓글'}});
+  assert.deepEqual((await service.comments(postId,undefined)).map(c=>c.id),[first.id],'ordinary comments stay hidden while closed');
+  await assert.rejects(deleteOfficialTrialComment(db,admin,g.id,postId,normal.id),code('COMMENT_NOT_FOUND'),'not an official comment');
+ }finally{
+  if(previous===undefined)delete process.env[OFFICIAL_ACCOUNT_ENV];else process.env[OFFICIAL_ACCOUNT_ENV]=previous;
+  await db.memberNotification.deleteMany({where:{actor_id:official}});await db.comment.deleteMany({where:{posting_id:{in:posts}}});await db.creator.deleteMany({where:{user_id:official}});
+ }
+});
