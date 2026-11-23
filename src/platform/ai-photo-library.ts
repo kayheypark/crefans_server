@@ -1,6 +1,19 @@
 import {reject} from './http';
-export const PHOTO_LIBRARY_CATEGORIES=['pose','background','camera','lens','outfit','makeup','expression','face'] as const;
-export const LIBRARY_REFERENCE_RULES:Record<string,string>={pose:'Copy only the body pose and gesture. Do not copy the reference person, face, clothing or background.',background:'Use only the environment and lighting as a background reference. Do not copy people or text from the reference.',camera:'Use only the camera angle, framing and subject placement. Preserve the source person and requested appearance.',lens:'Use only the photographic concept, lighting and photographic texture. Preserve the source identity and requested appearance.',outfit:'Use the visible clothing, wig, headwear, shoes and accessories as the outfit reference. Do not copy the reference face or body.',makeup:'Use only the makeup colors and technique. Preserve source facial identity and age.',expression:'Use only the facial expression. Preserve source facial identity and age.',
+// 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·카메라 뒷면(rear_camera)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
+// camera·lens·makeup·expression stay valid so saved photos and older clients keep working.
+export const PHOTO_LIBRARY_CATEGORIES=['face','pose','background','outfit','rear_camera','mirror','selfie','back_view','camera','lens','makeup','expression'] as const;
+// The edit kind a library photo applies to. One photo per kind: the shooting-method photos (lens·rear_camera·mirror·selfie) exclude
+// each other, and a back-view photo is a pose reference, so it replaces a pose photo.
+export const LIBRARY_KIND:Record<string,string>={face:'face',pose:'pose',background:'background',outfit:'outfit',rear_camera:'lens',mirror:'lens',selfie:'lens',back_view:'pose',camera:'camera',lens:'lens',makeup:'makeup',expression:'expression'};
+// Distinct kinds a request can combine (8) but each photo is one more moderated provider image; Seedream 5.5 takes at most 10 input
+// images (BytePlus ModelArk docs, checked 2026-11-24): source + clothing guide + 6 library + 1 public background = 9.
+export const LIBRARY_REFERENCE_MAX=6;
+export const LIBRARY_REFERENCE_RULES:Record<string,string>={pose:'Copy only the body pose and gesture. Do not copy the reference person, face, clothing or background.',background:'Use only the environment and lighting as a background reference. Do not copy people or text from the reference.',camera:'Use only the camera angle, framing and subject placement. Preserve the source person and requested appearance.',lens:'Use only the photographic concept, lighting and photographic texture. Preserve the source identity and requested appearance.',// 2026-11-24 user request: the outfit keeps its design and how much it covers (exposure level) in the result.
+ outfit:'Use the visible clothing, wig, headwear, shoes and accessories as the outfit reference and reproduce the outfit exactly: the same garment types, cut, length, neckline, sleeves, fit, colors, patterns, fabric, trims and accessories, and the same coverage, meaning exactly the same skin areas covered and exposed as in the reference. Do not make the outfit more revealing or more covering, do not shorten, lengthen, open, close or layer it, and do not add or remove garments. Do not copy the reference face, body shape, pose or background.',makeup:'Use only the makeup colors and technique. Preserve source facial identity and age.',expression:'Use only the facial expression. Preserve source facial identity and age.',
+ rear_camera:'Use this reference only for the shot made with a smartphone rear (main) camera by another person: camera distance, height, angle, framing, subject placement and lens perspective. The person in the result is not holding a phone or taking a selfie. Do not copy the reference person, face, clothing or background.',
+ mirror:'Use this reference only for the mirror-selfie setup: how the phone is held in front of the mirror, the mirror framing, the body angle toward the mirror and the reflection composition. Show the person of image 1 in the mirror. Do not copy the reference person, face, clothing or background.',
+ selfie:'Use this reference only for the front-camera selfie shot: arm-length distance, the high or eye-level selfie angle, close framing and wide front-camera perspective, with the phone held by the person outside the frame or partly visible. Do not copy the reference person, face, clothing or background.',
+ back_view:'Use this reference only for the back view: show the person of image 1 from behind or over the shoulder with the same body orientation, head turn and framing as the reference. Keep the hair, clothing and body of image 1 as they would look from behind. Do not copy the reference person, clothing or background.',
  // 2026-11-22 user decision: a personal face reference transfers its facial features to the source person (no extra confirmation; output moderation still applies).
  face:'Use this face reference for the facial features of the person in image 1: eye shape, nose, lips, eyebrows and face shape. Keep the pose, body, clothing, hair and background of image 1 unless other edits are requested. Keep the person an adult. Do not copy the reference clothing, hair or background.'};
 export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,title:saved.title,category:saved.category};}
@@ -22,18 +35,23 @@ export async function savePhotoLibrary(db:any,sub:string,input:any){
   const row=await tx.media.findFirst({where:{id,user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}});
   if(!row)reject(404,'MEDIA_NOT_FOUND','내가 올린 완료 사진만 저장할 수 있어요.');
   const metadata=typeof row.metadata==='object'&&row.metadata!==null?row.metadata:{};
-  if(remove){await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:false}}}});return {removed:true};}
-  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category}}}});return libraryAsset(saved);
+  const current=metadata.aiLibrary;
+  // 2026-11-24 user decision: removing is a soft delete. The row and the original file stay (the daily media cleanup skips
+  // deleted:true, jobs.service.ts) with the deletion time for the console; the member's list and generation no longer see it.
+  if(remove){if(current?.active!==true)return {removed:true};await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{...current,active:false,deleted:true,deletedAt:new Date().toISOString()}}}});return {removed:true};}
+  if(current?.deleted===true)reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
+  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category,savedAt:current?.active===true&&current.savedAt?current.savedAt:new Date().toISOString()}}}});return libraryAsset(saved);
  });
 }
 export async function photoLibraryReferences(db:any,sub:string,raw:unknown,kinds:string[]){
  if(raw===undefined)return [];
  let ids:unknown;try{ids=typeof raw==='string'?JSON.parse(raw):raw;}catch{reject(400,'INVALID_LIBRARY_REFERENCES','참고 사진을 다시 골라 주세요.');}
- if(!Array.isArray(ids)||ids.length>4||ids.some(id=>typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))||new Set(ids).size!==ids.length)reject(400,'INVALID_LIBRARY_REFERENCES','내 보관함 사진은 최대 4개까지 선택해 주세요.');
- const rows=await db.media.findMany({where:{id:{in:ids as string[]},user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}}),categories=new Set<string>();
+ if(!Array.isArray(ids)||ids.length>LIBRARY_REFERENCE_MAX||ids.some(id=>typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))||new Set(ids).size!==ids.length)reject(400,'INVALID_LIBRARY_REFERENCES',`내 보관함 사진은 최대 ${LIBRARY_REFERENCE_MAX}개까지 선택해 주세요.`);
+ const rows=await db.media.findMany({where:{id:{in:ids as string[]},user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}}),used=new Set<string>();
  return (ids as string[]).map(id=>{const row=rows.find((r:any)=>r.id===id),asset=row&&row.metadata?.aiLibrary;
   if(!asset?.active||!PHOTO_LIBRARY_CATEGORIES.includes(asset.category))reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
-  if(categories.has(asset.category)||!kinds.includes(asset.category))reject(400,'INVALID_LIBRARY_REFERENCES','분류마다 사진 한 장을 선택하고 편집 항목을 확인해 주세요.');categories.add(asset.category);return libraryAsset(row);
+  const kind=LIBRARY_KIND[asset.category];
+  if(used.has(kind)||!kinds.includes(kind))reject(400,'INVALID_LIBRARY_REFERENCES','편집 항목마다 사진 한 장을 선택하고 편집 항목을 확인해 주세요.');used.add(kind);return libraryAsset(row);
  });
 }
 // 2026-11-22 user request: the library photo last chosen with "이 사진 편집하기" opens as the AI edit target next time.

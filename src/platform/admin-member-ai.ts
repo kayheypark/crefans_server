@@ -66,3 +66,22 @@ export async function memberAiMedia(db:any,admin:any,id:string,mediaId:string){
  await appendAudit(db,{category:'admin',action:'admin.member_ai_media_viewed',entityId:id,data:{changedBy:admin.id,mediaId}});
  return m;
 }
+
+// 2026-11-24 user request: every photo the member put in the AI photo library (내 보관함), kept or deleted. Deleting is a soft delete
+// (ai-photo-library.ts), so deleted photos still open through memberAiMedia while the original file exists. Same permission and
+// photo route as the AI history; each view is audit-logged.
+export const MEMBER_LIBRARY_LIMIT=500;
+const iso=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?v:null;
+export async function memberAiLibrary(db:any,admin:any,id:string){
+ requireView(admin);
+ const member=await memberOf(db,id);
+ const rows=await db.media.findMany({where:{user_sub:id,type:'IMAGE',OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],take:MEMBER_LIBRARY_LIMIT+1,select:{id:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
+ const items=rows.slice(0,MEMBER_LIBRARY_LIMIT).map((m:any)=>{const saved=(m.metadata as any)?.aiLibrary||{},active=saved.active===true;
+  return{id:m.id,category:typeof saved.category==='string'?saved.category:null,title:typeof saved.title==='string'?saved.title:null,status:active?'active':'deleted',
+   uploadedAt:m.created_at,savedAt:iso(saved.savedAt),deletedAt:active?null:iso(saved.deletedAt),
+   // Removed before 2026-11-24 (no deleted flag) or after a withdrawal: the daily cleanup may have removed the file.
+   fileDeleted:m.is_deleted,fileDeletedAt:m.deleted_at??null,aiGenerated:(m.metadata as any)?.aiGenerated===true,ready:m.processing_status==='COMPLETED'};});
+ await appendAudit(db,{category:'admin',action:'admin.member_ai_library_viewed',entityId:id,data:{changedBy:admin.id}});
+ return{member:{id:member.id,nickname:member.nickname,enabled:member.enabled},limit:MEMBER_LIBRARY_LIMIT,truncated:rows.length>MEMBER_LIBRARY_LIMIT,
+  counts:{total:items.length,active:items.filter((i:any)=>i.status==='active').length,deleted:items.filter((i:any)=>i.status==='deleted').length},items};
+}

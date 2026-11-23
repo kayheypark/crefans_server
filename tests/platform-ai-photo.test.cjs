@@ -390,6 +390,10 @@ test('private photo library: save, search, category edit and remove preserve med
  await assert.rejects(photos.saveLibrary(who,{id,title:'x',category:'unknown'}),code('INVALID_LIBRARY_ASSET'));
  await assert.rejects(photos.library(who,{page:-1}),code('INVALID_LIBRARY_FILTER'));
  await photos.saveLibrary(who,{id,remove:true});assert.equal((await photos.library(who,{})).items.length,0);assert.equal((await photos.library(who,{})).total,0);const row=await db.media.findUnique({where:{id}});assert.equal(row.is_deleted,false);assert.equal(row.metadata.keep,'original');assert.equal(row.metadata.aiGenerated,true);
+ // 2026-11-24 soft delete: the row keeps its category/title with deleted + deletedAt; it cannot be saved again; a second remove is a no-op.
+ assert.equal(row.metadata.aiLibrary.active,false);assert.equal(row.metadata.aiLibrary.deleted,true);assert.ok(!Number.isNaN(Date.parse(row.metadata.aiLibrary.deletedAt)));assert.equal(row.metadata.aiLibrary.category,'camera');assert.equal(row.metadata.aiLibrary.title,'낮은 구도');
+ await assert.rejects(photos.saveLibrary(who,{id,title:'복구',category:'pose'}),code('LIBRARY_ASSET_NOT_FOUND'));assert.deepEqual(await photos.saveLibrary(who,{id,remove:true}),{removed:true});
+ assert.equal((await db.media.findUnique({where:{id}})).metadata.aiLibrary.deletedAt,row.metadata.aiLibrary.deletedAt,'deletion time is not overwritten');
 });
 
 test('library photos are real image references, individually moderated and numbered by category',async()=>{
@@ -400,7 +404,7 @@ test('library photos are real image references, individually moderated and numbe
  const expected=await sharp(fs.readFileSync(path.join(mediaRoot,pose))).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).webp().toBuffer();assert.deepEqual(request.images[1].bytes,expected);assert.equal(calls.filter(x=>x.kind==='moderation').length,4);
  reset();await photos.edit(who,base({sourceId:original,kind:'combined',editKinds:['outfit','background'],style:'cosplay',costumeIds:['b4bf5d'],libraryIds:[background]}),await mask());const mixed=calls.find(x=>x.kind==='edit');assert.equal(mixed.images.length,4);assert.match(mixed.fields.prompt,/Images 3 through 3 are costume references/);assert.match(mixed.fields.prompt,/Image 4 is a personal background reference/);
  reset();await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[otherSourceId]})),code('LIBRARY_ASSET_NOT_FOUND'));assert.equal(calls.length,0);
- await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose,background,sourceId,otherSourceId,original]})),code('INVALID_LIBRARY_REFERENCES'));
+ await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose,background,sourceId,otherSourceId,original,crypto.randomUUID(),crypto.randomUUID()]})),code('INVALID_LIBRARY_REFERENCES'));
  await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[background]})),code('INVALID_LIBRARY_REFERENCES'));
  await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose,pose]})),code('INVALID_LIBRARY_REFERENCES'));
  await photos.saveLibrary(who,{id:pose,remove:true});await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose]})),code('LIBRARY_ASSET_NOT_FOUND'));assert.equal(calls.length,0);
@@ -427,7 +431,9 @@ test('2026-11-22 the library photo chosen as edit target is remembered per membe
  await photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'face'});assert.equal((await photos.rememberLibrarySource(who,{id:target})).item.id,target);
  assert.equal((await photos.librarySource(who)).item.id,target);assert.deepEqual(await photos.librarySource(other),{item:null});
  await photos.saveLibrary(who,{id:target,remove:true});assert.deepEqual(await photos.librarySource(who),{item:null},'removed from the library -> not offered');
- await photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'face'});await photos.rememberLibrarySource(who,{id:null});assert.deepEqual(await photos.librarySource(who),{item:null});
+ // 2026-11-24 soft delete: a removed photo cannot be saved again; clearing works with another saved photo.
+ await assert.rejects(photos.saveLibrary(who,{id:target,title:'편집할 사진',category:'face'}),code('LIBRARY_ASSET_NOT_FOUND'));
+ await photos.saveLibrary(who,{id:plain,title:'다른 사진',category:'face'});await photos.rememberLibrarySource(who,{id:plain});await photos.rememberLibrarySource(who,{id:null});assert.deepEqual(await photos.librarySource(who),{item:null});
 });
 
 const floorPose='바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.';
@@ -961,4 +967,34 @@ test('own background photo: attached as a personal background reference, checked
  await assert.rejects(photos.edit(who,base({sourceId:id,kind:'background',backgroundMediaId:theirs})),code('BACKGROUND_PHOTO_NOT_FOUND'),'another user\'s photo');
  await assert.rejects(photos.edit(who,base({sourceId:id,kind:'background',backgroundMediaId:place,backgroundId:'b7a101'})),code('INVALID_BACKGROUND_REFERENCE'),'one background only');
  assert.equal(calls.filter(x=>x.kind==='edit').length,0);
+});
+
+// 2026-11-24 user request: any signed-in member (not only creators) uses the library; new categories 거울샷·셀카·카메라 뒷면·뒷모습
+// map to the shooting-concept (lens) and pose edit kinds, one photo per kind, up to 6; outfit references keep design and coverage.
+test('2026-11-24 fan library: new categories, kind mapping, outfit coverage rule, 6-photo limit, soft-deleted photos unusable',async()=>{
+ reset();const fan=crypto.randomUUID();members.push(fan);await db.member.create({data:{id:fan,email:fan+'@ai-photo-edit.test.invalid',name:'팬 QA',nickname:'팬 QA',preferred_username:'fan_'+tag,password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
+ assert.equal(await db.creator.count({where:{user_id:fan}}),0);assert.equal(await db.aiPhotoGrant.count({where:{creator_user_id:fan}}),0);
+ const ids={};for(const c of ['face','pose','background','outfit','rear_camera','mirror','selfie','back_view','camera'])ids[c]=await media(fan,500,700);const original=await media(fan);
+ for(const c of Object.keys(ids))assert.equal((await photos.saveLibrary(fan,{id:ids[c],title:c+' 사진',category:c})).category,c);
+ assert.equal((await photos.library(fan,{})).total,9);assert.equal((await photos.library(fan,{category:'mirror'})).items[0].id,ids.mirror);
+ await photos.edit(fan,base({sourceId:original,kind:'combined',editKinds:['lens','pose'],prompt:'거울 앞 뒷모습',libraryIds:[ids.mirror,ids.back_view]}));
+ let p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/Image 2 is a personal mirror reference\. Use this reference only for the mirror-selfie setup/);assert.match(p,/Image 3 is a personal back view reference\. Use this reference only for the back view/);
+ reset();await photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.rear_camera]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal rear camera reference\. .*rear \(main\) camera by another person/);
+ reset();await photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.selfie]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal selfie reference\. .*front-camera selfie/);
+ reset();await photos.edit(fan,base({sourceId:original,kind:'outfit',libraryIds:[ids.outfit]}),await mask());p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/personal outfit reference\. .*same coverage, meaning exactly the same skin areas covered and exposed/);assert.match(p,/Do not make the outfit more revealing or more covering/);
+ // one photo per edit kind: two shooting-method photos, or pose + back view, are refused before any provider call
+ reset();await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.mirror,ids.selfie]})),code('INVALID_LIBRARY_REFERENCES'));
+ await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'pose',libraryIds:[ids.pose,ids.back_view]})),code('INVALID_LIBRARY_REFERENCES'));
+ await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'pose',libraryIds:[ids.mirror]})),code('INVALID_LIBRARY_REFERENCES'),'a shooting-method photo needs the lens kind');assert.equal(calls.length,0);
+ // six photos of six kinds are accepted (source + guide + 6 = 8 provider images); seven are refused
+ const six=[ids.face,ids.pose,ids.background,ids.outfit,ids.mirror,ids.camera];
+ reset();await photos.edit(fan,base({sourceId:original,kind:'combined',editKinds:['face','pose','background','outfit','lens','camera'],libraryIds:six}),await mask());assert.equal(calls.find(x=>x.kind==='edit').images.length,8);
+ reset();await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'combined',editKinds:['face','pose','background','outfit','lens','camera','makeup'],libraryIds:[...six,crypto.randomUUID()]})),code('INVALID_LIBRARY_REFERENCES'));
+ // soft-deleted: hidden from the list and refused as a reference or edit target, row and file kept
+ await photos.saveLibrary(fan,{id:ids.selfie,remove:true});assert.equal((await photos.library(fan,{})).total,8);assert.equal((await photos.library(fan,{category:'selfie'})).total,0);
+ await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.selfie]})),code('LIBRARY_ASSET_NOT_FOUND'));
+ await assert.rejects(photos.rememberLibrarySource(fan,{id:ids.selfie}),code('LIBRARY_ASSET_NOT_FOUND'));
+ assert.equal((await db.media.findUnique({where:{id:ids.selfie}})).is_deleted,false);assert.ok(fs.existsSync(path.join(mediaRoot,ids.selfie)));
+ // legacy categories saved before 2026-11-24 keep working
+ const legacy=await media(fan,500,700);await photos.saveLibrary(fan,{id:legacy,title:'예전 표정',category:'expression'});reset();await photos.edit(fan,base({sourceId:original,kind:'expression',libraryIds:[legacy]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal expression reference/);
 });

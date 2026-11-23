@@ -1,3 +1,14 @@
+## 2026-11-24 AI 사진 내 보관함 확장 — 새 분류·소프트 삭제·콘솔 열람 (feat/ai-photo-library-ext) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 요구(2026-11-24): 팬도 보관함, 분류 내 얼굴·포즈·배경·옷·카메라 뒷면·거울샷·셀카·뒷모습, 소프트 삭제, 콘솔에서 회원별 보관함(삭제 포함) 열람.
+- 권한: 변경 없음. `aiPhotoAllowed`(ai-photo-grants.ts)는 이미 사용 중인 회원 전체(2026-11-16 허용 목록 폐지), 보관함 라우트도 같은 검사. 비회원은 edit에서 libraryIds 거부 유지. 새 테스트로 크리에이터·허용 행 없는 팬의 저장·목록·참고 생성 확인.
+- 분류(`ai-photo-library.ts`): face·pose·background·outfit·rear_camera·mirror·selfie·back_view + 기존 camera·lens·makeup·expression(저장분·이전 클라이언트 유지). `LIBRARY_KIND`로 편집 항목에 연결: rear_camera·mirror·selfie·lens→lens, back_view·pose→pose, 나머지 동일. 규칙 '분류별 1장'→'편집 항목별 1장'(거울샷+셀카, 포즈+뒷모습 동시 불가). 최대 4→6장: 항목 8개 중 6, Seedream 5.5 입력 이미지 최대 10장(BytePlus ModelArk 문서, 2026-11-24 확인) 안에서 원본+가이드+6+공용배경=9.
+- 프롬프트: 새 분류 4개 참고 지시문 추가(후면 카메라로 다른 사람이 찍은 거리·높이·각도, 거울샷 구성, 정면 카메라 셀카 거리·각도, 뒷모습 방향·구도; 모두 참고 인물·옷·배경은 복사 안 함). 옷 참고: 옷 종류·재단·길이·목선·소매·핏·색·무늬·소재·장식과 노출 정도(가리고 드러난 피부 부위)를 그대로, 더 드러내거나 가리지 말 것. 프롬프트에 분류명은 'rear camera'처럼 공백으로.
+- 소프트 삭제: remove=true → metadata.aiLibrary {active:false, deleted:true, deletedAt, 기존 title·category·savedAt 유지}. 목록·참고·편집 대상 기억에서 제외, 다시 저장 404 LIBRARY_ASSET_NOT_FOUND, 두 번째 삭제는 그대로. 저장 시 savedAt 기록. 스키마 변경 없음(마이그레이션 없음). 일일 미디어 정리(jobs.service.ts)는 deleted:true도 제외. 탈퇴 파기(member-purge.ts, 2026-11-24 자동 30일 파기 중단 후에는 콘솔 즉시 삭제 경로)는 조회 조건만 넓혀 소프트 삭제분도 표시를 지움(처리방침 7조대로 정리 대상, 다른 줄 변경 없음).
+- 콘솔 API: GET `admin/members/:id/ai-library`(members.view, 최신순 500개, status active/deleted·category·title·uploadedAt·savedAt·deletedAt·fileDeleted, 감사 admin.member_ai_library_viewed). 사진은 기존 `ai-history/media/:mediaId`(삭제 안 된 파일이면 소프트 삭제분도 열림, 감사 admin.member_ai_media_viewed). OpenAPI 321(콘솔 148).
+- 검증(맥, 2026-11-24 KST, worktree npm ci+prisma generate, tsc 0, build 0, e2e DB 3307): platform-ai-photo 58/62(새 1 통과, 실패 37·48·52·58은 origin/prod 코드로도 동일), member-ai-history 5/5, jobs 6/6, openapi 15/15, member-erase 4/4. 대조: src만 되돌린 빌드에서 새·수정 테스트(33·36·62·63·67·72·openapi) 실패.
+- 문서 판단(수정 안 함): 처리방침에 보관함 삭제 후 원본 보존·보유기간과 운영자 열람이 없음 — 보고만.
+
 ## 2026-11-24 탈퇴 자동 파기 중단(플래그만) + guide.crefans.com AI 가이드 질문 회원·체험 연결 (feat/withdrawn-keep-guide-credentials) — dev까지, 운영·devbox 배포 안 함
 
 - A 사용자 결정 "탈퇴는 DB에서 삭제하지 않고 플래그만": `member-purge.ts` AUTO_PURGE_WITHDRAWN=false(되돌리면 기존 30일 파기 복구, jobs 'member-purge' 배치는 계속 실행). 3년 문의·5년 초대 후속 삭제는 purged_at 기준이라 콘솔 즉시 삭제(SUPER_ADMIN purgeMember, 변경 없음) 회원에만 대상이 생김. 저장·좋아요 목록(bootstrap 컬렉션)이 탈퇴 회원 글 제목을 계속 싣던 경로를 막음(service.ts).

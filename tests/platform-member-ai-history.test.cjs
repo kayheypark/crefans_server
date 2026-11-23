@@ -84,3 +84,22 @@ test('replay links: the signed-in member reports PostHog numbers; the console re
  assert.deepEqual((await get('/admin/members/'+other+'/ai-history','viewer')).data.replays,[],'another member has none');
  await db.memberSession.deleteMany({where:{member_id:member}});
 });
+
+// 2026-11-24 user request: the console lists every photo the member put in the AI photo library, kept and soft-deleted, with
+// category, upload/save/delete times; photos open through the same audited route (soft-deleted ones too). members.view, audited.
+test('library: kept and deleted library photos with times, audited; deleted ones still open; permissions as the AI history',async()=>{
+ const t=n=>new Date(Date.UTC(2026,10,24,1,n));
+ const kept=await makeMedia(member,{metadata:{aiLibrary:{active:true,title:'거울 앞',category:'mirror',savedAt:'2026-11-24T01:02:00.000Z'}},at:t(1)});
+ const removed=await makeMedia(member,{metadata:{aiGenerated:true,aiLibrary:{active:false,deleted:true,deletedAt:'2026-11-24T02:00:00.000Z',title:'옛 옷',category:'outfit',savedAt:'2026-11-24T01:03:00.000Z'}},at:t(2)});
+ const legacy=await makeMedia(member,{metadata:{aiLibrary:{active:false}},deleted:true,at:t(3)}),foreignLib=await makeMedia(other,{metadata:{aiLibrary:{active:true,title:'남',category:'pose'}},at:t(4)});
+ assert.equal((await get('/admin/members/'+member+'/ai-library','anonymous')).status,401);
+ assert.equal((await get('/admin/members/'+member+'/ai-library','none')).status,403);
+ const before=await db.platformAuditLog.count({where:{action:'admin.member_ai_library_viewed',entity_id:member}});
+ const {status,data:d}=await get('/admin/members/'+member+'/ai-library','viewer');assert.equal(status,200);
+ assert.deepEqual(d.items.map(i=>[i.id,i.status,i.category,i.deletedAt,i.fileDeleted]),[[legacy,'deleted',null,null,true],[removed,'deleted','outfit','2026-11-24T02:00:00.000Z',false],[kept,'active','mirror',null,false]]);
+ assert.equal(d.items[2].savedAt,'2026-11-24T01:02:00.000Z');assert.equal(new Date(d.items[2].uploadedAt).toISOString(),t(1).toISOString());assert.equal(d.items[1].aiGenerated,true);
+ assert.deepEqual(d.counts,{total:3,active:1,deleted:2});assert.ok(!d.items.some(i=>i.id===foreignLib||i.id===ids.upload),'other members and non-library photos are left out');
+ assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_library_viewed',entity_id:member}}),before+1);
+ const r=await get('/admin/members/'+member+'/ai-history/media/'+removed,'viewer');assert.equal(r.status,200);assert.equal(r.bytes.toString(),'photo-'+removed,'a soft-deleted library photo still opens');
+ assert.equal((await get('/admin/members/'+crypto.randomUUID()+'/ai-library','viewer')).errorCode,'MEMBER_NOT_FOUND');
+});
