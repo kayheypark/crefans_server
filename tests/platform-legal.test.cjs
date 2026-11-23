@@ -6,6 +6,9 @@ const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {PlatformService}=require('../dist/src/platform/service');
 const {publishedCatalog,blockedCatalog}=require('./legal-fixture.cjs');
 const error=code=>e=>e.getResponse().code===code;
+// 2026-11-24 generic.1 replaces the detailed privacy text; checks of the earlier detailed wording read the day before it.
+const XADS_DAY=new Date('2026-11-23T12:00:00+09:00');
+const currentPrivacy=legal=>new RegExp('^'+legal.catalog().documents.privacy.version.replace(/\./g,'\\.')+':[0-9a-f]{64}$');
 test('the released documents are in force with no open items: terms/policy from 2026-11-06, collection/marketing from 2026-10-30',()=>{
  const source=new LegalDocumentsService();assert.deepEqual(source.catalog().blockers,[]);assert.equal(source.signup().signupReady,true);
  // 2026-11-06 user decision: the merged revision is now the single version in force, so terms/policy carry that day.
@@ -16,7 +19,7 @@ test('the released documents are in force with no open items: terms/policy from 
  for(const d of [source.catalog().collection,source.catalog(new Date('2026-11-17T23:59:00+09:00')).marketing]){assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-10-22');assert.equal(d.effectiveAt,'2026-10-30');assert.doesNotMatch(d.version,/draft/);}
  assert.equal(source.catalog().upcoming,undefined,'nothing pending');
  // The privacy policy was revised on the notice day of the merged revision (2026-11-02 user decision) and applies from that day.
- const p=source.catalog().documents.privacy;assert.equal(p.status,'published');assert.equal(p.publishedAt,'2026-11-22');assert.equal(p.effectiveAt,'2026-11-22');assert.equal(p.version,'2026-11-22.x-ads.1');assert.match(JSON.stringify(p),/16\. 대표 기능: AI 사진 편집/);assert.match(JSON.stringify(p),/최대 30일/);assert.match(JSON.stringify(p),/의미 검색 기능\(임베딩\)/);assert.match(JSON.stringify(p),/무작위 익명 ID/);assert.match(JSON.stringify(p),/최근 50개/);assert.doesNotMatch(JSON.stringify(p),/새로고침·새 대화 시 삭제/);assert.match(JSON.stringify(p),/cf_post_visitor/);
+ const p=source.catalog(XADS_DAY).documents.privacy;assert.equal(p.status,'published');assert.equal(p.publishedAt,'2026-11-22');assert.equal(p.effectiveAt,'2026-11-22');assert.equal(p.version,'2026-11-22.x-ads.1');assert.match(JSON.stringify(p),/16\. 대표 기능: AI 사진 편집/);assert.match(JSON.stringify(p),/최대 30일/);assert.match(JSON.stringify(p),/의미 검색 기능\(임베딩\)/);assert.match(JSON.stringify(p),/무작위 익명 ID/);assert.match(JSON.stringify(p),/최근 50개/);assert.doesNotMatch(JSON.stringify(p),/새로고침·새 대화 시 삭제/);assert.match(JSON.stringify(p),/cf_post_visitor/);
  const privacy=JSON.stringify(source.catalog().documents.privacy);for(const pending of ['시행 전','개방 전','확정하지 않았','아직 자동 삭제'])assert.ok(!privacy.includes(pending),pending);
  for(const recipient of ['Amazon Web Services Korea LLC','Google Asia Pacific Pte. Ltd.','Telegram Messenger Inc.'])assert.ok(privacy.includes(recipient),recipient);
 });
@@ -69,7 +72,7 @@ test('creator terms let an individual agreement override the default fee and pay
  assert.match(body,/개별로 합의한 경우 그 합의가 이 조의 기본 기준보다 우선합니다/);assert.match(body,/소급하지 않습니다/);assert.match(body,/총 공제율은 20%/);
 });
 test('privacy policy describes the actual withdrawal purge: 30-day grace, erased fields, deleted posts, anonymized comments',()=>{
- const body=new LegalDocumentsService().catalog().documents.privacy.sections.find(s=>s.title.startsWith('7.')).body;
+ const body=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy.sections.find(s=>s.title.startsWith('7.')).body;
  assert.match(body,/탈퇴 후 30일 동안은/);assert.match(body,/작성한 게시물을 삭제합니다/);assert.match(body,/“탈퇴한 사용자”로 표시/);
  assert.doesNotMatch(body,/회원 정보 전체를 파기하지 않습니다/);
 });
@@ -129,7 +132,7 @@ test('the revision is the single version in force from its KST effective day, wi
 test('upcoming terms separate the new30-day event from unchanged existing grants',()=>{const c=new LegalDocumentsService().catalog(new Date('2026-11-03T00:00:00Z')),text=JSON.stringify(c.upcoming.documents.terms);assert.match(text,/30일\(720시간\)/);assert.match(text,/기존 지급분의 사용기한이나 이미 후원한 크리에이터의 수익은 변경하지/);assert.equal(c.documents.terms.version,'2026-10-30.3');});
 
 test('guide AI privacy notice distinguishes optional requests, provider retention and ordinary guide use',()=>{
- const c=new LegalDocumentsService().catalog().documents.privacy;
+ const c=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy;
  const body=c.sections.find(s=>s.title.startsWith('15.')).body;
  for(const value of ['OpenAI OpCo, LLC','privacy@openai.com','HTTPS','기본 최대 30일','회원 탈퇴는 필요하지 않습니다','이전 대화','모델 학습','DB나 요청 로그에 저장하지'])assert.ok(body.includes(value),value);
  assert.match(c.sections.find(s=>s.title.startsWith('8.')).body,/OpenAI OpCo, LLC/);
@@ -137,7 +140,7 @@ test('guide AI privacy notice distinguishes optional requests, provider retentio
  assert.ok(c.sections.find(s=>s.title.startsWith('10.')).body.includes('cf_post_visitor'));
 });
 test('privacy article 8 discloses Modusign as the e-contract processor (2026-11-12 ask-me)',()=>{
- const p=new LegalDocumentsService().catalog().documents.privacy;
+ const p=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy;
  assert.equal(p.version,'2026-11-22.x-ads.1');assert.equal(p.effectiveAt,'2026-11-22');assert.equal(p.status,'published');
  const s8=p.sections.find(s=>s.title==='8. 처리 위탁과 제3자 제공');
  assert.match(s8.body,/전자계약 체결·보관을 주식회사 모두싸인에 위탁/);
@@ -147,7 +150,7 @@ test('privacy article 8 discloses Modusign as the e-contract processor (2026-11-
  assert.ok(!p.sections.find(s=>s.title==='9. 국외 이전').body.includes('모두싸인'),'article 9 unchanged by user decision');
 });
 test('non-business creators: RRN processing basis and 5-year retention are disclosed (2026-11-12 ask-me)',()=>{
- const p=new LegalDocumentsService().catalog().documents.privacy,by=t=>p.sections.find(s=>s.title===t).body;
+ const p=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy,by=t=>p.sections.find(s=>s.title===t).body;
  assert.match(by('4. 구독·결제·정산 정보'),/주민등록번호를 처리합니다\(개인정보 보호법 제24조의2제1항제1호, 소득세법 제127조·제164조/);
  assert.match(by('7. 보유기간과 파기'),/국세기본법 제85조의3에 따라 해당 과세기간의 법정신고기한부터 5년간/);
  assert.match(by('8. 처리 위탁과 제3자 제공'),/사업자등록번호가 없는 크리에이터의 주민등록번호/);
@@ -155,7 +158,7 @@ test('non-business creators: RRN processing basis and 5-year retention are discl
  assert.match(by('2. 회원가입·인증·계정 정보'),/주민등록번호 원문을 신규 가입 API의 필수 입력으로 받지 않습니다/);
 });
 
-test('AI failure diagnostics disclose encrypted 30-day prompt retention and operator access',()=>{const p=new LegalDocumentsService().catalog().documents.privacy;const text=p.sections.find(s=>s.title==='7. 보유기간과 파기').body;assert.match(text,/질문 내용과 선택 옵션은 성공·실패와 관계없이/);assert.match(text,/암호화하여 요청 시점부터/);assert.match(text,/요청 시점부터 30일 보관한 뒤 파기/);assert.match(text,/권한을 가진 운영자만 조회/);});
+test('AI failure diagnostics disclose encrypted 30-day prompt retention and operator access',()=>{const p=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy;const text=p.sections.find(s=>s.title==='7. 보유기간과 파기').body;assert.match(text,/질문 내용과 선택 옵션은 성공·실패와 관계없이/);assert.match(text,/암호화하여 요청 시점부터/);assert.match(text,/요청 시점부터 30일 보관한 뒤 파기/);assert.match(text,/권한을 가진 운영자만 조회/);});
 
 test('privacy discloses BytePlus generation and OpenAI moderation with overseas transfer details (2026-11-15 ask-me)',()=>{
  const p=new LegalDocumentsService().catalog(new Date('2026-11-15T09:00:00+09:00')).documents.privacy,s8=p.sections.find(s=>s.title==='8. 처리 위탁과 제3자 제공'),s16=p.sections.find(s=>s.title==='16. 선택 기능: 스튜디오 AI 사진 편집');
@@ -180,7 +183,7 @@ test('2026-11-15 sync revision: article 11 states bean charge limits and article
 
 // 2026-11-15 user decision: signed-out AI photo trial is disclosed before it ships (section 17 + cookie note in section 10).
 test('privacy 2026-11-15.guest.1 discloses the signed-out AI photo trial: cookie, IP hash, limits, 24h public, claim, retention, transfer',async()=>{
- const p=new LegalDocumentsService().catalog().documents.privacy;assert.equal(p.version,'2026-11-22.x-ads.1');
+ const p=new LegalDocumentsService().catalog(XADS_DAY).documents.privacy;assert.equal(p.version,'2026-11-22.x-ads.1');
  const guest=p.sections.find(s=>s.title==='17. 대표 기능: 비회원 AI 사진 체험');assert.ok(guest);
  for(const phrase of ['cf_guest','최대 30일','서버 보안키로 변환','감사 기록 기준(2년)','AI로 만든 사진만','브라우저당 하루 체험 이용권 3장','매일 오전 9시','그날 첫 게시글을 올리거나 체험 결과 사진을 처음 공유하면','빠르게 0.5장·표준 1장·정밀하게 2장','적용되는 수량은 체험 화면에 표시','하루 10회','하루 200회','24시간','비공개','같은 브라우저','게시 후 30일','16항과 같습니다','동의'])assert.ok(guest.body.includes(phrase),phrase);
  assert.match(p.sections.find(s=>s.title==='10. 쿠키와 자동 수집').body,/cf_guest를 최대 30일/);
@@ -279,8 +282,8 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-22.x-ads.1','later revisions follow (separate test)');
- const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,/^2026-11-22\.x-ads\.1:[0-9a-f]{64}$/);assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-24.generic.1','later revisions follow (separate test)');
+ const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
  // PIPA 28-8(2) items: what, country, when/how, recipient + contact, purpose + retention, how to refuse.
@@ -320,7 +323,7 @@ test('2026-11-18 franchise.1: operating policy adds the third-party-work costume
  // Terms, privacy, collection and the advertising consent stay the versions already served on 2026-11-18.
  assert.equal(now.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');
  assert.deepEqual(now.documents.privacy,POSTHOG_PRIVACY);assert.deepEqual(now.marketing,MARKETING_REWARD_CONSENT);assert.deepEqual(now.collection,before.collection);
- const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,/^2026-11-22\.x-ads\.1:/);assert.match(signup.versions.marketing,/^2026-11-18\.reward\.1:/);assert.match(signup.versions.terms,/^2026-11-20\.guest-daily\.1:/);
+ const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(signup.versions.marketing,/^2026-11-18\.reward\.1:/);assert.match(signup.versions.terms,/^2026-11-20\.guest-daily\.1:/);
 });
 // 2026-11-18 user decision (/pilot-work): terms 6 states the bean withdrawal fee/minimum, terms 11 the consent-reward lot; immediate effect.
 test('2026-11-18 beans.1: terms 6 bean withdrawal fee 20% and 1,000 beans, terms 11 reward beans 30 days with a 7-day notice; nothing else changes',()=>{
@@ -340,7 +343,7 @@ test('2026-11-18 beans.1: terms 6 bean withdrawal fee 20% and 1,000 beans, terms
  d.sections.forEach((s,i)=>{if(!/^(6|11)\. /.test(s.title))assert.deepEqual(s,old.sections[i],s.title);});
  const now=legal.catalog(new Date('2026-11-18T12:00:00+09:00'));
  assert.deepEqual(now.documents.privacy,POSTHOG_PRIVACY);assert.deepEqual(now.documents.policy,FRANCHISE_POLICY);assert.deepEqual(now.marketing,MARKETING_REWARD_CONSENT);assert.deepEqual(now.collection,before.collection);
- const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.terms,/^2026-11-20\.guest-daily\.1:[0-9a-f]{64}$/);assert.match(signup.versions.privacy,/^2026-11-22\.x-ads\.1:/);assert.match(signup.versions.marketing,/^2026-11-18\.reward\.1:/);
+ const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.terms,/^2026-11-20\.guest-daily\.1:[0-9a-f]{64}$/);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(signup.versions.marketing,/^2026-11-18\.reward\.1:/);
  assert.match(JSON.stringify(signup.documents.terms),/출금 수수료 20%/);
 });
 
@@ -424,5 +427,59 @@ test('2026-11-22 x-ads.1: privacy 8·9·10 disclose X pixel and conversions; 10�
  assert.ok(p.sections.find(s=>s.title.startsWith('9. ')).links.some(l=>l.href==='https://x.com/en/privacy'));
  assert.doesNotMatch(body(10),/광고 추적용 쿠키나 외부 광고 맞춤화 스크립트를 도입하지 않았습니다/);assert.match(body(10),/static\.ads-twitter\.com/);assert.match(body(10),/Data sharing with business partners/);
  for(const sec of p.sections){if(/^(8|9|10)\. /.test(sec.title))continue;assert.equal(sec.body,prev.sections.find(x=>x.title===sec.title).body,sec.title);}
- assert.equal(legal.signup().signupReady,true);assert.match(legal.signup().versions.privacy,/^2026-11-22\.x-ads\.1:/);
+ assert.equal(legal.signup().signupReady,true);assert.match(legal.signup().versions.privacy,currentPrivacy(legal));
+});
+
+// 2026-11-23 user request: the privacy policy is rewritten generically (categories + examples) with the same article numbers and
+// titles, keeps every statutory element, names the three expansions and no longer publishes internal handling details.
+const GENERIC_REQUIRED={
+ recipients:['Amazon Web Services Korea LLC','Google Asia Pacific Pte. Ltd.','Telegram Messenger Inc.','PostHog, Inc.','X Corp.','Byteplus Pte. Ltd.','OpenAI OpCo, LLC','토스페이먼츠','KG이니시스','주식회사 옥토버스(OCTOMO)','주식회사 모두싸인','국세청'],
+ contacts:['aws-korea-privacy@amazon.com','Singapore 117371','edpo.com/telegram-gdpr-data-request','privacy@posthog.com','https://help.x.com/forms/privacy','privacy@byteplus.com','privacy@openai.com','khpark@crefans.com','010-3211-3164'],
+ countries:['대한민국','미국','싱가포르','말레이시아','EU·EEA'],
+ retention:['탈퇴','30일 보관한 뒤','5년','3년','6개월','국세기본법 제85조의3','접속 요청 기록 7일','감사 기록 2년','운영 알림 기록 30일','장애 복구용 백업 7일','최대 1년','최대 30일','최대 13개월','최대 12개월','180일'],
+ refusal:['거부해도 서비스 이용에 제한이 없습니다','쿠키를 차단하거나 삭제','추적 안 함(Do Not Track)','비즈니스 파트너와 데이터 공유','회원 탈퇴는 필요하지 않습니다','회원가입을 하지 않거나 탈퇴할 수 있습니다'],
+ statutory:['제30조','제15조제1항제4호','제28조의8제1항제3호','파기 방법','복구할 수 없는 방법','관리적 조치','기술적 조치','물리적 조치','개인정보 보호책임자','118','변경 내용과 시행일','행태정보'],
+ features:[['2. ','유입 출처·매체·캠페인·광고 소재'],['2. ','처음 방문한 페이지·시각을 가입할 때 회원 정보와 함께 저장'],['7. ','가입 경로 정보'],['9. ','주문 식별번호, 결제 금액과 통화'],['9. ','입력 내용(예: 게시물 제목·본문)'],['9. ','비밀번호·인증번호, 결제수단·계좌 정보, 메시지 내용'],['8. ','판매하지 않으며']],
+};
+const GENERIC_FORBIDDEN=['cf_post_visitor','cf_guest','ph_로','static.ads-twitter.com','analytics.twitter.com','SHA-256','앞 12자리','서버 비밀값','보안키','해시','약 1분 간격','하루 10회','하루 200회','15회','최근 50개','Lambda@Edge','WebP','테스트 연동','준비 중','준비하고','이용할 예정','계약 확정','연결 전','결제·지갑·출금·정산·설정·로그인·회원가입·메시지 화면','결제 금액, 카드·계좌','입력한 값은 가리고','등 일체','모든 정보'];
+const genericProblems=doc=>{
+ const all=doc.sections.map(s=>s.body).join('\n'),body=n=>doc.sections.find(s=>s.title.startsWith(n)).body,problems=[];
+ for(const [group,list] of Object.entries(GENERIC_REQUIRED))for(const w of list){if(group==='features'){if(!body(w[0]).includes(w[1]))problems.push('missing '+w[0]+w[1]);}else if(!all.includes(w))problems.push('missing '+w);}
+ for(const w of GENERIC_FORBIDDEN)if(all.includes(w))problems.push('detail '+w);
+ return problems;
+};
+test('2026-11-24 generic.1: same article numbers/titles, every statutory element and recipient, the three expansions, no internal details',()=>{
+ const m=require('../dist/src/platform/legal-documents'),{GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev,GENERIC_PRIVACY_DATE,GENERIC_PRIVACY_EFFECTIVE}=m,legal=new LegalDocumentsService();
+ assert.equal(p.version,'2026-11-24.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
+ // switches on the effective KST day; the day before keeps x-ads.1; later days keep generic.1
+ const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
+ assert.deepEqual(legal.catalog(day).documents.privacy,p);
+ assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
+ assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-24.generic.1');
+ // only the privacy policy changes
+ const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
+ for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
+ assert.deepEqual(after.collection,before.collection);assert.deepEqual(after.marketing,before.marketing);
+ // article numbers, titles, order and reference links are unchanged
+ assert.deepEqual(p.sections.map(s=>s.title),prev.sections.map(s=>s.title));
+ assert.deepEqual(p.sections.map(s=>s.links),prev.sections.map(s=>s.links));
+ assert.deepEqual(genericProblems(p),[]);
+ for(const n of ['①','②','③','④','⑤'])assert.ok(p.sections.find(s=>s.title==='9. 국외 이전').body.includes(n+' '),n);
+ assert.ok(JSON.stringify(p).length<JSON.stringify(prev).length,'shorter than the detailed text');
+ assert.match(p.sections.find(s=>s.title.startsWith('14. ')).body,new RegExp(GENERIC_PRIVACY_EFFECTIVE.replace(/^(\d+)-0?(\d+)-0?(\d+)$/,'$1년 $2월 $3일')+'부터 적용'));
+ for(const pending of ['시행 전','개방 전','확정하지 않았','아직 자동 삭제'])assert.ok(!JSON.stringify(p).includes(pending),pending);
+ // signup on the effective day records generic.1 (signupReady also needs the real KST day to reach effectiveAt, so it is not asserted here)
+ legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||day);
+ assert.match(legal.signup().versions.privacy,/^2026-11-24\.generic\.1:[0-9a-f]{64}$/);
+});
+test('2026-11-24 generic.1 control: the checker flags the detailed x-ads.1 text and a generic copy with a recipient or feature removed',()=>{
+ const {GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev}=require('../dist/src/platform/legal-documents');
+ const old=genericProblems(prev);
+ for(const w of ['detail cf_post_visitor','detail cf_guest','detail SHA-256','detail 하루 200회','detail 결제 금액, 카드·계좌','detail 입력한 값은 가리고','missing 9. 주문 식별번호, 결제 금액과 통화','missing 2. 유입 출처·매체·캠페인·광고 소재'])assert.ok(old.includes(w),w);
+ const without=(from,to)=>({...p,sections:p.sections.map(s=>({...s,body:s.body.split(from).join(to)}))});
+ assert.ok(genericProblems(without('X Corp.','X')).includes('missing X Corp.'));
+ assert.ok(genericProblems(without('주식회사 옥토버스(OCTOMO)','문자 확인 업체')).includes('missing 주식회사 옥토버스(OCTOMO)'));
+ assert.ok(genericProblems(without('최대 13개월','일정 기간')).includes('missing 최대 13개월'));
+ assert.ok(genericProblems(without('주문 식별번호, 결제 금액과 통화','주문 식별번호')).includes('missing 9. 주문 식별번호, 결제 금액과 통화'));
+ assert.ok(genericProblems(without('클릭 움직임','cf_post_visitor 클릭 움직임')).includes('detail cf_post_visitor'));
 });
