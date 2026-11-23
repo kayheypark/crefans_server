@@ -91,16 +91,17 @@ export async function guestHeartLock(tx:any,id:string){
  await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at) VALUES (${lockId},0,${expires}) ON DUPLICATE KEY UPDATE id=id`;
  await tx.$queryRaw`SELECT id FROM auth_rate_buckets WHERE id=${lockId} FOR UPDATE`;
 }
-/** Credits GUEST_HEART_REWARD if both the browser and the network are under GUEST_HEART_DAILY_MAX today; returns the amount. */
-export async function grantGuestHeartReward(tx:any,id:string,ipHash:string,now=Date.now()):Promise<number>{
+/** Credits `amount` (default GUEST_HEART_REWARD) while both the browser and the network stay within GUEST_HEART_DAILY_MAX today;
+ * near the cap only the 0.5 steps that still fit are credited (2026-11-23: the review pays 1 credit with a comment). Returns the amount. */
+export async function grantGuestHeartReward(tx:any,id:string,ipHash:string,now=Date.now(),amount=GUEST_HEART_REWARD):Promise<number>{
  const expires=nextRefill(now),keys=[heartRewardId(id,now),heartRewardIpId(ipHash,now)];
- let full=false;
+ let room=amount;
  for(const key of keys){
   await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at) VALUES (${key},0,${expires}) ON DUPLICATE KEY UPDATE id=id`;
   const [row]=await tx.$queryRaw`SELECT count FROM auth_rate_buckets WHERE id=${key} FOR UPDATE` as {count:number}[];
-  if(Number(row?.count||0)+GUEST_HEART_REWARD>GUEST_HEART_DAILY_MAX+1e-9)full=true;
+  room=Math.min(room,Math.floor((GUEST_HEART_DAILY_MAX-Number(row?.count||0)+1e-9)*2)/2);
  }
- if(full)return 0;
- for(const key of keys)await tx.$executeRaw`UPDATE auth_rate_buckets SET count=count+${GUEST_HEART_REWARD} WHERE id=${key}`;
- return GUEST_HEART_REWARD;
+ if(room<=0)return 0;
+ for(const key of keys)await tx.$executeRaw`UPDATE auth_rate_buckets SET count=count+${room} WHERE id=${key}`;
+ return room;
 }

@@ -689,12 +689,27 @@ export const SIGNUP_COLLECTION:LegalDocument={...collection,version:'2026-11-23.
   {title:'보유기간과 권리',body:'계정 정보는 서비스 제공 목적이 끝나면 법정 보존 대상과 구분하여 파기해야 합니다. 탈퇴하면 30일 뒤 계정 정보(휴대폰 번호와 가입 경로 정보 포함)를 파기하고, 거래 기록은 법정 기간 동안 회원 번호로만 보존합니다. 전체 항목·수탁자·국외이전·권리행사 방법은 개인정보처리방침에서 확인할 수 있습니다.'},
  ]};
 const generic2Catalog:LegalCatalog={...genericCatalog,documents:{...genericCatalog.documents,privacy:GENERIC2_PRIVACY},collection:SIGNUP_COLLECTION};
+// 2026-11-23 user decision (AI photo review overhaul): a review comment is sent to OpenAI to check that it is a meaningful opinion.
+// Articles 8/9/16/17 named OpenAI only for the advisor, safety checks and the guest caption, so this purpose and item (the comment)
+// were outside the published text → same-day generic.3 (generic.2 stays as the record). Generic wording, no internal detail.
+export const GENERIC3_PRIVACY_DATE=GENERIC_PRIVACY_DATE;
+const GENERIC3_EDITS:Record<string,[string,string][]>={
+ '8. ':[['비회원 체험의 제목·본문 작성\n','비회원 체험의 제목·본문 작성, AI 사진 리뷰 한마디 확인\n']],
+ '16. ':[["요청 문구와 이용 횟수 기록의 보관은 7조를 따릅니다.\n","요청 문구와 이용 횟수 기록의 보관은 7조를 따릅니다.\n\n사진을 만드는 동안 남기는 리뷰(별점, 평가 선택, 한마디)는 서비스 개선과 리뷰 보상 지급에 씁니다. 한마디를 쓰면 알아볼 수 있는 의견인지 확인하기 위해 한마디 내용만 OpenAI에 보내며, 회원 정보와 사진은 함께 보내지 않습니다. 한마디는 선택이며 비워 두면 보내지 않습니다.\n"],
+  ['같은 때 요청 문구와 원본·결과 사진이 HTTPS로 OpenAI OpCo, LLC','같은 때 요청 문구와 원본·결과 사진이, 리뷰 한마디를 쓰면 그 내용이 HTTPS로 OpenAI OpCo, LLC'],
+  ['목적은 유해성 검사이며,','목적은 유해성 검사와 리뷰 한마디 확인이며,']],
+ '17. ':[['사진 생성(BytePlus)과 유해성 검사(OpenAI), ','사진 생성(BytePlus)과 유해성 검사(OpenAI), 리뷰 한마디 확인(OpenAI, 16항과 같음), ']],
+};
+export const GENERIC3_PRIVACY:LegalDocument={...GENERIC2_PRIVACY,version:'2026-11-23.generic.3',
+ notice:GENERIC2_PRIVACY.notice+' 같은 날 AI 사진 리뷰의 한마디를 알아볼 수 있는 의견인지 확인하려고 OpenAI에 보내는 처리를 8조, 16·17항에 적었습니다.',
+ sections:GENERIC2_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC3_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
+const generic3Catalog:LegalCatalog={...generic2Catalog,documents:{...generic2Catalog.documents,privacy:GENERIC3_PRIVACY}};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)

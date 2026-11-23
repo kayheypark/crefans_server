@@ -37,7 +37,7 @@ import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
 import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel} from './ai-photo-cost';
 import {recordFunnelStep} from './funnel-stats';
-import {reviewStatus,submitReview} from './ai-photo-reviews';
+import {reviewStatus,submitReview,reviewJudgeConfig,REVIEW_CHECKS_PER_DAY} from './ai-photo-reviews';
 
 export const AI_PHOTO_DAILY_LIMIT=10,AI_PHOTO_IMAGES=1,AI_PHOTO_PROMPT_MAX=2000;
 const MODERATION_URL='https://api.openai.com/v1/moderations',MODERATION_MODEL='omni-moderation-latest';
@@ -167,9 +167,11 @@ export class AiPhotoService{
  }
  /** 2026-11-21 user request: review instead of the heart game on a repeat generation (ai-photo-reviews). */
  async reviewStatus(sub:string){await this.service.member(sub);return reviewStatus(this.service.db,sub);}
- async review(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return submitReview(this.service.db,sub,input);}
+ async review(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return submitReview(this.service.db,sub,input,this.reviewJudge(sub));}
  async guestReviewStatus(id:string){return reviewStatus(this.service.db,id);}
- async guestReview(id:string,input:any){if(!this.configured())reject(503,'AI_PHOTO_UNAVAILABLE','지금은 AI 사진 편집을 사용할 수 없어요.');return submitReview(this.service.db,id,input);}
+ async guestReview(id:string,input:any){if(!this.configured())reject(503,'AI_PHOTO_UNAVAILABLE','지금은 AI 사진 편집을 사용할 수 없어요.');return submitReview(this.service.db,id,input,this.reviewJudge(id));}
+ /** 2026-11-23: comment check (OpenAI), at most REVIEW_CHECKS_PER_DAY provider checks per person a day. */
+ private reviewJudge(user:string){return{...reviewJudgeConfig(this.configService),limit:()=>this.limiter.limit('ai-photo:review-check:'+user,REVIEW_CHECKS_PER_DAY,86400)};}
  /** 2026-11-21: the same heart game for a signed-out visitor (cookie id). Rewards: guest-policy grantGuestHeartReward. */
  async guestHearts(id:string,input:any){if(!this.configured())reject(503,'AI_PHOTO_UNAVAILABLE','지금은 AI 사진 편집을 사용할 수 없어요.');
   if(input?.action==='start')return createHeartGame(this.service.db,id);

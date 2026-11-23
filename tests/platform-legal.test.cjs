@@ -282,7 +282,7 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.2','later revisions follow (separate test)');
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.3','later revisions follow (separate test)');
  const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
@@ -453,9 +453,9 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  assert.equal(p.version,'2026-11-23.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(GENERIC_PRIVACY_EFFECTIVE,GENERIC_PRIVACY_DATE,'2026-11-23 user decision: same-day effect');assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
  // switches on the effective KST day; the day before keeps x-ads.1; later days keep generic.1
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
- assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC2_PRIVACY,'generic.2 (same day) supersedes generic.1 in the catalog');
+ assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC3_PRIVACY,'generic.2 and generic.3 (same day) supersede generic.1 in the catalog');
  assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
- assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.2');
+ assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.3');
  // only the privacy policy and (generic.2) the signup collection notice change
  const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
  for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
@@ -470,7 +470,7 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  for(const pending of ['시행 전','개방 전','확정하지 않았','아직 자동 삭제'])assert.ok(!JSON.stringify(p).includes(pending),pending);
  // signup on the effective day records generic.2 (signupReady also needs the real KST day to reach effectiveAt, so it is not asserted here)
  legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||day);
- assert.match(legal.signup().versions.privacy,/^2026-11-23\.generic\.2:[0-9a-f]{64}$/);
+ assert.match(legal.signup().versions.privacy,/^2026-11-23\.generic\.3:[0-9a-f]{64}$/);
 });
 test('2026-11-23 generic.1 control: the checker flags the detailed x-ads.1 text and a generic copy with a recipient or feature removed',()=>{
  const {GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev}=require('../dist/src/platform/legal-documents');
@@ -508,10 +508,10 @@ test('2026-11-23 generic.2 + collection: phone in article 2 required items and t
  assert.match(p.sections.find(s=>s.title.startsWith('4. ')).body,/휴대폰 번호 확인: 회원가입 때/);
  assert.match(p.sections.find(s=>s.title.startsWith('7. ')).body,/휴대폰 번호·가입 경로 정보/);
  assert.match(p.sections.find(s=>s.title.startsWith('14. ')).body,/2026년 11월 23일부터 적용/);
- const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,p);assert.deepEqual(day.collection,c);
+ const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,m.GENERIC3_PRIVACY,'generic.3 (same day, review comment check) follows');assert.deepEqual(day.collection,c);
  // the signup privacy acknowledgement hash covers the new collection notice
  legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||new Date('2026-11-23T12:00:00+09:00'));
- const v=legal.signup().versions.privacy;assert.match(v,/^2026-11-23\.generic\.2:[0-9a-f]{64}$/);
+ const v=legal.signup().versions.privacy;assert.match(v,/^2026-11-23\.generic\.3:[0-9a-f]{64}$/);
  assert.deepEqual(legal.consents({policyVersions:legal.signup().versions,marketing:false})[1].document_snapshot.collection,c);
 });
 test('2026-11-23 generic.2 control: the checker flags the generic.1 text and the 2026-10-30.3 collection notice',()=>{
@@ -520,4 +520,27 @@ test('2026-11-23 generic.2 control: the checker flags the generic.1 text and the
  const problems=signupNoticeProblems(g1,old);
  for(const w of ['privacy 2 required phone','collection 휴대폰 번호','collection 가입 경로 정보(유입 출처·매체·캠페인·광고 소재 표시값, 첫 방문 페이지·시각)'])assert.ok(problems.includes(w),w);
  assert.ok(signupNoticeProblems(p,{...c,sections:c.sections.map(s=>({...s,body:s.body+' 휴대폰 번호의 해시를 보관합니다.'}))}).includes('collection detail 해시'));
+});
+
+// 2026-11-23 user decision (AI photo review overhaul): the review comment goes to OpenAI for a meaningful-opinion check. That purpose
+// and item were not in generic.2 (OpenAI: advisor, safety checks, guest caption) → same-day generic.3 naming it in 8, 16 and 17.
+const reviewProblems=doc=>{const body=t=>doc.sections.find(s=>s.title.startsWith(t)).body,problems=[];
+ if(!/OpenAI OpCo, LLC: [^\n]*AI 사진 리뷰 한마디 확인/.test(body('8. ')))problems.push('8 openai purpose');
+ if(!/리뷰\(별점, 평가 선택, 한마디\)/.test(body('16. ')))problems.push('16 review items');
+ if(!/목적은 유해성 검사와 리뷰 한마디 확인/.test(body('16. ')))problems.push('16 transfer purpose');
+ if(!/리뷰 한마디 확인\(OpenAI/.test(body('17. ')))problems.push('17 guest');
+ return problems;};
+test('2026-11-23 generic.3: the review comment check (OpenAI) is named in 8, 16 and 17; nothing else changes',()=>{
+ const m=require('../dist/src/platform/legal-documents'),{GENERIC2_PRIVACY:g2,GENERIC3_PRIVACY:p}=m,legal=new LegalDocumentsService();
+ assert.equal(p.version,'2026-11-23.generic.3');for(const k of ['status','publishedAt','effectiveAt'])assert.equal(p[k],g2[k],k);
+ assert.deepEqual(reviewProblems(p),[]);assert.deepEqual(genericProblems(p),[]);
+ assert.deepEqual(p.sections.map(s=>s.title),g2.sections.map(s=>s.title));
+ p.sections.forEach((s,i)=>{if(!['8. ','16. ','17. '].some(n=>s.title.startsWith(n)))assert.deepEqual(s,g2.sections[i],s.title);});
+ assert.ok(p.notice.startsWith(g2.notice)&&p.notice.includes('리뷰의 한마디'));
+ const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,p);
+ for(const k of ['terms','policy'])assert.deepEqual(day.documents[k],legal.catalog(new Date('2026-11-22T12:00:00+09:00')).documents[k],k+' unchanged');
+});
+test('2026-11-23 generic.3 control: the checker flags generic.2',()=>{
+ const {GENERIC2_PRIVACY:g2}=require('../dist/src/platform/legal-documents');
+ assert.deepEqual(reviewProblems(g2),['8 openai purpose','16 review items','16 transfer purpose','17 guest']);
 });

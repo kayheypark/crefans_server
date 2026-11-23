@@ -1,3 +1,13 @@
+## 2026-11-23 AI 사진 리뷰 개편: 노출 2회·보상 차등·한마디 품질 검사·기본값 기록 (feat/review-reward-tiers) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 결정(2026-11-23): 노출은 실제 AI 생성 성공 2회 이후 하루 1회(회원·비회원 동일). 성공 근거 = medias.metadata의 aiGenerated + aiModel 있음 + croppedFrom·watermark 없음(ai-photo.ts edit 저장 메타; 자르기는 메타를 복사하고 croppedFrom 추가, 워터마크 사본은 aiModel 없음, 업로드는 aiGenerated 없음). 삭제된 사진도 성공으로 셈.
+- 보상: 회원 별점만 하트 10·한마디까지 30(기존 하루 100하트 상한 계산 유지), 비회원 0.5장·1장(guest-policy grantGuestHeartReward에 amount 인자, 하루 3장·IP 한도 안에서 남은 0.5 단위만 지급, 하트 게임 0.5 동작 동일). 근거: FTC 16 CFR 465.4(리뷰 내용(긍정·부정)을 조건으로 한 보상 금지, Cornell LII 원문 2026-11-23 확인), 공정위 「추천·보증 등에 관한 표시·광고 심사지침」(사용자 인용, 이번 작업에서 원문 재확인 안 함) → 보상은 점수 무관, '한마디 작성 여부'로만 차등(사용자 선택).
+- 한마디 검사(`ai-photo-reviews.ts`): 규칙(숫자·기호만, 한글 없음(영어만), 공백 제외 5자 미만·한글 3자 미만, 같은 글자/구절 반복) → OpenAI Responses(guest-caption과 같은 키·모델 체인, REVIEW_COMMENT_MODEL→GUEST_CAPTION_MODEL→GUIDE_ADVISOR_MODEL→gpt-6-luna, store:false, 8초, 한마디를 JSON 데이터로만 전달·이메일/번호 형태 가림, {"meaningful":bool}). 거부 시 400 REVIEW_COMMENT_UNCLEAR(저장·보상 없음, 감사 ai-photo.review.refused outcome=rule-*/comment-ai-fail). 장애·시간초과·키 없음·판독 불가는 허용(감사 ai-photo.review outcome=comment-unchecked). 자격 없으면 공급사 호출 전 409. 공급사 확인은 1인 하루 10회(429 REVIEW_CHECK_LIMIT).
+- 기본값: ai_photo_reviews.defaults_kept BOOLEAN NULL(마이그레이션 20261123230000, expand만). 입력 defaultsKept=true여도 5·good가 아니면 false. 콘솔 목록에 defaultsKept.
+- 처리방침 generic.3(같은 날): 기존 OpenAI 목적(어드바이저·유해성 검사·체험 제목/본문)에 리뷰 한마디 확인이 없어 범위 밖으로 판단 → 8조 OpenAI 업무, 16항(리뷰 항목·목적·국외이전 목적·비워 두면 미전송), 17항에 최소 문구. 약관 13조엔 리뷰·리뷰 보상 문구가 없고 '보상 수량은 해당 화면에 표시' 조항이 있어 약관 새 판 없음. 가이드 저장소에 리뷰 문구 없음.
+- 검증(맥, 2026-11-23 16:2x~16:3x KST, worktree 자체 npm ci + prisma generate, npm run build 0): platform-ai-photo-review 10/10(노출 경계·10/30·0.5/1·상한·규칙 거부·OpenAI 거부/허용/장애·한도·기본값·콘솔), platform-legal 47/47(generic.3 + 대조), 관련 19파일 233건 중 228 통과·5 실패(platform-signup-welcome 4, post-view-metrics 1 — origin/dev 기준으로도 동일 실패, 공유 e2e DB 문제). 대조(dist 변조): 자르기 포함 시 2 실패, 한마디 보상 20 시 3 실패, 규칙 제거 시 2 실패, 장애를 거부로 바꾸면 2 실패.
+- 미확인: 실제 OpenAI 호출(대역만), 판정 품질(오탐률)·비용 실측, 비회원 체험 동의 화면 문구(바꾸면 동의 판 올림 필요 — 리뷰 화면에 즉시 안내로 대신), 리뷰 행 보관기간(탈퇴 시 삭제 안 함, 처리방침 7조에 리뷰 보관 명시 없음) 결정 필요.
+
 ## 2026-11-23 의상 '성공률 낮음' 태그 일일 자동 갱신 (feat/costume-low-success-batch) — dev까지, 운영 배포 안 함
 
 - 사용자 지시·결정: 매일 배치로 쌓인 데이터 확인, 최근 14일·시도 5회 이상만 판정, 30% 미만 태그·50% 이상 해제, 30~50%·시도 부족은 직전 상태 유지.
