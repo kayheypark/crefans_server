@@ -1,3 +1,13 @@
+## 2026-11-24 게시글 카테고리(postings.category_id) — 피드 카테고리 필터를 게시글 기준으로 (feat/post-category) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 결정(2026-11-24): 게시글마다 카테고리 저장. 기존 글 전부 '코스프레', 새 글은 작성 화면 선택 없이 서버가 '코스프레'로 고정(회원·크리에이터·비회원 체험 공통), 수정 시 기존 값 유지. 피드 카테고리 필터는 게시글 카테고리 기준.
+- 마이그레이션 `20261124140000_posting_category`: `postings.category_id` VARCHAR(191) NULL + 인덱스 + FK(creator_categories, ON DELETE SET NULL). 같은 SQL에서 `name='코스프레'` 행 id로 전체 backfill, 행이 없으면 서브쿼리가 NULL → 실패하지 않고 미분류('전체'에만).
+- `service.ts` postPage: 카테고리 지정 시 `posting.category.name`으로 거르고 작성자는 항상 hiddenAuthors(비활성 크리에이터·비활성 회원) 제외. creatorId 조회는 기존처럼 category 무시. 크리에이터 검색(directory)의 분야 필터는 그대로.
+- `studio.service.ts` saveContent(크리에이터·회원·비회원 체험 글이 모두 이 경로): 새 글 create에만 '코스프레' id(이름 조회, 없으면 null). 수정(update)은 category_id를 건드리지 않음. 구형 `src/posting/posting.service.ts`(비버전 런타임)는 손대지 않음.
+- 카테고리 칩 목록: bootstrap `creatorCategory.findMany({is_deleted:false})`(service.ts) — 변경 없음. 프론트 SocialPages는 feedCategory 있으면 서버 결과를 그대로 씀(없을 때만 크리에이터 tags로 클라이언트 필터, 미리보기용).
+- 검증(맥, 2026-11-24, worktree npm ci+prisma generate, tsc 0, build 0, 3307): dev DB에 migrate deploy(게시글 504건, '코스프레' 행 없음 → 전부 NULL, 마이그레이션 성공). 같은 DB 트랜잭션에서 '코스프레' 임시 행 삽입 후 backfill UPDATE → 504/504 채워짐, 롤백 확인. platform-feed-category 3/3(교차 게시글 추가: 기존 코드로 1 실패=대조), platform-member-posts 새/수정 3건 통과(기존 코드로 3건 실패=대조; 'AI photo grant' 1건 실패는 origin/dev 동일), guest 17/19(8·12 origin/dev 동일), categories 4/4, openapi 15/15, post-search 3/3, guest-caption 7/7. feed-category 테스트는 origin/dev에서 CategoriesService 미주입으로 부팅 실패하던 것을 테스트 모듈에 대역 추가로 고침.
+- 미확인: 운영 DB에 '코스프레' 행 존재(마이그레이션은 이름으로 찾음, 없으면 NULL). 비회원 체험 글 경로는 같은 create 줄이지만 별도 테스트 없음. 실제 화면 클릭.
+
 ## 2026-11-24 회원도 'AI로 내용 작성' — POST /studio/content/caption (feat/member-ai-caption) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시(2026-11-24): 로그인 회원도 게시글 작성에서 비회원 체험과 같은 'AI로 내용 작성'. 프론트 짝 커밋 있음.

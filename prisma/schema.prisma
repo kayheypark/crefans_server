@@ -166,6 +166,7 @@ model CreatorCategory {
   /// 수정 일시
   updated_at  DateTime  @updatedAt
   creators    Creator[]
+  postings    Posting[]
 
   @@index([sort_order])
   @@index([is_active])
@@ -448,6 +449,9 @@ model Posting {
   allow_comments            Boolean        @default(true)
   access_plan_id String?
   scheduled_at DateTime?
+  /// 게시글 카테고리(2026-11-24). 피드 카테고리 필터 기준. 새 글은 서버가 '코스프레'로 저장, 수정 시 유지
+  category_id               String?
+  category                  CreatorCategory? @relation(fields: [category_id], references: [id])
   comments                  Comment[]
   likes                     PostingLike[]
   medias                    PostingMedia[]
@@ -456,6 +460,7 @@ model Posting {
   views                     PostingView[]
 
   @@index([status, is_deleted, reviewed_at, created_at], map: "postings_review_queue_idx")
+  @@index([category_id])
   @@map("postings")
 }
 
