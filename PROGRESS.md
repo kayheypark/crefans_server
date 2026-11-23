@@ -1,3 +1,12 @@
+## 2026-11-24 재가입으로 이용 제한 회피 차단 (feat/rejoin-withdrawn) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 결정: 재가입 계정은 같은 사람(기존 판정: released 이메일·CI·휴대폰 + rejoined_from)의 이전 계정에 걸린 유효한 이용 제한을 이어받음. 만료된 제한은 잇지 않음.
+- 방식: **가입 시점 복사**(`member-rejoin.ts` inheritSuspension, 가입 트랜잭션). 이유: 로그인·세션·보상 등 기존 검사가 모두 members.suspended_* 를 읽으므로 읽기 경로 변경 없이 그대로 적용되고, 이전 계정을 매번 조회하는 방식은 검사 지점마다 손대야 함. 여러 개면 무기한 우선, 아니면 가장 늦게 끝나는 제한. 사유·만료 그대로, moderation_actions 'member.suspension_inherited'(admin_id system:rejoin, actor SYSTEM)·감사 기록. 이용 제한 종류는 회원 정지(suspended_*) 하나뿐(기능 제한 모델 없음).
+- 영구 정지: 가입은 되고 정지 상태로 시작 — 기존 정지 회원도 계정은 있고 로그인만 ACCOUNT_SUSPENDED로 거부하므로 같게 맞춤(가입 직후 자동 로그인은 실패→autoLogin=false).
+- 해제·새 제한은 새 계정에서 운영자가 처리, 그때 suspension_from 비움. 이전 계정 제한을 나중에 바꿔도 새 계정에 반영 안 됨(복사 방식 한계). 가입 뒤에 휴대폰을 확인해 같은 사람으로 드러난 경우는 승계 안 함.
+- 마이그레이션 `20261124170000_member_suspension_from`(members.suspension_from). 콘솔 목록에 suspension_from 반환.
+- 검증(맥 2026-11-24 04:04 KST, build 0, e2e DB 3307): platform-member-rejoin 5/5(새: 7일 제한 승계·로그인 거부, 휴대폰으로 찾은 무기한 승계, 만료 제한은 승계 안 하고 로그인 성공, 콘솔 표시). 대조: 승계 호출 제거→새 테스트 실패. moderation 7/7, member-erase 4/4, phone 5/5, openapi 15/15.
+
 ## 2026-11-24 탈퇴한 사람의 재가입 허용(새 계정) + '카메라 뒷면'→'뒷모습' 통합 (feat/rejoin-withdrawn) — dev까지, 운영·devbox 배포 안 함
 
 - A 사용자 결정: 탈퇴자는 같은 이메일·휴대폰·CI로 다시 가입, 탈퇴 계정과 합치지 않고 새 계정. 탈퇴 계정 데이터는 지우지 않음(플래그만). 핸들은 계속 예약, 새 계정은 새 핸들.

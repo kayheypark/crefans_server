@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'crypto';
 import {appendAudit} from './audit';
 import {digest} from '../auth/local/credentials';
+import {suspension} from './suspension';
 
 // 2026-11-24 user decision (탈퇴한 사람 재가입 허용): a withdrawn person may sign up again with the same email, phone number and
 // CI (PASS), as a NEW account; the withdrawn account is not merged and its data stays (flags only, member-purge.ts).
@@ -55,5 +56,22 @@ export async function linkRejoinedMember(tx:any,id:string){
  const used=(await tx.authRateBucket.findMany({where:{id:{in:prior.map(p=>aiPhotoUsageId(p,now))}},select:{count:true}})).reduce((n:number,b:any)=>n+b.count,0);
  if(used>0){const day=Math.floor(now/86400000);await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at,quota_generation) VALUES (${aiPhotoUsageId(id,now)},${used},${new Date((day+1)*86400000)},${randomUUID()}) ON DUPLICATE KEY UPDATE count=GREATEST(count,${used})`;}
  await appendAudit(tx,{category:'auth',action:'member.rejoined',entityId:id,data:{memberId:id,targetId:root}});
+ await inheritSuspension(tx,id,prior);
  return root;
+}
+
+/**
+ * 2026-11-24 user decision: withdrawing and signing up again must not escape a restriction. The new account copies the strongest
+ * still-active restriction of the person's earlier accounts (indefinite over dated, then the latest end; expired ones are ignored)
+ * at signup, so every existing check (login refused with ACCOUNT_SUSPENDED, sessions, rewards) applies unchanged. Signup itself
+ * still succeeds, like an existing suspended account that keeps its row but cannot sign in; an operator lifts it on the new account.
+ */
+async function inheritSuspension(tx:any,id:string,prior:string[]){
+ const now=new Date(),active=(await tx.member.findMany({where:{id:{in:prior},suspended_at:{not:null}},select:{id:true,suspended_at:true,suspended_until:true,suspension_reason:true}})).filter((m:any)=>suspension(m,now));
+ if(!active.length)return;
+ const from=active.sort((a:any,b:any)=>(a.suspended_until?a.suspended_until.getTime():Infinity)-(b.suspended_until?b.suspended_until.getTime():Infinity)).pop();
+ const reason=from.suspension_reason||'이전 계정 이용 제한 승계';
+ await tx.member.update({where:{id},data:{suspended_at:now,suspended_until:from.suspended_until,suspension_reason:reason,suspension_from:from.id}});
+ await tx.moderationAction.create({data:{target_type:'MEMBER',target_id:id,action:'member.suspension_inherited',reason:reason.slice(0,500),until:from.suspended_until,admin_id:'system:rejoin',actor_type:'SYSTEM'}});
+ await appendAudit(tx,{category:'admin',action:'member.suspension_inherited',entityId:id,data:{memberId:id,targetId:from.id}});
 }

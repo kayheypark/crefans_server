@@ -128,3 +128,32 @@ test('members who withdrew before this release: the migration backfill frees the
  const erased=await db.member.findUniqueOrThrow({where:{id:old}});assert.deepEqual([erased.released_email,erased.released_identity_hash,!!erased.purged_at],[null,null,true]);
  assert.equal(await db.memberPhone.findUnique({where:{member_id:old}}),null);
 });
+
+// 2026-11-24 user decision: withdrawing and signing up again does not escape a restriction. The new account takes over the
+// person's active restriction at signup (expiry included; indefinite stays indefinite) and, like any suspended account, cannot sign
+// in (ACCOUNT_SUSPENDED); expired restrictions are not carried over.
+test('restriction carry-over: active (dated or indefinite) is inherited and blocks login, expired is not, the console sees the source',async()=>{
+ const {LocalMemberService}=require('../dist/src/auth/local/local-member.service');
+ const local=new LocalMemberService(db,new ConfigService({AUTH_PROVIDER:'local',LOCAL_AUTH_SECRET:'h'.repeat(64)}),{sendCode:async()=>{}});
+ const n=()=>'0108'+String(Date.now()).slice(-7);
+ // Dated restriction (7 days): same email rejoins → same end, login refused.
+ const until=new Date(Date.now()+7*86400000),email=`susp-${tag}@rejoin.test.invalid`;
+ const a=await signupWithPhone(email,n());await db.member.update({where:{id:a.id},data:{suspended_at:new Date(),suspended_until:until,suspension_reason:'스팸 게시'}});
+ await withdraw(a.id);
+ const a2=await signupWithPhone(email,n());
+ assert.equal(a2.rejoined_from,a.id);assert.equal(a2.suspended_until?.getTime(),until.getTime(),'same end time');assert.ok(a2.suspended_at);assert.equal(a2.suspension_from,a.id);assert.equal(a2.suspension_reason,'스팸 게시');
+ await assert.rejects(local.signIn(email,'Rejoin-test-123!',async()=>null,async()=>null,async()=>null),e=>e.getResponse?.().code==='ACCOUNT_SUSPENDED','login refused like any suspended account');
+ const action=await db.moderationAction.findFirst({where:{target_id:a2.id,action:'member.suspension_inherited'}});assert.equal(action?.until?.getTime(),until.getTime());
+ const row=(await adminMembers(db,{search:a2.id})).items.find(m=>m.id===a2.id);assert.equal(row.suspension_from,a.id);
+ // Indefinite restriction, matched by phone with a new email.
+ const phone=n(),b=await signupWithPhone(`susp-b-${tag}@rejoin.test.invalid`,phone);await db.member.update({where:{id:b.id},data:{suspended_at:new Date(),suspended_until:null,suspension_reason:'사칭'}});
+ await withdraw(b.id);
+ const b2=await signupWithPhone(`susp-b2-${tag}@rejoin.test.invalid`,phone);
+ assert.ok(b2.suspended_at);assert.equal(b2.suspended_until,null,'indefinite stays indefinite');assert.equal(b2.suspension_from,b.id);
+ // Expired restriction: not carried over (contrast), login works.
+ const c=await signupWithPhone(`susp-c-${tag}@rejoin.test.invalid`,n());await db.member.update({where:{id:c.id},data:{suspended_at:new Date(Date.now()-10*86400000),suspended_until:new Date(Date.now()-3*86400000),suspension_reason:'만료'}});
+ await withdraw(c.id);
+ const c2=await signupWithPhone(`susp-c-${tag}@rejoin.test.invalid`,n());
+ assert.equal(c2.rejoined_from,c.id);assert.equal(c2.suspended_at,null);assert.equal(c2.suspension_from,null);
+ const tokens=await local.signIn(`susp-c-${tag}@rejoin.test.invalid`,'Rejoin-test-123!',async()=>null,async()=>null,async()=>null);assert.ok(tokens.accessToken);
+});
