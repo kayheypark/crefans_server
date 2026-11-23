@@ -16,7 +16,8 @@ import {PaymentProvider} from './payment-provider';
 // The number is sent to OCTOMO only for the check; the service keeps an HMAC of it (unique, search). 2026-11-17 user decision: it
 // also keeps the number encrypted (DATA_ENCRYPTION_KEY) so operators can see it masked in the console and reveal it with an audit.
 export const OCTOMO_URL='https://api.octoverse.kr/octomo/v1/public/message/exists',OCTOMO_QR_URL='https://api.octoverse.kr/octomo/v1/public/message/qr-code',OCTOMO_RECEIVER='1666-3538',PHONE_CODE_MINUTES=10;
-export const normalizePhone=(value:unknown)=>{const digits=typeof value==='string'?value.replace(/[^0-9]/g,''):'';if(!/^010[0-9]{8}$/.test(digits))reject(400,'INVALID_PHONE','010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.');return digits;};
+// 2026-11-23: autofill can send '+8210…'; accept the country-code form as the same 010 number.
+export const normalizePhone=(value:unknown)=>{const raw=typeof value==='string'?value.replace(/[^0-9]/g,''):'',digits=/^8210[0-9]{8}$/.test(raw)?'0'+raw.slice(2):raw;if(!/^010[0-9]{8}$/.test(digits))reject(400,'INVALID_PHONE','010으로 시작하는 휴대폰 번호 11자리를 입력해 주세요.');return digits;};
 
 export function memberPhoneHash(config:ConfigService,phone:string){const secret=config.get<string>('LOCAL_AUTH_SECRET')||config.get<string>('DATA_ENCRYPTION_KEY');if(!secret)reject(503,'PHONE_VERIFICATION_UNAVAILABLE','잠시 후 다시 시도해 주세요.');return createHmac('sha256',secret).update(`member-phone:${phone}`).digest('hex');}
 export const maskPhone=(lastFour:string|null|undefined)=>lastFour?`010-****-${lastFour}`:null;

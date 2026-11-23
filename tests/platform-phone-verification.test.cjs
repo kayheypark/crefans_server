@@ -18,7 +18,7 @@ before(async()=>{globalThis.__release=await require('./e2e-db-lock.cjs').lockE2E
 after(async()=>{try{await db.phoneVerification.deleteMany({where:{member_id:{in:ids}}});await db.memberPhone.deleteMany({where:{member_id:{in:ids}}});await db.member.deleteMany({where:{id:{in:ids}}});}finally{await db.$disconnect();await globalThis.__release?.();}});
 
 test('number format, OCTOMO request shape, only a keyed hash stored without an encryption key, one account per number',async()=>{
- assert.equal(normalizePhone('010-1234-5678'),'01012345678');assert.throws(()=>normalizePhone('+821012345678'),code('INVALID_PHONE'));
+ assert.equal(normalizePhone('010-1234-5678'),'01012345678');assert.equal(normalizePhone('+821012345678'),'01012345678','2026-11-23: +82 autofill form is the same 010 number');assert.throws(()=>normalizePhone('+8221234567'),code('INVALID_PHONE'));
  const s=await phones.start(a,{phone:'010-1234-5678'});assert.match(s.code,/^[0-9]{6}$/);assert.equal(s.receiver,'1666-3538');assert.match(s.smsUri,new RegExp(`^sms:16663538\\?&body=${s.code}$`));
  await assert.rejects(phones.confirm(a,{phone:'01012345678'}),code('PHONE_SMS_NOT_FOUND'),'no SMS yet');
  const req=calls.at(-1);assert.equal(req.u,OCTOMO_URL);assert.equal(req.init.headers.Authorization,'Octomo test-octomo-key');assert.deepEqual(JSON.parse(req.init.body),{mobileNum:'01012345678',text:s.code,withinMinutes:10});
