@@ -2163,6 +2163,8 @@ model AiHeartUse {
  units Float @default(1)
  user_id String @db.VarChar(191)
  status String @default("reserved") @db.VarChar(20)
+ created_at DateTime @default(now())
+ @@index([status,created_at])
  @@map("ai_heart_uses")
 }
 

@@ -30,6 +30,10 @@ services:
     env_file: [runtime.env]
     volumes: ["media:/data/media"]
     restart: unless-stopped
+    # 2026-11-23 user decision: on stop, let a running AI edit finish instead of the 10s default kill. The longest edit path is
+    # about 405s (input checks 10×15s, two Seedream tries 2×120s, output check 15s) plus storage; the API exits as soon as
+    # its open requests end, so this is only an upper bound. Heart and paid reservations of a killed edit return after an hour (worker).
+    stop_grace_period: 450s
     # Readiness includes a DB round trip; shows as unhealthy in `docker ps` and for deploy checks.
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -50,6 +54,8 @@ services:
     env_file: [runtime.env]
     volumes: ["media:/data/media"]
     restart: unless-stopped
+    # 2026-11-23 user decision: same upper bound as the api (the worker itself exits right after closing its context).
+    stop_grace_period: 450s
     depends_on:
       database:
         condition: service_healthy

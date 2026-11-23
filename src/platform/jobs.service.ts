@@ -3,6 +3,7 @@ import {BankTransferService} from './bank-transfer';
 import {AiSubscriptionService} from './ai-subscription';
 import {PaymentProvider} from './payment-provider';
 import {pruneAiFailureDetails} from './ai-photo-failures';
+import {releaseAbandonedHeartUses} from './ai-photo-hearts';
 import {purgeWithdrawnMembers} from './member-purge';
 import {announcePost} from './post-notices';
 import {BeansService} from './beans.service';
@@ -58,6 +59,8 @@ export class PlatformJobsService {
   await run('marketing-mail',async()=>this.marketing?.deliver(now));
   await run('member-notices',async()=>this.memberNotices?.deliver());
   await run('ai-shop-reconciliation',async()=>this.aiShop?.reconcile());
+  // 2026-11-23 user decision: heart credits reserved by an edit the process never finished (deploy, OOM) go back after an hour.
+  await run('ai-heart-reconciliation',()=>releaseAbandonedHeartUses(this.db));
   // 2026-11-16: bank-transfer orders not paid within 24 hours are cancelled (beans return to stock, orders close).
   await run('bank-transfer-expiry',async()=>{await this.bankTransfers?.remind();await this.bankTransfers?.expire();});
   // 2026-11-16 AI 이용권 구독형: renew due subscriptions (inactive until the PG billing keys are configured).

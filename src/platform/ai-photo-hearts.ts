@@ -59,3 +59,14 @@ export async function finishHeartCredit(db:any,id:string,success:boolean){
  const use=await db.aiHeartUse.findUnique({where:{id}});if(!use)return;
  await db.$transaction(async(tx:any)=>{await lockHeartUser(tx,use.user_id);await finishHeartUnits(tx,id,success);});
 }
+// 2026-11-23 user decision (/ask-me "기동 시 환원 + 종료 유예"): an edit whose process dies (deploy, OOM, restart) never reaches
+// finishHeartUnits, so its reserved heart credit stayed locked for good. The worker returns reservations older than an hour, at
+// start and every tick. A live edit ends within about 7 minutes (input checks 10×15s, two Seedream tries 2×120s, output check
+// 15s, storage), so an hour never touches a running request; it is also the threshold paid uses already use (ai-shop reconcile).
+// finishHeartCredit only changes a row still 'reserved', so a second run (or a late finish) returns nothing twice.
+export const HEART_RESERVATION_TTL_MS=3600000;
+export async function releaseAbandonedHeartUses(db:any,now=new Date()){
+ const rows=await db.aiHeartUse.findMany({where:{status:'reserved',created_at:{lt:new Date(now.getTime()-HEART_RESERVATION_TTL_MS)}},select:{id:true},orderBy:{created_at:'asc'},take:100});
+ for(const use of rows)await finishHeartCredit(db,use.id,false);
+ return rows.length;
+}
