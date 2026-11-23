@@ -1,3 +1,8 @@
+## 2026-11-24 처리방침 generic.5(회원 리플레이 사진) + 회원 AI 사진 기록 콘솔 API (feat/member-replay-ai-history) — dev까지
+
+- 처리방침 `2026-11-24.generic.5`(공개=시행 2026-11-24, generic.4는 기록으로 유지): 9조 ④ 화면 이용 기록에 '화면에 보이는 사진·영상(회원이 올린 사진과 AI로 만든 사진, 공개 게시물 사진 등의 축소본)'을 넣고, 남기지 않는 정보에 이메일·전화번호·본인확인 입력값과 다른 크리에이터의 멤버십 전용 사진·영상 추가('회원의 사진·영상은 남기지 않음' 삭제). 14조 날짜·개정 요지, 17항 '회원가입 후 스튜디오' 대안 문구를 9조 ④/10조 안내로 맞춤. 30일·PostHog 미국 등 그대로.
+- `admin-member-ai.ts`: GET `admin/members/:id/ai-history`(members.view, prompt는 logs.view도, 각 최근 200개·워터마크 사본 제외, 감사 admin.member_ai_viewed), GET `.../ai-history/media/:mediaId`(그 회원의 삭제 안 된 사진만 스트리밍, 감사 admin.member_ai_media_viewed). 스트리밍은 AI 체험 컨트롤러 `stream()` 공유. OpenAPI +2(318, 콘솔 147).
+- 검증(맥, 2026-11-24, worktree npm ci+prisma generate, build 0, tsc 0, e2e DB 3307): platform-legal 51/51(새 2), 새 platform-member-ai-history 3/3, openapi 15/15, guest 15/18·admin-console 14/16 — 실패 guest 8·12·16, admin-console 3·4는 origin/dev 동일. 대조: 다른 회원 사진 허용·워터마크 필터 제거·prompt 권한 제거 각각 새 테스트 실패, generic.4는 검사기에 5항목 걸림.
 ## 2026-11-24 공식 계정이 서비스 화면에서 AI 체험 게시물에 댓글 (feat/official-comment-service) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시(2026-11-24): "여기서 쓸 수 있게 하라고" — crefans.com 게시물 상세에서 공식 계정(env CREFANS_OFFICIAL_ACCOUNT_ID)으로 로그인하면 체험 게시물에 바로 댓글.

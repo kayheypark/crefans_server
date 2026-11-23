@@ -102,10 +102,10 @@ function entryOf(metadata:any){
  const m=metadata||{},source={referrerHost:m.referrerHost,utmSource:m.utmSource,utmMedium:m.utmMedium,utmCampaign:m.utmCampaign,utmContent:m.utmContent};
  return{...source,landingPath:m.landingPath??null,label:landingFrom(source)};
 }
-function decrypt(config:ConfigService,row:any){try{return JSON.parse(new PaymentProvider(config).decrypt(row.payload_encrypted));}catch{return null;}}
+export function decrypt(config:ConfigService,row:any){try{return JSON.parse(new PaymentProvider(config).decrypt(row.payload_encrypted));}catch{return null;}}
 /** Multipart requests store list fields as JSON strings (e.g. editKinds '["outfit","pose"]'); the console expects arrays. */
-function list(value:unknown):string[]{let v=value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=v?[v]:[];}}return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];}
-function costumes(options:any){let ids:unknown=options?.costumeIds;if(typeof ids==='string'){try{ids=JSON.parse(ids);}catch{ids=[];}}
+export function list(value:unknown):string[]{let v=value;if(typeof v==='string'){try{v=JSON.parse(v);}catch{v=v?[v]:[];}}return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];}
+export function costumes(options:any){let ids:unknown=options?.costumeIds;if(typeof ids==='string'){try{ids=JSON.parse(ids);}catch{ids=[];}}
  return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string').map(id=>({id,name:costumeSlug(id)||id})):[];}
 
 /** One trial: uploads, generations (with presets and results) and posts, oldest first. Logged as an admin access. */

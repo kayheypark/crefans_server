@@ -1,0 +1,65 @@
+import {ConfigService} from '@nestjs/config';
+import {appendAudit} from './audit';
+import {can} from './admin-permissions';
+import {reject} from './http';
+import {costumes,decrypt,list} from './admin-ai-trials';
+
+// 2026-11-24 user request: a console view of one member's AI photos like the "AI 체험관리" history — the photos the member uploaded,
+// the AI results, and every generation (success/failure) with its options, oldest first. Any member, creator or not (members.view).
+// The request text needs logs.view too (same rule as the trial history and the AI request log). Private originals are streamed only
+// through memberAiMedia (operator session, no public URL). Every view and every photo opened is written to the admin audit log.
+export const MEMBER_AI_LIMIT=200;
+const isUuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f-]{36}$/i.test(v);
+function requireView(admin:any){if(!can(admin,'members','view'))reject(403,'ADMIN_FORBIDDEN','회원 조회 권한이 필요합니다.');}
+async function memberOf(db:any,id:string){
+ const member=typeof id==='string'&&id.length<=191?await db.member.findUnique({where:{id},select:{id:true,nickname:true,enabled:true}}):null;
+ if(!member)reject(404,'MEMBER_NOT_FOUND','회원을 찾을 수 없습니다.');
+ return member;
+}
+// Images fetched per view (newest first) before they are split into uploads and AI results, each capped at MEMBER_AI_LIMIT.
+const IMAGE_SCAN=MEMBER_AI_LIMIT*3;
+
+/** One member's uploads, AI results and generations (latest MEMBER_AI_LIMIT of each, shown oldest first). Logged as an admin access.
+ * Watermarked delivery copies (media-watermark.ts, metadata.watermark) repeat an original and are left out. */
+export async function memberAiHistory(db:any,admin:any,id:string,config:ConfigService){
+ requireView(admin);
+ const member=await memberOf(db,id);
+ const select={id:true,metadata:true,is_deleted:true,created_at:true,processing_status:true};
+ const [images,events]=await Promise.all([
+  db.media.findMany({where:{user_sub:id,type:'IMAGE'},orderBy:{created_at:'desc'},take:IMAGE_SCAN,select}),
+  db.platformAuditLog.findMany({where:{actor_id:id,action:{in:['ai-photo.succeeded','ai-photo.failed']}},orderBy:{occurred_at:'desc'},take:MEMBER_AI_LIMIT+1,select:{occurred_at:true,action:true,request_id:true,metadata:true}}),
+ ]);
+ const shown=<T,>(rows:T[])=>rows.slice(0,MEMBER_AI_LIMIT).reverse();
+ const originals=images.filter((m:any)=>!(m.metadata as any)?.watermark),results=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated===true),uploads=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true);
+ const details=new Map((await db.aiPhotoFailureDetail.findMany({where:{request_id:{in:events.map((e:any)=>e.request_id).filter(Boolean)},expires_at:{gt:new Date()}}})).map((r:any)=>[r.request_id,r]));
+ const showPrompt=can(admin,'logs','view');
+ const resultsBySource=new Map<string,string[]>();
+ for(const m of results){const meta=m.metadata as any;if(typeof meta?.aiSourceId==='string')resultsBySource.set(meta.aiSourceId,[...(resultsBySource.get(meta.aiSourceId)||[]),m.id]);}
+ const generations=shown(events).map((e:any)=>{
+  const payload=details.has(e.request_id)?decrypt(config,details.get(e.request_id)):null,options=payload?.options||{};
+  return{at:e.occurred_at,outcome:e.action==='ai-photo.succeeded'?'succeeded':'failed',requestId:e.request_id,
+   errorCode:e.action==='ai-photo.failed'?(e.metadata?.errorCode||payload?.errorCode||null):null,
+   resultId:payload?.targetId||e.metadata?.targetId||null,detail:payload?'available':'expired',
+   options:payload?{mode:options.mode??null,kind:options.kind??null,editKinds:list(options.editKinds),targetGender:options.targetGender??null,costumes:costumes(options),backgroundId:options.backgroundId??null,presets:Array.isArray(options.presets)?options.presets:[],aspectRatio:options.aspectRatio??null,generationMethod:options.generationMethod??null}:null,
+   prompt:payload&&showPrompt?payload.prompt??null:undefined};
+ });
+ await appendAudit(db,{category:'admin',action:'admin.member_ai_viewed',entityId:id,data:{changedBy:admin.id}});
+ return{
+  member:{id:member.id,nickname:member.nickname,enabled:member.enabled},promptVisible:showPrompt,limit:MEMBER_AI_LIMIT,
+  truncated:{uploads:uploads.length>MEMBER_AI_LIMIT||images.length===IMAGE_SCAN,results:results.length>MEMBER_AI_LIMIT||images.length===IMAGE_SCAN,generations:events.length>MEMBER_AI_LIMIT},
+  uploads:shown(uploads).map((m:any)=>({id:m.id,at:m.created_at,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
+  results:shown(results).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
+  generations,
+ };
+}
+
+/** A photo an operator may open from the member AI view: that member's own image, not deleted. */
+export async function memberAiMedia(db:any,admin:any,id:string,mediaId:string){
+ requireView(admin);
+ if(!isUuid(mediaId))reject(404,'MEDIA_NOT_FOUND','사진을 찾을 수 없어요.');
+ await memberOf(db,id);
+ const m=await db.media.findFirst({where:{id:mediaId,user_sub:id,type:'IMAGE',is_deleted:false}});
+ if(!m)reject(404,'MEDIA_NOT_FOUND','사진을 찾을 수 없어요.');
+ await appendAudit(db,{category:'admin',action:'admin.member_ai_media_viewed',entityId:id,data:{changedBy:admin.id,mediaId}});
+ return m;
+}

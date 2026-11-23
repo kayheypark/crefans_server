@@ -1,0 +1,66 @@
+require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
+const mediaRoot=fs.mkdtempSync(path.join(os.tmpdir(),'member-ai-'));
+Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64),DATA_ENCRYPTION_KEY:'a'.repeat(64),TELEGRAM_OPERATIONS_BOT_TOKEN:'',TELEGRAM_OPERATIONS_CHAT_ID:'',SMTP_HOST:'',BEAN_LEDGER_ENABLED:'false',AUTH_PROVIDER:'local',MEDIA_STORAGE:'local',MEDIA_ROOT:mediaRoot});
+const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactory}=require('@nestjs/core'),{ConfigService}=require('@nestjs/config'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser,originGuard}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
+const {recordAiRequest}=require('../dist/src/platform/ai-photo-failures');
+// 2026-11-24 user request: a console view of one member's AI photos (uploads, AI results, generation successes/failures) like the
+// trial history, for any member (members.view; request text also needs logs.view). Every view and photo opened is audit-logged.
+const members=[],admins=[],media=[],requests=[],cookies={},ui='http://127.0.0.1:3003';let app,base,release,member,other,ids;
+async function get(p,user){const r=await fetch(base+'/api/v1'+p,{headers:{Origin:ui,...(cookies[user]?{Cookie:cookies[user]}:{})}});const type=r.headers.get('content-type')||'';return{status:r.status,headers:r.headers,...(type.includes('json')?await r.json():{bytes:Buffer.from(await r.arrayBuffer())})};}
+async function makeMember(){const id=crypto.randomUUID();members.push(id);await db.member.create({data:{id,email:id+'@member-ai.test.invalid',name:'AI 기록 QA',nickname:'AI기록'+id.slice(0,4),preferred_username:'ma_'+id.slice(0,8),password_hash:'unused',email_verified:true,status:'CONFIRMED',enabled:true}});return id;}
+async function makeMedia(owner,{type='IMAGE',metadata,deleted=false,at}={}){const id=crypto.randomUUID();media.push(id);fs.writeFileSync(path.join(mediaRoot,id),'photo-'+id);
+ await db.media.create({data:{id,user_sub:owner,type,original_name:'a.webp',file_name:id,file_size:10,mime_type:type==='IMAGE'?'image/webp':'video/mp4',original_url:`/api/v1/media/${id}/file`,s3_upload_key:`local/${id}`,processing_status:'COMPLETED',is_deleted:deleted,...(metadata?{metadata}:{}),...(at?{created_at:at}:{})}});return id;}
+const audit=(action,request_id,metadata,at)=>({category:'business',action,level:'info',actor_id:member,request_id,release:'test',environment:'test',metadata,occurred_at:at});
+before(async()=>{
+ release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
+ const migrated=require("node:child_process").spawnSync(process.execPath,[require.resolve("prisma/build/index.js"),"migrate","deploy"],{env:process.env,encoding:"utf8"});assert.equal(migrated.status,0,migrated.stdout+migrated.stderr);
+ for(const [key,permissions]of[['viewer',{members:{view:true}}],['logs',{members:{view:true},logs:{view:true}}],['none',{logs:{view:true}}]]){const a=await db.admin.create({data:{user_sub:crypto.randomUUID(),email:crypto.randomUUID()+'@member-ai.test.invalid',name:'AI 기록 운영 QA '+key,role:'MODERATOR',permissions}});admins.push(a);cookies[key]=await require('./admin-session.cjs')(db,a.id);}
+ app=await NestFactory.create(PlatformModule,{logger:false});app.setGlobalPrefix('api/v1');app.use(cookieParser());app.use(originGuard(['http://127.0.0.1:3011'],[ui]));app.use((req,res,next)=>require('../dist/src/platform/request-context').requestContext.run({ip:'127.0.0.1',peerIp:'127.0.0.1',requestId:crypto.randomUUID()},next));app.useGlobalInterceptors(new EnvelopeInterceptor());app.useGlobalFilters(new PlatformExceptionFilter());await app.listen(0,'127.0.0.1');base=await app.getUrl();
+ member=await makeMember();other=await makeMember();
+ const t=n=>new Date(Date.UTC(2026,10,24,0,n));
+ const upload=await makeMedia(member,{at:t(1)}),result=await makeMedia(member,{metadata:{aiGenerated:true,aiSourceId:upload},at:t(3)});
+ const watermark=await makeMedia(member,{metadata:{watermark:{version:1,sourceId:result}},at:t(4)}),video=await makeMedia(member,{type:'VIDEO',at:t(5)});
+ const deleted=await makeMedia(member,{deleted:true,at:t(6)}),foreign=await makeMedia(other,{at:t(2)});
+ const ok=crypto.randomUUID(),failed=crypto.randomUUID();requests.push(ok,failed);
+ await db.platformAuditLog.createMany({data:[audit('ai-photo.failed',failed,{errorCode:'moderation_blocked'},t(2)),audit('ai-photo.succeeded',ok,{targetId:result},t(3))]});
+ await recordAiRequest(db,app.get(ConfigService),{prompt:'창가에 앉은 포즈',editKinds:'["pose"]',generationMethod:'fast'},{requestId:ok,actorId:member,stage:'done',provider:'seedream'},{count:1,targetId:result});
+ ids={upload,result,watermark,video,deleted,foreign,ok,failed};
+});
+after(async()=>{await app?.close();try{await db.aiPhotoFailureDetail.deleteMany({where:{request_id:{in:requests}}});await db.platformAuditLog.deleteMany({where:{OR:[{actor_id:{in:[...members,...admins.map(a=>a.user_sub)]}},{entity_id:{in:members}}]}});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.admin.deleteMany({where:{id:{in:admins.map(a=>a.id)}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
+
+test('permissions: members.view opens the history and photos; others are refused; the request text needs logs.view',async()=>{
+ assert.equal((await get('/admin/members/'+member+'/ai-history','anonymous')).status,401);
+ assert.equal((await get('/admin/members/'+member+'/ai-history','none')).status,403);
+ assert.equal((await get('/admin/members/'+member+'/ai-history/media/'+ids.upload,'none')).status,403);
+ const plain=await get('/admin/members/'+member+'/ai-history','viewer');assert.equal(plain.status,200);
+ assert.equal(plain.data.promptVisible,false);assert.ok(plain.data.generations.every(g=>g.prompt===undefined),'no request text without logs.view');
+ const full=await get('/admin/members/'+member+'/ai-history','logs');assert.equal(full.data.promptVisible,true);
+ assert.equal(full.data.generations.find(g=>g.outcome==='succeeded').prompt,'창가에 앉은 포즈');
+ assert.equal((await get('/admin/members/'+crypto.randomUUID()+'/ai-history','viewer')).errorCode,'MEMBER_NOT_FOUND');
+});
+
+test('history: uploads linked to their AI results, results, generations oldest first; watermark copies and videos left out',async()=>{
+ const {data:d}=await get('/admin/members/'+member+'/ai-history','logs');
+ assert.deepEqual(d.member.id,member);
+ assert.deepEqual(d.uploads.map(u=>[u.id,u.deleted]),[[ids.upload,false],[ids.deleted,true]]);
+ assert.deepEqual(d.uploads[0].results,[ids.result]);
+ assert.deepEqual(d.results.map(r=>[r.id,r.sourceId]),[[ids.result,ids.upload]]);
+ for(const hidden of [ids.watermark,ids.video,ids.foreign])assert.ok(![...d.uploads,...d.results].some(x=>x.id===hidden),hidden);
+ assert.deepEqual(d.generations.map(g=>[g.outcome,g.requestId,g.errorCode,g.resultId,g.detail]),[['failed',ids.failed,'moderation_blocked',null,'expired'],['succeeded',ids.ok,null,ids.result,'available']]);
+ assert.deepEqual(d.generations[1].options.editKinds,['pose']);assert.equal(d.generations[1].options.generationMethod,'fast');
+ assert.deepEqual(d.truncated,{uploads:false,results:false,generations:false});
+ assert.ok(await db.platformAuditLog.findFirst({where:{action:'admin.member_ai_viewed',entity_id:member}}),'each view is audit-logged');
+});
+
+test('photos: only that member\'s own undeleted images stream to the operator, each open audit-logged',async()=>{
+ const before=await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}});
+ const r=await get('/admin/members/'+member+'/ai-history/media/'+ids.result,'viewer');
+ assert.equal(r.status,200);assert.equal(r.bytes.toString(),'photo-'+ids.result);assert.equal(r.headers.get('cache-control'),'private, no-store');assert.equal(r.headers.get('content-type'),'image/webp');
+ assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}}),before+1);
+ // controls: another member's photo through this member, a deleted photo, a video, a non-id
+ for(const m of [ids.foreign,ids.deleted,ids.video,'x'])assert.equal((await get('/admin/members/'+member+'/ai-history/media/'+m,'viewer')).errorCode,'MEDIA_NOT_FOUND',m);
+ assert.equal((await get('/admin/members/'+other+'/ai-history/media/'+ids.foreign,'viewer')).status,200,'the same photo opens under its owner');
+ assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}}),before+1,'refused opens are not logged as views');
+});
