@@ -1,3 +1,10 @@
+## 2026-11-24 일반 팬과도 메시지 — 대화 상대 표시 정보 (fix/fan-messages) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시(2026-11-24): 일반 팬에게도 메시지. 서버는 원래 차단만 아니면 누구에게나 전송 허용, 문제는 프론트 목록·진입점.
+- `service.ts` `messageContacts(ids)`: 대화 상대의 id·이름(크리에이터면 활동명)·핸들·사진·isCreator·배지·withdrawn. 이메일·전화·실명 없음. 탈퇴·비활성은 처리방침 문구대로 '탈퇴한 사용자'(지시의 '탈퇴한 회원' 대신). bootstrap에 `messageContacts` 추가(기존 필드 유지), 스튜디오 community `contacts`도 같은 함수. OpenAPI `MessageContact`.
+- 검증(맥, 2026-11-24, e2e DB 3307): 새 `tests/platform-message-contacts.test.cjs` 4건 통과(origin/dev 빌드로는 3건 실패=대조). message-read는 origin/dev도 같은 실패, studio-replies 6건 실패는 origin/dev 동일(e2e DB에 comments.official_by 마이그레이션 미적용 — DB는 건드리지 않음). openapi 통과, build 0.
+- 문서 판단(수정 안 함): 약관·처리방침에 '크리에이터와 팬 간' 같은 범위 한정 문구 없음. 약관 8조 '크리에이터가 차단한 회원은 그 크리에이터에게 메시지…'는 크리에이터 예시일 뿐 실제 차단은 모든 회원 양방향.
+
 ## 2026-11-24 처리방침 generic.5(회원 리플레이 사진) + 회원 AI 사진 기록 콘솔 API (feat/member-replay-ai-history) — dev까지
 
 - 처리방침 `2026-11-24.generic.5`(공개=시행 2026-11-24, generic.4는 기록으로 유지): 9조 ④ 화면 이용 기록에 '화면에 보이는 사진·영상(회원이 올린 사진과 AI로 만든 사진, 공개 게시물 사진 등의 축소본)'을 넣고, 남기지 않는 정보에 이메일·전화번호·본인확인 입력값과 다른 크리에이터의 멤버십 전용 사진·영상 추가('회원의 사진·영상은 남기지 않음' 삭제). 14조 날짜·개정 요지, 17항 '회원가입 후 스튜디오' 대안 문구를 9조 ④/10조 안내로 맞춤. 30일·PostHog 미국 등 그대로.
