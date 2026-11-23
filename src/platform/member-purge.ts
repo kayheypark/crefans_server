@@ -2,14 +2,19 @@ import {Prisma} from '@prisma/client';
 import {randomBytes} from 'crypto';
 import {appendAudit} from './audit';
 
-// Decision 2026-10-29: 30 days after withdrawal, delete the member's posts and personal data.
+// Decision 2026-10-29 (automatic run turned off 2026-11-24, see AUTO_PURGE_WITHDRAWN): 30 days after withdrawal, delete the member's posts and personal data.
 // Comments stay but show "탈퇴한 사용자"; orders, subscriptions, payouts and consents stay for legal retention (member ID only).
 export const PURGE_GRACE_DAYS=30;
 export const WITHDRAWN_NAME='탈퇴한 사용자';
 export const INQUIRY_RETENTION_DAYS=3*365;
 export const INVITE_RETENTION_DAYS=5*365;
+// 2026-11-24 user decision ("탈퇴는 DB에서 삭제하지 않고 플래그만"): the 30-day automatic purge is OFF. Withdrawal keeps only the
+// withdrawn_at/enabled=false flags. To restore the 30-day purge, set this back to true (the code below is unchanged).
+// The console's immediate erase (purgeMember, SUPER_ADMIN) still works, and the 3/5-year follow-ups below still apply to
+// members erased that way (they key on purged_at, which only purgeMember sets).
+export const AUTO_PURGE_WITHDRAWN=false;
 export async function purgeWithdrawnMembers(db:any,now=new Date()){
- const due=await db.member.findMany({where:{withdrawn_at:{lte:new Date(now.getTime()-PURGE_GRACE_DAYS*86400000)},purged_at:null,enabled:false},select:{id:true,email:true},take:50,orderBy:{withdrawn_at:'asc'}});
+ const due=AUTO_PURGE_WITHDRAWN?await db.member.findMany({where:{withdrawn_at:{lte:new Date(now.getTime()-PURGE_GRACE_DAYS*86400000)},purged_at:null,enabled:false},select:{id:true,email:true},take:50,orderBy:{withdrawn_at:'asc'}}):[];
  for(const m of due)await db.$transaction((tx:any)=>purgeMember(tx,m.id,m.email,now));
  // Inquiries of purged members are consumer-dispute records: kept 3 years after purge (전자상거래법 시행령 제6조), then deleted.
  const expired=await db.member.findMany({where:{purged_at:{lte:new Date(now.getTime()-INQUIRY_RETENTION_DAYS*86400000)}},select:{id:true},take:200});

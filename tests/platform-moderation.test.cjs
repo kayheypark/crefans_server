@@ -57,30 +57,56 @@ test('beta review queue lists unchecked published posts; review or hide removes 
  assert.ok([200,201].includes(edit.status),edit.errorMessage);assert.ok((await queue()).includes(postId),'an author edit needs a new review');
  assert.equal((await api(`/admin/posts/${postId}/moderation`,'moderator',{hidden:true,publicReason:'운영 정책 위반',reason:'검수 중 부적절'})).status,201);assert.equal((await queue()).includes(postId),false,'hiding is a review decision');
  const history=await api(`/admin/posts/${postId}/moderation`,'reader');assert.ok(history.data.some(h=>h.action==='post.reviewed'));});
-test('withdrawal waits 30 days, then posts are deleted, personal data is erased and comments read as a withdrawn user',async()=>{
- const {purgeWithdrawnMembers}=require('../dist/src/platform/member-purge');
+test('withdrawal only flags the account: the batch keeps it after 30 days, nothing of it stays public, the console erase still works',async()=>{
+ // 2026-11-24 user decision: no automatic purge (AUTO_PURGE_WITHDRAWN=false). Contrast: purgeMember (console) still erases.
+ const {purgeWithdrawnMembers,purgeMember,AUTO_PURGE_WITHDRAWN}=require('../dist/src/platform/member-purge');assert.equal(AUTO_PURGE_WITHDRAWN,false);
  await db.posting.update({where:{id:postId},data:{hidden_at:null}});
- const id=randomUUID(),email=`leaving-${tag}@moderation.test.invalid`;
- await db.member.create({data:{id,email,password_hash:await hashPassword(password),nickname:'떠나는 크리에이터',name:'실명',preferred_username:'leave'+tag,phone_number:'01000000000',picture:'/p.png',email_verified:true,status:'CONFIRMED'}});
- await db.creator.create({data:{user_id:id,display_name:'떠나는 크리에이터',handle:'leave'+tag}});
+ const id=randomUUID(),email=`leaving-${tag}@moderation.test.invalid`,handle='leave'+tag;
+ await db.member.create({data:{id,email,password_hash:await hashPassword(password),nickname:'떠나는 크리에이터',name:'실명',preferred_username:handle,phone_number:'01000000000',picture:'/p.png',email_verified:true,status:'CONFIRMED'}});
+ await db.creator.create({data:{user_id:id,display_name:'떠나는 크리에이터',handle}});
  await db.userProfile.create({data:{user_id:id,bio:'소개'}});
- const post=await db.posting.create({data:{user_sub:id,title:'남길 글',content:'본문',status:'PUBLISHED',is_public:true}});
+ const post=await db.posting.create({data:{user_sub:id,title:'남길 글 '+tag,content:'본문',status:'PUBLISHED',is_public:true,published_at:new Date()}});
  const comment=await db.comment.create({data:{posting_id:postId,author_id:id,content:'남긴 댓글'}});
  await db.billingMethod.create({data:{member_id:id,billing_key_encrypted:'x',label:'카드',last_four:'1234'}});
+ await db.savedPost.create({data:{member_id:ids.fan,posting_id:post.id}});await db.postingLike.create({data:{posting_id:post.id,user_id:ids.fan}});
+ await db.directMessage.createMany({data:[{sender_id:id,recipient_id:ids.fan,body:'떠나기 전 메시지'},{sender_id:id,recipient_id:ids.creator,body:'크리에이터에게 남긴 메시지'}]});
+ await session('fan',ids.fan);
+ assert.equal((await api('/posts/'+post.id)).status,200,'visible before withdrawal (control)');
+ assert.ok((await api('/bootstrap?collection=saved','fan')).data.data.posts.some(p=>p.id===post.id),'listed in saves before withdrawal (control)');
  await session('leaving',id);const w=await api('/me/withdraw','leaving',{});assert.ok([200,201].includes(w.status),w.errorMessage);
  let row=await db.member.findUnique({where:{id}});assert.ok(row.withdrawn_at);assert.equal(row.enabled,false);
  assert.ok((await db.billingMethod.findFirst({where:{member_id:id}})).deleted_at,'card key is released at withdrawal');
- await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-29*86400000)}});await purgeWithdrawnMembers(db);
- assert.equal((await db.member.findUnique({where:{id}})).email,email,'nothing is erased during the grace period');
- await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-31*86400000)}});await purgeWithdrawnMembers(db);
+ await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-31*86400000)}});
+ assert.equal(await purgeWithdrawnMembers(db),0,'nothing is purged by the batch');
+ row=await db.member.findUnique({where:{id}});
+ assert.deepEqual([row.email,row.nickname,row.preferred_username,row.enabled,row.purged_at],[email,'떠나는 크리에이터',handle,false,null],'only the flags remain changed');
+ assert.equal((await db.posting.findUnique({where:{id:post.id}})).is_deleted,false,'the row stays');
+ assert.equal((await db.creator.findUnique({where:{user_id:id}})).handle,handle);
+ // Hidden by the flags (enabled=false, creator.is_active=false).
+ for(const actor of [undefined,'fan']){
+  assert.equal((await api('/posts/'+post.id,actor)).status,404,'post detail');
+  assert.equal((await api('/profiles/'+handle,actor)).status,404,'profile by handle');assert.equal((await api('/profiles/'+id,actor)).status,404,'profile by id');
+  const boot=await api('/bootstrap',actor);assert.equal(boot.data.data.posts.some(p=>p.id===post.id),false,'feed');assert.equal(boot.data.data.creators.some(c=>c?.id===id),false,'creator list');
+  assert.equal(JSON.stringify((await api(`/posts?creatorId=${id}`,actor)).data||null).includes(post.id),false,'creator post page');
+  assert.equal(JSON.stringify((await api('/posts/search?query='+encodeURIComponent('남길 글 '+tag),actor)).data||null).includes(post.id),false,'post search');
+  assert.equal(JSON.stringify((await api('/creators?query='+encodeURIComponent('떠나는'),actor)).data||null).includes(id),false,'creator directory');
+ }
+ for(const collection of ['saved','liked']){const boot=await api('/bootstrap?collection='+collection,'fan');assert.equal(boot.data.data.posts.some(p=>p.id===post.id),false,collection+' collection');}
+ const inbox=(await api('/bootstrap','fan')).data.data;assert.equal(inbox.creators.some(c=>c?.id===id),false,'a withdrawn sender has no profile card in messages');
+ await session('creator',ids.creator);const contact=(await api('/studio/community','creator')).data.contacts.find(c=>c.id===id);assert.deepEqual([contact.name,contact.image],['탈퇴한 사용자',''],'studio messages read as a withdrawn user');
+ const listed=await api(`/posts/${postId}/comments`,'fan');assert.ok(JSON.stringify(listed.data).includes('탈퇴한 사용자'));assert.equal(JSON.stringify(listed.data).includes('떠나는 크리에이터'),false);
+ assert.equal((await api('/me/handle-availability?handle='+handle,'fan')).data.available,false,'the handle stays reserved');
+ // Re-signup with the same email is blocked while the flagged row keeps it (current behaviour, a pending decision).
+ const again=await api('/auth/signup/email/request',null,{email});assert.equal(again.status,409);assert.equal(again.errorCode,'EMAIL_IN_USE');
+ // The console erase (SUPER_ADMIN) is unchanged: same scope as before, the email is released at once.
+ await db.$transaction(tx=>purgeMember(tx,id,email));
  row=await db.member.findUnique({where:{id}});
  assert.deepEqual([row.email,row.name,row.nickname,row.phone_number,row.picture,row.password_hash,row.identity_hash],[`withdrawn-${id}@deleted.invalid`,'','탈퇴한 사용자','',null,null,null]);assert.ok(row.purged_at);
  assert.equal((await db.posting.findUnique({where:{id:post.id}})).is_deleted,true);
  const c=await db.creator.findUnique({where:{user_id:id}});assert.deepEqual([c.display_name,c.handle],['탈퇴한 사용자',null]);assert.equal(await db.userProfile.findUnique({where:{user_id:id}}),null);
  assert.equal((await db.comment.findUnique({where:{id:comment.id}})).content,'남긴 댓글','comments stay, anonymized at display');
- await session('fan',ids.fan);const listed=await api(`/posts/${postId}/comments`,'fan');assert.ok(JSON.stringify(listed.data).includes('탈퇴한 사용자'));assert.equal(JSON.stringify(listed.data).includes('떠나는 크리에이터'),false);
- assert.equal(await purgeWithdrawnMembers(db),0,'purge runs once');
- await db.comment.deleteMany({where:{id:comment.id}});await db.posting.deleteMany({where:{id:post.id}});await db.billingMethod.deleteMany({where:{member_id:id}});await db.creator.deleteMany({where:{user_id:id}});await db.platformAuditLog.deleteMany({where:{entity_id:id}});await db.member.deleteMany({where:{id}});});
+ await db.directMessage.deleteMany({where:{sender_id:id}});await db.savedPost.deleteMany({where:{posting_id:post.id}});await db.postingLike.deleteMany({where:{posting_id:post.id}});
+ await db.comment.deleteMany({where:{id:comment.id}});await db.posting.deleteMany({where:{id:post.id}});await db.billingMethod.deleteMany({where:{member_id:id}});await db.creator.deleteMany({where:{user_id:id}});await db.retiredHandle.deleteMany({where:{handle}});await db.platformAuditLog.deleteMany({where:{entity_id:id}});await db.member.deleteMany({where:{id}});});
 test('fans edit and delete only their own comments; edited is flagged and a deleted comment with replies stays as a placeholder',async()=>{
  await db.posting.update({where:{id:postId},data:{hidden_at:null}});await session('fan',ids.fan);await session('creator',ids.creator);
  const add=await api(`/posts/${postId}/comments`,'fan',{body:'첫 댓글'});assert.ok([200,201].includes(add.status),add.errorMessage);
