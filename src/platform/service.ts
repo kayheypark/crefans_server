@@ -1,3 +1,4 @@
+import {releaseWithdrawnIdentifiers} from './member-rejoin';
 import {randomUUID} from 'crypto';
 import {promotionActive} from './advertising-use';
 import {GUEST_PREFIX,guestCutoff,guestProfile,isGuestId} from './guest-policy';
@@ -236,7 +237,9 @@ export class PlatformService {
    if(await tx.withdrawalRequest.count({where:{creator_id:member,status:{in:['requested','processing']}}}))reject(409,'PENDING_WITHDRAWAL','처리 중인 출금이 있습니다.');
    if(await tx.creator.findUnique({where:{user_id:member}})){await this.assertClosingReady(tx,member);const entries=await tx.revenueEntry.findMany({where:{creator_id:member}}),paid=await tx.withdrawalRequest.aggregate({where:{creator_id:member,status:'paid'},_sum:{amount:true}});if(entries.reduce((n:any,e:any)=>n+e.net,0)-(paid._sum.amount||0)>0)reject(409,'EARNINGS_REMAIN','남은 멤버십 수익을 먼저 출금해주세요. 탈퇴 전에는 최소 출금액보다 적어도 전액 출금할 수 있습니다.');}
    // Only flagged (2026-11-24: the 30-day member-purge is off, AUTO_PURGE_WITHDRAWN); card billing keys are released now since nothing will renew.
-   await tx.member.update({where:{id:member},data:{enabled:false,withdrawn_at:new Date()}});await tx.creator.updateMany({where:{user_id:member},data:{is_active:false}});await tx.memberSession.deleteMany({where:{member_id:member}});await tx.billingMethod.updateMany({where:{member_id:member,deleted_at:null},data:{deleted_at:new Date(),is_default:false}});
+   await tx.member.update({where:{id:member},data:{enabled:false,withdrawn_at:new Date()}});
+   // 2026-11-24 user decision: the same email / phone / CI may sign up again as a new account (member-rejoin.ts).
+   await releaseWithdrawnIdentifiers(tx,member);await tx.creator.updateMany({where:{user_id:member},data:{is_active:false}});await tx.memberSession.deleteMany({where:{member_id:member}});await tx.billingMethod.updateMany({where:{member_id:member,deleted_at:null},data:{deleted_at:new Date(),is_default:false}});
  }
  async common(member?:string){const docs=await this.db.serviceDocument.findMany({where:{published:true},orderBy:{updated_at:'desc'}});const catalog=this.legal.catalog(),legal:Record<string,any>={...catalog.documents};if(catalog.upcoming){legal['terms-next']=catalog.upcoming.documents.terms;legal['policy-next']=catalog.upcoming.documents.policy;}return{notices:docs.filter(d=>d.kind==='notice').map(d=>({id:d.id,title:d.title,category:d.category,date:dateOnly(d.updated_at),pinned:d.pinned,paragraphs:(d.content as any).paragraphs||[]})),legal,auth:{email:'',guidance:''},paymentMethods:member?(await this.db.billingMethod.findMany({where:{member_id:member,deleted_at:null}})).map(billingMethodView):[],paymentGuidance:'카드 정보는 토스페이먼츠 등록창에서 입력합니다. 등록만으로 결제되지 않으며, 가입한 멤버십의 정기결제에 사용됩니다.'};}
  async publicProfile(id:string,viewer?:string){if(isGuestId(id))return guestProfile(id) as any;const creatorHandle=await this.db.creator.findUnique({where:{handle:id}});let member=await this.db.member.findFirst({where:{enabled:true,OR:[{id:creatorHandle?.user_id||id},{preferred_username:id}]}});

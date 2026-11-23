@@ -1,3 +1,4 @@
+import {previousAccounts} from './member-rejoin';
 import {randomUUID} from 'crypto';
 import {ensureBeanWallet,postBeanMovement} from './bean-ledger';
 import {appendAudit} from './audit';
@@ -12,8 +13,11 @@ export const marketingRewardOn=(config?:{get:(key:string)=>any})=>config?.get('B
 const REASON='광고성 정보 수신 동의 혜택';
 
 /** True while this member has never consented and never received the reward (used to decide whether the UI may promise beans). */
+// 2026-11-24 (탈퇴 후 재가입 허용): once per person — no reward when an earlier account of the same email / CI / phone received it.
+async function rewardedBefore(db:any,member:string){const prior=await previousAccounts(db,member);return prior.length>0&&!!await db.beanPromotion.findFirst({where:{request_key:{in:prior.map(marketingRewardKey)}},select:{id:true}});}
 export async function marketingRewardEligible(db:any,member:string){
  if(await db.beanPromotion.findUnique({where:{request_key:marketingRewardKey(member)},select:{id:true}}))return false;
+ if(await rewardedBefore(db,member))return false;
  return !await db.memberConsent.findFirst({where:{member_id:member,kind:'marketing'},select:{id:true}});
 }
 
@@ -27,6 +31,7 @@ async function account(tx:any,wallet:string,bucket:string){return tx.beanAccount
 export async function grantMarketingReward(tx:any,member:string,consentId:string,now=new Date()){
  if(await tx.beanPromotion.findUnique({where:{request_key:marketingRewardKey(member)},select:{id:true}}))return null;
  if(await tx.memberConsent.findFirst({where:{member_id:member,kind:'marketing',id:{not:consentId}},select:{id:true}}))return null;
+ if(await rewardedBefore(tx,member))return null;
  // Same company-first wallet order as the other bean grants.
  await tx.$queryRaw`SELECT id FROM bean_wallets WHERE id=${'bean-company'} FOR UPDATE`;
  const wallet=await ensureBeanWallet(tx,member);await tx.$queryRaw`SELECT id FROM bean_wallets WHERE id=${wallet.id} FOR UPDATE`;

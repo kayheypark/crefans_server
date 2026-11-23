@@ -79,7 +79,8 @@ test('withdrawal only flags the account: the batch keeps it after 30 days, nothi
  await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-31*86400000)}});
  assert.equal(await purgeWithdrawnMembers(db),0,'nothing is purged by the batch');
  row=await db.member.findUnique({where:{id}});
- assert.deepEqual([row.email,row.nickname,row.preferred_username,row.enabled,row.purged_at],[email,'떠나는 크리에이터',handle,false,null],'only the flags remain changed');
+ // 2026-11-24 (탈퇴 후 재가입 허용): the email moved to released_email so the same email can sign up as a new account.
+ assert.deepEqual([row.email,row.released_email,row.nickname,row.preferred_username,row.enabled,row.purged_at],[`withdrawn-${id}@deleted.invalid`,email,'떠나는 크리에이터',handle,false,null],'only the flags change and the email is released (original kept)');
  assert.equal((await db.posting.findUnique({where:{id:post.id}})).is_deleted,false,'the row stays');
  assert.equal((await db.creator.findUnique({where:{user_id:id}})).handle,handle);
  // Hidden by the flags (enabled=false, creator.is_active=false).
@@ -96,8 +97,8 @@ test('withdrawal only flags the account: the batch keeps it after 30 days, nothi
  await session('creator',ids.creator);const contact=(await api('/studio/community','creator')).data.contacts.find(c=>c.id===id);assert.deepEqual([contact.name,contact.image],['탈퇴한 사용자',''],'studio messages read as a withdrawn user');
  const listed=await api(`/posts/${postId}/comments`,'fan');assert.ok(JSON.stringify(listed.data).includes('탈퇴한 사용자'));assert.equal(JSON.stringify(listed.data).includes('떠나는 크리에이터'),false);
  assert.equal((await api('/me/handle-availability?handle='+handle,'fan')).data.available,false,'the handle stays reserved');
- // Re-signup with the same email is blocked while the flagged row keeps it (current behaviour, a pending decision).
- const again=await api('/auth/signup/email/request',null,{email});assert.equal(again.status,409);assert.equal(again.errorCode,'EMAIL_IN_USE');
+ // 2026-11-24 user decision: the same email may sign up again (new account, tests/platform-member-rejoin.test.cjs).
+ const again=await api('/auth/signup/email/request',null,{email});assert.notEqual(again.errorCode,'EMAIL_IN_USE','the withdrawn row no longer holds the email');
  // The console erase (SUPER_ADMIN) is unchanged: same scope as before, the email is released at once.
  await db.$transaction(tx=>purgeMember(tx,id,email));
  row=await db.member.findUnique({where:{id}});

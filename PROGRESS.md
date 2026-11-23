@@ -1,3 +1,16 @@
+## 2026-11-24 탈퇴한 사람의 재가입 허용(새 계정) + '카메라 뒷면'→'뒷모습' 통합 (feat/rejoin-withdrawn) — dev까지, 운영·devbox 배포 안 함
+
+- A 사용자 결정: 탈퇴자는 같은 이메일·휴대폰·CI로 다시 가입, 탈퇴 계정과 합치지 않고 새 계정. 탈퇴 계정 데이터는 지우지 않음(플래그만). 핸들은 계속 예약, 새 계정은 새 핸들.
+- 방식: **탈퇴 시점에 풀기**(`member-rejoin.ts` releaseWithdrawnIdentifiers, `service.closeAccount` 같은 트랜잭션). members.email→`withdrawn-<id>@deleted.invalid`(원래 값 released_email), identity_hash→NULL(released_identity_hash), member_phones.phone_hash→자리표시 해시(released_phone_hash). 이유: 고유 컬럼에는 탈퇴 안 한 계정 값만 남아 이메일 가입·이메일 변경·휴대폰 확인·PASS 등 모든 기존 '이미 사용 중' 검사와 DB 고유 제약이 그대로 경쟁 조건 방어가 됨(재가입 시점 방식은 경로마다 예외·교차 행 잠금이 필요). 탈퇴 후 복구 흐름은 없음(로그인은 enabled=false 거부, 변경 없음).
+- 마이그레이션 `20261124160000_member_rejoin`: 컬럼 4개+인덱스, 기존 탈퇴자(파기 안 됨) 백필(재실행해도 보존 값 유지). 콘솔 재초대로 이미 풀린 행은 원래 이메일이 없어 연결 불가. 콘솔 즉시 삭제(purgeMember)는 released_* 도 비움, 이미 파기된 회원은 원래부터 값이 풀려 있음.
+- 가입(`auth.service.ts`): PASS CI가 활성 계정에 있으면 409 IDENTITY_IN_USE(기존엔 고유 제약 500), 동시 가입 P2002→409 EMAIL/IDENTITY/PHONE_IN_USE. 가입 트랜잭션에서 `linkRejoinedMember`: released 이메일/CI/휴대폰이 맞는 탈퇴 계정 중 최신 것의 최초 계정을 members.rejoined_from에 기록, 그날 쓴 무료 AI 사진 횟수(ai-photo:creator-day 버킷) 이어받기, 감사 member.rejoined.
+- 보상 악용: 100콩 이벤트(회원 id 키)·광고 동의 10콩(회원 id 키)은 탈퇴→재가입으로 반복 수령 가능했음 → `previousAccounts`(같은 사람의 이전 계정)가 받았으면 100콩 status 'ineligible', 광고 동의 보상 없음. 무료 AI 하루 횟수는 이어받기. 하트·리뷰 보상은 생성 성공이 전제라 횟수 이어받기로 막힘. 초대 보상(초대자 100콩)은 실결제+7일 보류가 조건이라 막지 않음, 원년 배지(비금전)도 계정당 유지 — 사용자 판단 대상.
+- 콘솔: admin/members 검색이 released 이메일·번호도 찾음, 행에 released_email·rejoined_from. 콘솔 삭제 확인은 원래 이메일(moderation.ts).
+- B 사용자 설명 "카메라 뒷면은 모델의 뒷모습": rear_camera 분류 제거(저장·필터 400), 예전 rear_camera 저장분은 back_view로 읽음(목록·뒷모습 필터·참고 생성·콘솔 열람). 뒷모습 지시문을 'back view of the model … back turned toward the camera'로 명확화, 'over the shoulder' 삭제.
+- 문구 충돌(수정 안 함): legal-documents.ts:583·:689(탈퇴 30일 뒤 계정·본인확인·휴대폰 파기 — 지금은 플래그 유지+원래 값 released_* 보관), :297·:354-355(휴대폰 확인 값 탈퇴 30일 후 파기), :296·:306(번호 '계정당 한 번' — 이제 같은 사람 기준), :91(100콩 '계정당 한 번').
+- 검증(맥 2026-11-24 03:42~ KST, worktree npm ci+prisma generate, tsc 0, build 0, CREFANS_E2E=true, e2e DB 3307): 새 platform-member-rejoin 4/4(이메일·휴대폰·CI 재가입=새 id, 원래 값 보존, 활성 값 409, 보상·무료 횟수, 백필, 콘솔 검색·삭제). 대조(dist): 탈퇴 풀기 제거→3건 실패, 100콩 검사 제거→1건, CI 409 제거→1건. moderation 7/7, member-erase 4/4, phone 5/5, signup-invites 9/9, pilot-followups 4/4, founding 8/8, referrals 15/15, openapi 15/15, legal 49/49, member-ai-history 5/5, ai-photo 58/62(37·48·52·58 기존 동일, 보관함 테스트는 origin/dev 라이브러리 코드로 실패=대조), signup-mode 6/6·auth 3/3·jobs 5/5(개발 DB crefans_platform_dev엔 새 컬럼 없어 e2e DB로 바꾼 임시 사본으로 실행). marketing-reward 6/7·event-claim 0/12는 origin/dev 동일 실패(e2e DB의 11-16 기존 이벤트 지급 행).
+- 미확인: 개발·운영 DB 마이그레이션 적용, 실제 화면.
+
 ## 2026-11-24 AI 사진 내 보관함 확장 — 새 분류·소프트 삭제·콘솔 열람 (feat/ai-photo-library-ext) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 요구(2026-11-24): 팬도 보관함, 분류 내 얼굴·포즈·배경·옷·카메라 뒷면·거울샷·셀카·뒷모습, 소프트 삭제, 콘솔에서 회원별 보관함(삭제 포함) 열람.

@@ -1,26 +1,29 @@
 import {reject} from './http';
-// 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·카메라 뒷면(rear_camera)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
+// 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
 // camera·lens·makeup·expression stay valid so saved photos and older clients keep working.
-export const PHOTO_LIBRARY_CATEGORIES=['face','pose','background','outfit','rear_camera','mirror','selfie','back_view','camera','lens','makeup','expression'] as const;
-// The edit kind a library photo applies to. One photo per kind: the shooting-method photos (lens·rear_camera·mirror·selfie) exclude
+// Same day (user: "카메라 뒷면은 모델의 뒷모습을 말하는 것"): rear_camera (카메라 뒷면) meant the model's back view, so it is merged
+// into back_view. It can no longer be saved or filtered; a photo saved as rear_camera before reads as back_view (dev data only).
+export const PHOTO_LIBRARY_CATEGORIES=['face','pose','background','outfit','mirror','selfie','back_view','camera','lens','makeup','expression'] as const;
+const LEGACY_CATEGORY:Record<string,string>={rear_camera:'back_view'};
+const libraryCategory=(value:any):any=>typeof value==='string'?LEGACY_CATEGORY[value]||value:value;
+// The edit kind a library photo applies to. One photo per kind: the shooting-method photos (lens·mirror·selfie) exclude
 // each other, and a back-view photo is a pose reference, so it replaces a pose photo.
-export const LIBRARY_KIND:Record<string,string>={face:'face',pose:'pose',background:'background',outfit:'outfit',rear_camera:'lens',mirror:'lens',selfie:'lens',back_view:'pose',camera:'camera',lens:'lens',makeup:'makeup',expression:'expression'};
+export const LIBRARY_KIND:Record<string,string>={face:'face',pose:'pose',background:'background',outfit:'outfit',mirror:'lens',selfie:'lens',back_view:'pose',camera:'camera',lens:'lens',makeup:'makeup',expression:'expression'};
 // Distinct kinds a request can combine (8) but each photo is one more moderated provider image; Seedream 5.5 takes at most 10 input
 // images (BytePlus ModelArk docs, checked 2026-11-24): source + clothing guide + 6 library + 1 public background = 9.
 export const LIBRARY_REFERENCE_MAX=6;
 export const LIBRARY_REFERENCE_RULES:Record<string,string>={pose:'Copy only the body pose and gesture. Do not copy the reference person, face, clothing or background.',background:'Use only the environment and lighting as a background reference. Do not copy people or text from the reference.',camera:'Use only the camera angle, framing and subject placement. Preserve the source person and requested appearance.',lens:'Use only the photographic concept, lighting and photographic texture. Preserve the source identity and requested appearance.',// 2026-11-24 user request: the outfit keeps its design and how much it covers (exposure level) in the result.
  outfit:'Use the visible clothing, wig, headwear, shoes and accessories as the outfit reference and reproduce the outfit exactly: the same garment types, cut, length, neckline, sleeves, fit, colors, patterns, fabric, trims and accessories, and the same coverage, meaning exactly the same skin areas covered and exposed as in the reference. Do not make the outfit more revealing or more covering, do not shorten, lengthen, open, close or layer it, and do not add or remove garments. Do not copy the reference face, body shape, pose or background.',makeup:'Use only the makeup colors and technique. Preserve source facial identity and age.',expression:'Use only the facial expression. Preserve source facial identity and age.',
- rear_camera:'Use this reference only for the shot made with a smartphone rear (main) camera by another person: camera distance, height, angle, framing, subject placement and lens perspective. The person in the result is not holding a phone or taking a selfie. Do not copy the reference person, face, clothing or background.',
  mirror:'Use this reference only for the mirror-selfie setup: how the phone is held in front of the mirror, the mirror framing, the body angle toward the mirror and the reflection composition. Show the person of image 1 in the mirror. Do not copy the reference person, face, clothing or background.',
  selfie:'Use this reference only for the front-camera selfie shot: arm-length distance, the high or eye-level selfie angle, close framing and wide front-camera perspective, with the phone held by the person outside the frame or partly visible. Do not copy the reference person, face, clothing or background.',
- back_view:'Use this reference only for the back view: show the person of image 1 from behind or over the shoulder with the same body orientation, head turn and framing as the reference. Keep the hair, clothing and body of image 1 as they would look from behind. Do not copy the reference person, clothing or background.',
+ back_view:'Use this reference only for the back view of the model: show the person of image 1 from behind, with their back turned toward the camera, in the same body direction, head turn, camera angle and framing as the reference. Keep the hair, clothing and body of image 1 as they would look from behind. Do not copy the reference person, clothing or background.',
  // 2026-11-22 user decision: a personal face reference transfers its facial features to the source person (no extra confirmation; output moderation still applies).
  face:'Use this face reference for the facial features of the person in image 1: eye shape, nose, lips, eyebrows and face shape. Keep the pose, body, clothing, hair and background of image 1 unless other edits are requested. Keep the person an adult. Do not copy the reference clothing, hair or background.'};
-export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,title:saved.title,category:saved.category};}
+export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,title:saved.title,category:libraryCategory(saved.category)};}
 export async function listPhotoLibrary(db:any,sub:string,query:any){
  const category=query?.category||'',q=typeof query?.q==='string'?query.q.trim():'';const page=Number(query?.page??0);
  if((category&&!PHOTO_LIBRARY_CATEGORIES.includes(category))||q.length>60||!Number.isSafeInteger(page)||page<0||page>10000)reject(400,'INVALID_LIBRARY_FILTER','검색 조건을 다시 확인해 주세요.');
- const AND:any[]=[{metadata:{path:'$.aiLibrary.active',equals:true}}];if(category)AND.push({metadata:{path:'$.aiLibrary.category',equals:category}});if(q)AND.push({metadata:{path:'$.aiLibrary.title',string_contains:q}});
+ const AND:any[]=[{metadata:{path:'$.aiLibrary.active',equals:true}}];if(category)AND.push(category==='back_view'?{OR:[{metadata:{path:'$.aiLibrary.category',equals:'back_view'}},{metadata:{path:'$.aiLibrary.category',equals:'rear_camera'}}]}:{metadata:{path:'$.aiLibrary.category',equals:category}});if(q)AND.push({metadata:{path:'$.aiLibrary.title',string_contains:q}});
  const where={user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',AND};
  // total (2026-11-15): the studio library shows "{category} {total}" per row; older clients ignore it.
  const [rows,total]=await Promise.all([db.media.findMany({where,orderBy:[{created_at:'desc'},{id:'desc'}],skip:page*24,take:25}),db.media.count({where})]);
@@ -49,8 +52,9 @@ export async function photoLibraryReferences(db:any,sub:string,raw:unknown,kinds
  if(!Array.isArray(ids)||ids.length>LIBRARY_REFERENCE_MAX||ids.some(id=>typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))||new Set(ids).size!==ids.length)reject(400,'INVALID_LIBRARY_REFERENCES',`내 보관함 사진은 최대 ${LIBRARY_REFERENCE_MAX}개까지 선택해 주세요.`);
  const rows=await db.media.findMany({where:{id:{in:ids as string[]},user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}}),used=new Set<string>();
  return (ids as string[]).map(id=>{const row=rows.find((r:any)=>r.id===id),asset=row&&row.metadata?.aiLibrary;
-  if(!asset?.active||!PHOTO_LIBRARY_CATEGORIES.includes(asset.category))reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
-  const kind=LIBRARY_KIND[asset.category];
+  const category=libraryCategory(asset?.category);
+  if(!asset?.active||!PHOTO_LIBRARY_CATEGORIES.includes(category))reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
+  const kind=LIBRARY_KIND[category];
   if(used.has(kind)||!kinds.includes(kind))reject(400,'INVALID_LIBRARY_REFERENCES','편집 항목마다 사진 한 장을 선택하고 편집 항목을 확인해 주세요.');used.add(kind);return libraryAsset(row);
  });
 }

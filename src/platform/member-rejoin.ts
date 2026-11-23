@@ -1,0 +1,59 @@
+import {createHash,randomUUID} from 'crypto';
+import {appendAudit} from './audit';
+import {digest} from '../auth/local/credentials';
+
+// 2026-11-24 user decision (탈퇴한 사람 재가입 허용): a withdrawn person may sign up again with the same email, phone number and
+// CI (PASS), as a NEW account; the withdrawn account is not merged and its data stays (flags only, member-purge.ts).
+// The identifiers are released at withdrawal (service.closeAccount): the unique columns then only ever hold values of accounts
+// that have not withdrawn, so every signup / email-change / phone check keeps its plain "already used" test and the DB unique
+// constraints stay the race guard. The original values move to released_* for operators and for the reward checks below.
+// The handle is NOT released (watermarks keep printing the old address, member-purge.ts); a new account gets a new handle.
+export const releasedEmail=(id:string)=>`withdrawn-${id}@deleted.invalid`;
+// Same daily bucket as AiPhotoService.creatorKey / aiPhotoUsageId (ai-photo-grants.ts), kept local to avoid an import cycle.
+const aiPhotoUsageId=(id:string,now:number)=>digest(`ai-photo:creator-day:${id}:${Math.floor(now/86400000)}`);
+const releasedPhoneHash=(id:string)=>createHash('sha256').update('released-phone:'+id).digest('hex');
+
+/** Inside the withdrawal transaction. Idempotent: a value already released is not moved again. */
+export async function releaseWithdrawnIdentifiers(tx:any,id:string){
+ const m=await tx.member.findUnique({where:{id},select:{email:true,identity_hash:true}});if(!m)return;
+ const placeholder=releasedEmail(id);
+ if(m.email!==placeholder||m.identity_hash)await tx.member.update({where:{id},data:{email:placeholder,identity_hash:null,...(m.email!==placeholder?{released_email:m.email}:{}),...(m.identity_hash?{released_identity_hash:m.identity_hash}:{})}});
+ const phone=await tx.memberPhone.findUnique({where:{member_id:id},select:{phone_hash:true,released_phone_hash:true}});
+ if(phone&&!phone.released_phone_hash)await tx.memberPhone.update({where:{member_id:id},data:{phone_hash:releasedPhoneHash(id),released_phone_hash:phone.phone_hash}});
+}
+
+/** Withdrawn accounts holding (in released_*) the email, CI or verified phone this member uses now, newest withdrawal first. */
+async function matchingWithdrawn(db:any,id:string){
+ const m=await db.member.findUnique({where:{id},select:{email:true,identity_hash:true,rejoined_from:true}});if(!m)return{member:null,rows:[] as any[]};
+ const phone=await db.memberPhone.findUnique({where:{member_id:id},select:{phone_hash:true}});
+ const byPhone=phone?(await db.memberPhone.findMany({where:{released_phone_hash:phone.phone_hash},select:{member_id:true}})).map((p:any)=>p.member_id):[];
+ const rows=await db.member.findMany({where:{id:{not:id},withdrawn_at:{not:null},OR:[{released_email:m.email},...(m.identity_hash?[{released_identity_hash:m.identity_hash}]:[]),...(byPhone.length?[{id:{in:byPhone}}]:[])]},select:{id:true,rejoined_from:true},orderBy:{withdrawn_at:'desc'}});
+ return{member:m,rows};
+}
+
+/**
+ * Every other account of the same person: withdrawn accounts matched by email / CI / phone, the first withdrawn account recorded at
+ * signup (rejoined_from), and all accounts that recorded the same first account. Used so one person gets a one-time reward once.
+ */
+export async function previousAccounts(db:any,id:string):Promise<string[]>{
+ const {member,rows}=await matchingWithdrawn(db,id);if(!member)return[];
+ const roots=[...new Set([...rows.map((r:any)=>r.rejoined_from||r.id),...(member.rejoined_from?[member.rejoined_from]:[])])];
+ if(!roots.length)return[];
+ const chain=await db.member.findMany({where:{id:{not:id},OR:[{id:{in:roots}},{rejoined_from:{in:roots}}]},select:{id:true}});
+ return [...new Set([...rows.map((r:any)=>r.id),...chain.map((c:any)=>c.id)])];
+}
+
+/**
+ * Inside the signup transaction, after the email / CI / phone are stored on the new account. Records the person's first withdrawn
+ * account and carries today's used free AI photo tries over, so withdrawing and signing up again does not reset the daily allowance.
+ */
+export async function linkRejoinedMember(tx:any,id:string){
+ const {rows}=await matchingWithdrawn(tx,id);if(!rows.length)return null;
+ const root=rows[0].rejoined_from||rows[0].id;
+ await tx.member.update({where:{id},data:{rejoined_from:root}});
+ const prior=await previousAccounts(tx,id),now=Date.now();
+ const used=(await tx.authRateBucket.findMany({where:{id:{in:prior.map(p=>aiPhotoUsageId(p,now))}},select:{count:true}})).reduce((n:number,b:any)=>n+b.count,0);
+ if(used>0){const day=Math.floor(now/86400000);await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at,quota_generation) VALUES (${aiPhotoUsageId(id,now)},${used},${new Date((day+1)*86400000)},${randomUUID()}) ON DUPLICATE KEY UPDATE count=GREATEST(count,${used})`;}
+ await appendAudit(tx,{category:'auth',action:'member.rejoined',entityId:id,data:{memberId:id,targetId:root}});
+ return root;
+}

@@ -97,11 +97,13 @@ export async function eraseMember(service:PlatformService,admin:any,id:string,in
   const member=await tx.member.findUnique({where:{id}});
   if(!member)reject(404,'MEMBER_NOT_FOUND','회원을 찾을 수 없습니다.');
   if(member.purged_at)reject(409,'MEMBER_ALREADY_PURGED','이미 파기된 회원입니다.');
-  if(confirmEmail!==String(member.email).toLowerCase())reject(400,'CONFIRMATION_MISMATCH','확인용 이메일이 회원 이메일과 다릅니다.');
+  // 2026-11-24: a withdrawn account's email moved to released_email at withdrawal (member-rejoin.ts).
+  const email=member.released_email||member.email;
+  if(confirmEmail!==String(email).toLowerCase())reject(400,'CONFIRMATION_MISMATCH','확인용 이메일이 회원 이메일과 다릅니다.');
   // A member who already withdrew passed these checks then; anyone else is checked now.
   if(!member.withdrawn_at)await service.closeAccount(tx,id);
   await record(tx,'MEMBER',id,'member.erased',reason,admin);
-  await purgeMember(tx,id,member.email);
+  await purgeMember(tx,id,email);
   await appendAudit(tx,{category:'admin',action:'admin.member_erased',entityId:id,data:{memberId:id}});
   return{message:'회원을 삭제했습니다. 같은 이메일로 다시 초대·가입할 수 있습니다.'};
  },{isolationLevel:'ReadCommitted'});
