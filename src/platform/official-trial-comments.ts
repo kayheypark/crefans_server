@@ -63,11 +63,13 @@ export async function deleteOfficialTrialComment(db:any,admin:any,trialId:string
  });
 }
 
+// 2026-11-24: written by the official account itself on the service page (official_by = that member id, no operator).
+export const SERVICE_WRITER='공식 계정(서비스 화면)';
 /** For the trial view: the official comments on the given posts (deleted ones left out), oldest first. */
 export async function officialCommentsByPost(db:any,postIds:string[]){
- const rows=postIds.length?await db.comment.findMany({where:{posting_id:{in:postIds},official_by:{not:null},is_deleted:false},orderBy:[{created_at:'asc'},{id:'asc'}],select:{id:true,posting_id:true,content:true,created_at:true,official_by:true,hidden:true}}):[];
+ const rows=postIds.length?await db.comment.findMany({where:{posting_id:{in:postIds},official_by:{not:null},is_deleted:false},orderBy:[{created_at:'asc'},{id:'asc'}],select:{id:true,posting_id:true,author_id:true,content:true,created_at:true,official_by:true,hidden:true}}):[];
  const admins=new Map<string,string>((await db.admin.findMany({where:{id:{in:[...new Set(rows.map((r:any)=>r.official_by))]}},select:{id:true,name:true}})).map((a:any)=>[a.id,a.name]));
  const by=new Map<string,any[]>();
- for(const r of rows)by.set(r.posting_id,[...(by.get(r.posting_id)||[]),{id:r.id,body:r.content,at:r.created_at,hidden:r.hidden,by:{id:r.official_by,name:admins.get(r.official_by)??null}}]);
+ for(const r of rows)by.set(r.posting_id,[...(by.get(r.posting_id)||[]),{id:r.id,body:r.content,at:r.created_at,hidden:r.hidden,by:{id:r.official_by,name:admins.get(r.official_by)??(r.official_by===r.author_id?SERVICE_WRITER:null)}}]);
  return by;
 }

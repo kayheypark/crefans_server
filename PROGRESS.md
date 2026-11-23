@@ -1,3 +1,12 @@
+## 2026-11-24 공식 계정이 서비스 화면에서 AI 체험 게시물에 댓글 (feat/official-comment-service) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시(2026-11-24): "여기서 쓸 수 있게 하라고" — crefans.com 게시물 상세에서 공식 계정(env CREFANS_OFFICIAL_ACCOUNT_ID)으로 로그인하면 체험 게시물에 바로 댓글.
+- `service.ts` addComment: 작성자가 공식 계정이고 게시물 작성자가 아직 비회원(guest:…)이면 댓글 닫힘을 건너뛰고 최상위 댓글만 허용, `official_by`=공식 계정 ID(공개 조회 '공식 댓글만' 필터에 걸림). 답글·좋아요·다른 회원·비회원·env 미설정은 계속 403 COMMENTS_DISABLED. 삭제·수정은 기존 본인 댓글 경로. 알림·차단은 기존 댓글과 같음(비회원 작성자라 알림 없음).
+- 게시물 응답 `canComment`(조회자 기준: 로그인·열람 가능·댓글 열림, 또는 공식 계정+비회원 체험 게시물). 콘솔 체험 상세의 작성자 표시는 운영자가 아니면 '공식 계정(서비스 화면)'. OpenAPI Post.canComment·댓글 등록 설명.
+- 범위 밖(보고): 가입 연결된(claim) 체험 게시물은 회원 글이 되어 서비스 화면 공식 댓글 대상 아님(콘솔 경로는 그대로 가능).
+- 검증(맥, 2026-11-24, worktree npm ci+prisma generate, tsc 0, build 0, e2e DB 3307): platform-guest+openapi 34건 중 실패 2(origin/dev 33건 실패 3, 새 실패 없음), 새 테스트 통과, 기존 서비스 코드로 되돌리면 새 테스트 실패(대조). moderation·member-posts·post-updated-at·post-visibility·integration 실패 14는 origin/dev와 동일.
+- 미확인: 운영 env 설정·실제 브라우저 클릭.
+
 ## 2026-11-24 AI 체험 게시물에 크레팬스 공식 계정 댓글(운영자 전용) (feat/official-trial-comment) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시: "AI 체험 게시글은 운영자는 댓글 달 수 있도록 … 크레팬스 공식 계정으로 댓글 달 수 있어야 된다."

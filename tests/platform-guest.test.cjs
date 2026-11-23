@@ -380,7 +380,7 @@ test('official-account comments on trial posts: operator only, public list shows
   // Members (and the official member itself through the normal route) still cannot comment, reply or like on trial posts.
   await assert.rejects(service.addComment(fan,postId,{body:'저도요'}),code('COMMENTS_DISABLED'));
   await assert.rejects(service.addComment(fan,postId,{body:'답글',parentId:first.id}),code('COMMENTS_DISABLED'));
-  await assert.rejects(service.addComment(official,postId,{body:'일반 경로'}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.addComment(official,postId,{body:'일반 경로 답글',parentId:first.id}),code('COMMENTS_DISABLED'),'the official account takes no replies either (service-page top-level comments: next test)');
   await assert.rejects(service.likeComment(fan,postId,first.id,true),code('COMMENTS_DISABLED'));
   const detail=await aiTrialDetail(db,admin,g.id,config);assert.deepEqual(detail.officialAccount,{name:'크레팬스 '+tag});
   assert.deepEqual(detail.posts[0].officialComments.map(c=>[c.id,c.body,c.by.id]),[[first.id,'크레팬스에 오신 걸 환영해요',admin.id]]);
@@ -403,5 +403,58 @@ test('official-account comments on trial posts: operator only, public list shows
  }finally{
   if(previous===undefined)delete process.env[OFFICIAL_ACCOUNT_ENV];else process.env[OFFICIAL_ACCOUNT_ENV]=previous;
   await db.memberNotification.deleteMany({where:{actor_id:official}});await db.comment.deleteMany({where:{posting_id:{in:posts}}});await db.creator.deleteMany({where:{user_id:official}});
+ }
+});
+
+// 2026-11-24 user request ("여기서 쓸 수 있게 하라고"): signed in as the official account, the service page writes and deletes
+// top-level comments on a visitor's AI trial post; everyone else (and replies/likes) stays closed. canComment tells the page.
+test('official account comments on a trial post from the service page; others stay closed; canComment per viewer',async()=>{
+ const {OFFICIAL_ACCOUNT_ENV,SERVICE_WRITER}=require('../dist/src/platform/official-trial-comments');
+ const {aiTrialDetail}=require('../dist/src/platform/admin-ai-trials'),{ConfigService}=require('@nestjs/config'),config=app.get(ConfigService);
+ const admin={id:'admin-os-'+tag,role:'SUPER_ADMIN',is_active:true};
+ const official=crypto.randomUUID(),fan=crypto.randomUUID();members.push(official,fan);
+ for(const [id,name] of [[official,'크레팬스 공식 '+tag],[fan,'서비스 팬 '+tag]])await db.member.create({data:{id,email:id+'@guest.test.invalid',name,nickname:name,preferred_username:'os_'+id.slice(0,8),password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
+ const previous=process.env[OFFICIAL_ACCOUNT_ENV];const posts=[];
+ const dto=async(id,viewer)=>service.post(await db.posting.findUnique({where:{id},include:{medias:{include:{media:true}}}}),viewer,false);
+ try{
+  const g=await startGuest();
+  const {id:postId}=await studio.saveContent(g.id,await aiPost(g.id),{guest:true});posts.push(postId);
+  const {id:closedPost}=await studio.saveContent(fan,post({commentsEnabled:false}));posts.push(closedPost);
+  const {id:openPost}=await studio.saveContent(fan,post({commentsEnabled:true}));posts.push(openPost);
+  // Control: without the env the official member is an ordinary member here.
+  delete process.env[OFFICIAL_ACCOUNT_ENV];
+  assert.equal((await dto(postId,official)).canComment,false);
+  await assert.rejects(service.addComment(official,postId,{body:'설정 전'}),code('COMMENTS_DISABLED'),'env unset = closed');
+  process.env[OFFICIAL_ACCOUNT_ENV]=official;
+  // canComment: true only for the official account on the trial post; open posts for any signed-in member; never signed out.
+  assert.deepEqual([await dto(postId,official),await dto(postId,fan),await dto(postId,undefined),await dto(postId,g.id)].map(d=>[d.commentsEnabled,d.canComment]),[[false,true],[false,false],[false,false],[false,false]]);
+  assert.equal((await dto(closedPost,official)).canComment,false,'a member post with comments closed stays closed to the official account');
+  assert.deepEqual([await dto(openPost,fan),await dto(openPost,official),await dto(openPost,undefined)].map(d=>d.canComment),[true,true,false]);
+  // Others: members, the visitor and a member post with comments closed are refused.
+  await assert.rejects(service.addComment(fan,postId,{body:'저도요'}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.addComment(g.id,postId,{body:'비회원'}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.addComment(official,closedPost,{body:'닫힌 회원 글'}),code('COMMENTS_DISABLED'));
+  // The official account writes: stored as official (official_by = the account), counted, listed to everyone with own for itself.
+  assert.deepEqual(await service.addComment(official,postId,{body:' 서비스 화면에서 환영해요 '}),{message:'댓글을 등록했습니다.'});
+  const row=await db.comment.findFirst({where:{posting_id:postId,author_id:official}});assert.equal(row.official_by,official);assert.equal(row.content,'서비스 화면에서 환영해요');assert.equal(row.parent_id,null);
+  assert.equal((await db.posting.findUnique({where:{id:postId}})).comment_count,1);assert.equal((await db.posting.findUnique({where:{id:postId}})).allow_comments,false,'comments stay closed');
+  const anon=await service.comments(postId,undefined);assert.deepEqual(anon.map(c=>[c.id,c.official,c.own,c.body]),[[row.id,true,undefined,'서비스 화면에서 환영해요']]);
+  assert.equal((await service.comments(postId,official))[0].own,true);
+  assert.equal((await service.commentPage(postId,fan)).comments.length,1);
+  assert.equal(await db.memberNotification.count({where:{actor_id:official}}),0,'a visitor author gets no notice');
+  // Replies and likes stay closed, the official account included.
+  await assert.rejects(service.addComment(official,postId,{body:'답글',parentId:row.id}),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.likeComment(official,postId,row.id,true),code('COMMENTS_DISABLED'));
+  await assert.rejects(service.likeComment(fan,postId,row.id,true),code('COMMENTS_DISABLED'));
+  // The console trial view shows who wrote it as the service page, not an operator.
+  const detail=await aiTrialDetail(db,admin,g.id,config);assert.deepEqual(detail.posts[0].officialComments.map(c=>[c.id,c.by.id,c.by.name]),[[row.id,official,SERVICE_WRITER]]);
+  // Delete: only the author; the count drops and the list empties.
+  await assert.rejects(service.deleteComment(fan,postId,row.id),code('NOT_COMMENT_AUTHOR'));
+  assert.deepEqual(await service.deleteComment(official,postId,row.id),{message:'댓글을 삭제했습니다.'});
+  assert.equal((await db.posting.findUnique({where:{id:postId}})).comment_count,0);
+  assert.deepEqual(await service.comments(postId,undefined),[]);
+ }finally{
+  if(previous===undefined)delete process.env[OFFICIAL_ACCOUNT_ENV];else process.env[OFFICIAL_ACCOUNT_ENV]=previous;
+  await db.memberNotification.deleteMany({where:{actor_id:official}});await db.comment.deleteMany({where:{posting_id:{in:posts}}});
  }
 });
