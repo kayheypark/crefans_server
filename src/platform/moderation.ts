@@ -72,7 +72,7 @@ export async function moderateMember(db:any,admin:any,id:string,input:any){
   if(!member)reject(404,'MEMBER_NOT_FOUND','회원을 찾을 수 없습니다.');
   if(input.suspended){
    const now=new Date(),until=input.days===null?null:new Date(now.getTime()+input.days*86400000);
-   await tx.member.update({where:{id},data:{suspended_at:now,suspended_until:until,suspension_reason:reason}});
+   await tx.member.update({where:{id},data:{suspended_at:now,suspended_until:until,suspension_reason:reason,suspension_from:null}});
    // Existing sessions end immediately; login is refused while the restriction lasts.
    await tx.memberSession.deleteMany({where:{member_id:id}});
    const row=await record(tx,'MEMBER',id,'member.suspended',reason,admin,until,publicReason);
@@ -81,7 +81,7 @@ export async function moderateMember(db:any,admin:any,id:string,input:any){
    return{message:'회원 이용을 제한했습니다. 로그인 세션을 종료했습니다.'};
   }
   if(!member.suspended_at)return{message:'이용 제한 중인 회원이 아닙니다.'};
-  await tx.member.update({where:{id},data:{suspended_at:null,suspended_until:null,suspension_reason:null}});
+  await tx.member.update({where:{id},data:{suspended_at:null,suspended_until:null,suspension_reason:null,suspension_from:null}});
   const row=await record(tx,'MEMBER',id,'member.unsuspended',reason,admin,null,publicReason);
   await tell(tx,row,id,'계정 이용 제한이 해제되었습니다.','/support',[['조치','이용 제한 해제']],publicReason);
   await appendAudit(tx,{category:'admin',action:'admin.member_unsuspended',entityId:id,data:{memberId:id}});

@@ -1104,6 +1104,8 @@ model Member {
   released_identity_hash String?  @db.Char(64)
   // First withdrawn account of the same person (matched by released email / CI / phone at signup), for the console and rewards.
   rejoined_from          String?  @db.VarChar(191)
+  // 2026-11-24 user decision: the earlier account whose active restriction this account took over at signup (cleared on lift).
+  suspension_from        String?  @db.VarChar(191)
   sessions           MemberSession[]
   challenges         MemberChallenge[]
   @@index([nickname])
