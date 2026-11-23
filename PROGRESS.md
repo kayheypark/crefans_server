@@ -1,3 +1,11 @@
+## 2026-11-24 탈퇴 자동 파기 중단(플래그만) + guide.crefans.com AI 가이드 질문 회원·체험 연결 (feat/withdrawn-keep-guide-credentials) — dev까지, 운영·devbox 배포 안 함
+
+- A 사용자 결정 "탈퇴는 DB에서 삭제하지 않고 플래그만": `member-purge.ts` AUTO_PURGE_WITHDRAWN=false(되돌리면 기존 30일 파기 복구, jobs 'member-purge' 배치는 계속 실행). 3년 문의·5년 초대 후속 삭제는 purged_at 기준이라 콘솔 즉시 삭제(SUPER_ADMIN purgeMember, 변경 없음) 회원에만 대상이 생김. 저장·좋아요 목록(bootstrap 컬렉션)이 탈퇴 회원 글 제목을 계속 싣던 경로를 막음(service.ts).
+- A 현행 고정(테스트): 탈퇴 회원 이메일·휴대폰 해시·CI 해시·핸들이 그대로 남아 같은 이메일 재가입 409 EMAIL_IN_USE, 휴대폰 PHONE_IN_USE, CI는 member.identity_hash 고유 제약(PASS 모드)으로 막힘. 콘솔 재초대는 이메일·CI만 풀어 줌(signup-invites.ts). 재가입 허용 여부는 미결정(사용자 결정).
+- B advisor 경로만 Origin이 GUIDE_ORIGINS와 정확히 같으면 그 Origin 반사 + Access-Control-Allow-Credentials: true + Vary: Origin, 그 밖의 Origin은 CORS 헤더 없음, '*' 제외. 다른 경로 CORS·originGuard 그대로. 기존 테스트의 '가이드 credentials 없음' 단언은 사용자 결정으로 'true'로 바꿈. 가이드 fetch credentials:'include'(crefans_guide 같은 날).
+- 쿠키: access_token/refresh_token/cf_guest는 HttpOnly·SameSite=Lax·COOKIE_DOMAIN 미설정(호스트 전용)·운영 Secure. 가이드→https://crefans.com/api/v1 은 다른 출처·같은 사이트라 crefans.com 에서 로그인/체험한 쿠키가 전송됨. beta.crefans.com 등 다른 호스트에서 생긴 쿠키는 안 감.
+- 검증(맥 2026-11-24 02:52~03:00 KST, origin/dev 95be154 위, prisma generate·build 0, e2e DB 3307): moderation·pilot-followups·referrals·jobs·watermark-followups·message-contacts·guide-advisor·guide-advisor-log·openapi·signup-invites 94건 중 90 통과. 실패 4건은 platform-jobs(개발 DB crefans_platform_dev에 95be154의 guide_advisor_logs 마이그레이션 미적용, 다른 브랜치 마이그레이션도 섞여 있어 적용 안 함) — 이번 변경과 무관. 대조: 스위치 true→새 탈퇴 테스트 2건 실패, 저장목록 수정 전 'feed' 실패, middleware 원복→CORS 테스트 3건 실패. 실브라우저(Chromium, guide.crefans.test→crefans.test 같은 사이트, 실제 corsOptions/originGuard): include→회원·체험 쿠키 도착, omit→미도착, 다른 GUIDE_ORIGINS→차단. 운영 실쿠키 확인은 안 함.
+- 처리방침·약관·안내 문구 미수정. 어긋나는 곳은 보고만(legal-documents.ts 583·689·637·639, front lib/crefans/support.ts 21, 가이드 문서 5곳).
 ## 2026-11-24 'AI로 내용 작성' 기존 글 다듬기 (feat/ai-caption-polish) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 결정(2026-11-24): 비회원·회원 모두 제목·본문에 글이 있으면 확인 후 AI가 다듬음(뜻·사실 유지, 맞춤법·문장·말투, 길이 제한 기존 제목 40·본문 300). 비어 있으면 기존처럼 새로 작성. 프론트 짝 커밋 있음.
