@@ -24,7 +24,7 @@ import {reject,text,dateOnly} from './http';
 import {memberNoticeLabels,notifyMember} from './member-notices';
 const preferences=(p:any)=>({contentAlert:p?.content_alert??true,messageAlert:p?.message_alert??true,marketingAlert:p?.marketing_alert??false,showActivity:p?.show_activity??true,allowSearch:p?.allow_search??true,showFollowers:p?.show_followers??true,showFollowing:p?.show_following??true});
 // Stored notification kinds shown as the Korean filter labels of the notifications page.
-const notificationLabels:Record<string,string>={subscription:'멤버십',comment:'댓글',message:'메시지',content:'새 게시물',settlement:'정산',media:'게시물 처리',...memberNoticeLabels};
+const notificationLabels:Record<string,string>={subscription:'멤버십',comment:'댓글',message:'메시지',content:'새 게시물',settlement:'정산',media:'게시물 처리',ai_credit:'AI 이용권',...memberNoticeLabels};
 @Injectable()
 export class PlatformService {
  constructor(public db:PrismaService,private legal:LegalDocumentsService=new LegalDocumentsService(),private config:ConfigService=new ConfigService()){}

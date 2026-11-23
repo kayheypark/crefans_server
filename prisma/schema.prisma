@@ -2042,6 +2042,26 @@ model AiPhotoResetTicket {
  @@map("ai_photo_reset_tickets")
 }
 
+// 2026-11-24 user request: operators send AI photo 이용권 to any member (creator or not). The units go into the free reward
+// balance (ai_heart_wallets.credits), never the paid shop ledger; this table is the grant record (who, how many, internal
+// reason, optional member-facing message, revocation). request_id makes a repeated console submit a no-op.
+model AiPhotoCreditGrant {
+ id String @id @default(uuid())
+ member_id String @db.VarChar(191)
+ request_id String @unique @db.VarChar(100)
+ quantity Float
+ revoked_quantity Float @default(0)
+ reason String @db.VarChar(200)
+ member_message String? @db.VarChar(200)
+ granted_by String @db.VarChar(191)
+ revoked_at DateTime?
+ revoked_by String? @db.VarChar(191)
+ revoke_reason String? @db.VarChar(200)
+ created_at DateTime @default(now())
+ @@index([member_id, created_at])
+ @@map("ai_photo_credit_grants")
+}
+
 model AiPhotoResetTicketUse {
  id String @id @default(uuid())
  ticket_id String @db.VarChar(191)

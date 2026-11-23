@@ -21,6 +21,11 @@
 | POST | `/api/v1/admin/ai-photo-grants/quota-reset` | `src/platform/admin.controller.ts::resetAllAiPhotoQuota` |
 | GET | `/api/v1/admin/ai-photo-guest-quota` | `src/platform/admin.controller.ts::guestAiQuota` |
 | POST | `/api/v1/admin/ai-photo-guest-quota/reset` | `src/platform/admin.controller.ts::resetGuestAiQuota` |
+| GET | `/api/v1/admin/ai-photo-reviews` | `src/platform/admin-ai-trials.controller.ts::reviews` |
+| GET | `/api/v1/admin/ai-trials` | `src/platform/admin-ai-trials.controller.ts::list` |
+| GET | `/api/v1/admin/ai-trials/:id` | `src/platform/admin-ai-trials.controller.ts::detail` |
+| POST | `/api/v1/admin/ai-trials/:id/favorite` | `src/platform/admin-ai-trials.controller.ts::favorite` |
+| GET | `/api/v1/admin/ai-trials/:id/media/:mediaId` | `src/platform/admin-ai-trials.controller.ts::media` |
 | POST | `/api/v1/admin/auth/login` | `src/platform/admin-auth.ts::login` |
 | POST | `/api/v1/admin/auth/logout` | `src/platform/admin-auth.ts::logout` |
 | POST | `/api/v1/admin/auth/refresh` | `src/platform/admin-auth.ts::refresh` |
@@ -66,12 +71,18 @@
 | PUT | `/api/v1/admin/financial-policy` | `src/platform/admin.controller.ts::setFinancialPolicy` |
 | GET | `/api/v1/admin/financial-policy/history` | `src/platform/admin.controller.ts::financialPolicyHistory` |
 | GET | `/api/v1/admin/funnel-stats` | `src/platform/admin.controller.ts::funnel` |
+| PUT | `/api/v1/admin/funnel-stats/landing-alert-cap` | `src/platform/admin.controller.ts::landingAlertCap` |
 | GET | `/api/v1/admin/inquiries` | `src/platform/admin.controller.ts::inquiries` |
 | POST | `/api/v1/admin/inquiries/:id/reply` | `src/platform/admin.controller.ts::reply` |
 | GET | `/api/v1/admin/invites` | `src/platform/signup-invites.controller.ts::list` |
 | POST | `/api/v1/admin/invites` | `src/platform/signup-invites.controller.ts::create` |
 | DELETE | `/api/v1/admin/invites/:id` | `src/platform/signup-invites.controller.ts::revoke` |
 | PUT | `/api/v1/admin/invites/:id` | `src/platform/signup-invites.controller.ts::update` |
+| GET | `/api/v1/admin/landing-links` | `src/platform/admin.controller.ts::landingLinks` |
+| POST | `/api/v1/admin/landing-links` | `src/platform/admin.controller.ts::createLandingLink` |
+| PUT | `/api/v1/admin/landing-links/:id` | `src/platform/admin.controller.ts::updateLandingLink` |
+| POST | `/api/v1/admin/landing-links/:id/archive` | `src/platform/admin.controller.ts::archiveLandingLink` |
+| GET | `/api/v1/admin/landing-utm-stats` | `src/platform/admin.controller.ts::landingUtm` |
 | GET | `/api/v1/admin/logs` | `src/platform/admin.controller.ts::logs` |
 | GET | `/api/v1/admin/logs/:id` | `src/platform/admin.controller.ts::logDetail` |
 | POST | `/api/v1/admin/marketing/campaigns` | `src/platform/admin.controller.ts::campaign` |
@@ -82,6 +93,9 @@
 | POST | `/api/v1/admin/me/totp/enable` | `src/platform/admin-totp.ts::enable` |
 | POST | `/api/v1/admin/me/totp/setup` | `src/platform/admin-totp.ts::setup` |
 | GET | `/api/v1/admin/members` | `src/platform/admin.controller.ts::members` |
+| GET | `/api/v1/admin/members/:id/ai-credits` | `src/platform/admin.controller.ts::aiCredits` |
+| POST | `/api/v1/admin/members/:id/ai-credits` | `src/platform/admin.controller.ts::grantAiCredits` |
+| POST | `/api/v1/admin/members/:id/ai-credits/:grantId/revoke` | `src/platform/admin.controller.ts::revokeAiCredits` |
 | POST | `/api/v1/admin/members/:id/erase` | `src/platform/moderation.ts::erase` |
 | POST | `/api/v1/admin/members/:id/phone` | `src/platform/admin.controller.ts::memberPhone` |
 | POST | `/api/v1/admin/members/:id/referral` | `src/platform/admin.controller.ts::referralLink` |
@@ -130,6 +144,8 @@
 | GET | `/api/v1/admin/withdrawals` | `src/platform/admin.controller.ts::withdrawals` |
 | POST | `/api/v1/admin/withdrawals/:id/manual-result` | `src/platform/admin.controller.ts::manualResult` |
 | POST | `/api/v1/admin/withdrawals/:id/reject` | `src/platform/admin.controller.ts::rejectWithdrawal` |
+| GET | `/api/v1/admin/x-downloads` | `src/platform/admin-x-downloads.ts::list` |
+| GET | `/api/v1/admin/x-downloads/:folder/:file` | `src/platform/admin-x-downloads.ts::file` |
 | GET | `/api/v1/ai-photo/low-success-costumes` | `src/platform/controller.ts::lowSuccess` |
 | POST | `/api/v1/auth/forgot-password` | `src/platform/auth.controller.ts::forgot` |
 | POST | `/api/v1/auth/identity` | `src/platform/auth.controller.ts::identity` |
@@ -173,12 +189,17 @@
 | GET | `/api/v1/events/promotion-beans` | `src/platform/beans.controller.ts::promotionEvent` |
 | POST | `/api/v1/events/promotion-beans/claim` | `src/platform/beans.controller.ts::claimPromotionEvent` |
 | POST | `/api/v1/guest/ai-photo/edit` | `src/platform/guest.ts::edit` |
+| POST | `/api/v1/guest/ai-photo/hearts` | `src/platform/guest.ts::hearts` |
+| GET | `/api/v1/guest/ai-photo/review` | `src/platform/guest.ts::reviewStatus` |
+| POST | `/api/v1/guest/ai-photo/review` | `src/platform/guest.ts::review` |
 | POST | `/api/v1/guest/ai-photo/share-done` | `src/platform/guest.ts::shareDone` |
+| POST | `/api/v1/guest/ai-photo/shop-click` | `src/platform/guest.ts::shopClick` |
 | GET | `/api/v1/guest/claim` | `src/platform/guest.ts::claimable` |
 | POST | `/api/v1/guest/claim` | `src/platform/guest.ts::claim` |
 | POST | `/api/v1/guest/content` | `src/platform/guest.ts::content` |
 | POST | `/api/v1/guest/content/:id` | `src/platform/guest.ts::editContent` |
 | POST | `/api/v1/guest/content/caption` | `src/platform/guest.ts::caption` |
+| POST | `/api/v1/guest/replay-session` | `src/platform/guest.ts::replaySession` |
 | GET | `/api/v1/guest/session` | `src/platform/guest.ts::session` |
 | POST | `/api/v1/guest/session` | `src/platform/guest.ts::start` |
 | POST | `/api/v1/guide/advisor` | `src/platform/guide-advisor.ts::ask` |
@@ -251,8 +272,12 @@
 | POST | `/api/v1/studio/ai-photo/hearts` | `src/platform/ai-photo.ts::hearts` |
 | GET | `/api/v1/studio/ai-photo/library` | `src/platform/ai-photo.ts::library` |
 | POST | `/api/v1/studio/ai-photo/library` | `src/platform/ai-photo.ts::saveLibrary` |
+| GET | `/api/v1/studio/ai-photo/library/source` | `src/platform/ai-photo.ts::librarySource` |
+| POST | `/api/v1/studio/ai-photo/library/source` | `src/platform/ai-photo.ts::rememberLibrarySource` |
 | GET | `/api/v1/studio/ai-photo/quota` | `src/platform/ai-photo.ts::quota` |
 | POST | `/api/v1/studio/ai-photo/reset-ticket` | `src/platform/ai-photo.ts::useResetTicket` |
+| GET | `/api/v1/studio/ai-photo/review` | `src/platform/ai-photo.ts::reviewStatus` |
+| POST | `/api/v1/studio/ai-photo/review` | `src/platform/ai-photo.ts::review` |
 | GET | `/api/v1/studio/bean-finance` | `src/platform/beans.controller.ts::studio` |
 | POST | `/api/v1/studio/bean-withdrawal-quotes` | `src/platform/beans.controller.ts::review` |
 | POST | `/api/v1/studio/bean-withdrawals` | `src/platform/beans.controller.ts::withdraw` |
@@ -393,7 +418,7 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 
 ### server
 
-환경 키: `DATABASE_URL`, `AUTH_PROVIDER`, `LOCAL_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `HOST`, `PORT`, `NODE_ENV`, `FRONTEND_ORIGINS`, `ADMIN_ORIGINS`, `PUBLIC_API_ORIGIN`, `MEDIA_ROOT`, `MEMBER_MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `PLATFORM_FEE_BPS`, `SETTLEMENT_HOLD_DAYS`, `REFUND_WINDOW_DAYS`, `RENEWAL_MAX_RETRIES`, `RENEWAL_RETRY_HOURS`, `SIGNUP_IDENTITY_MODE`, `SIGNUP_EMAIL_ALLOWLIST`, `PASS_ADAPTER_URL`, `PASS_ADAPTER_SECRET`, `PASS_CALLBACK_SECRET`, `BANK_ADAPTER_URL`, `BANK_ADAPTER_SECRET`, `BANK_PAYOUTS_ENABLED`, `MEDIA_ORPHAN_GRACE_DAYS`, `MEDIA_DELETE_ENABLED`, `MEDIA_STORAGE`, `S3_MEDIA_BUCKET`, `MEDIA_EDGE_SECRET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_UPLOAD_BUCKET`, `S3_PROCESSED_BUCKET`, `TELEGRAM_OPERATIONS_BOT_TOKEN`, `TELEGRAM_OPERATIONS_CHAT_ID`, `OWNER_HOME_IPS`, `TRUSTED_PROXY_IPS`, `APP_ENV`, `ACCESS_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `APP_RELEASE`, `OPERATIONS_WATCHDOG_ENABLED`, `DISK_ALERT_WARNING_PERCENT`, `DISK_ALERT_CRITICAL_PERCENT`, `DISK_ALERT_INTERVAL_MINUTES`, `DISK_ALERT_PATH`, `BETA_MODE`, `ADULT_CONTENT_BLOCKED`, `SIGNUP_OPEN`, `SIGNUP_MAIL_DAILY_TOTAL`, `MARKETING_MAIL_ENABLED`, `WELCOME_MAIL_ENABLED`, `MARKETING_PUBLIC_ORIGIN`, `MARKETING_UNSUBSCRIBE_SECRET`, `BEAN_LEDGER_ENABLED`, `BEAN_LIVE_PAYMENTS_APPROVED`, `CREFANS_PREVIEW_LOGIN_HASH`, `GUIDE_ADVISOR_OPENAI_API_KEY`, `GUIDE_ADVISOR_MODEL`, `GUIDE_ADVISOR_REASONING_EFFORT`, `GUIDE_ORIGINS`, `GUIDE_ADVISOR_INDEX_URL`, `GUIDE_ADVISOR_MIN_SIMILARITY`, `GUIDE_ADVISOR_PER_MINUTE`, `GUIDE_ADVISOR_PER_DAY`, `GUIDE_ADVISOR_PER_CLIENT_DAY`, `GUIDE_ADVISOR_DAILY_TOTAL`, `GUIDE_ADVISOR_MAX_OUTPUT_TOKENS`, `GUIDE_ADVISOR_TIMEOUT_MS`, `AI_PHOTO_BYTEPLUS_MODEL`, `AI_PHOTO_BYTEPLUS_API_KEY`, `AI_PHOTO_OPENAI_API_KEY`, `AI_PHOTO_PER_DAY`, `AI_PHOTO_DAILY_TOTAL`
+환경 키: `DATABASE_URL`, `AUTH_PROVIDER`, `LOCAL_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `HOST`, `PORT`, `NODE_ENV`, `FRONTEND_ORIGINS`, `ADMIN_ORIGINS`, `PUBLIC_API_ORIGIN`, `MEDIA_ROOT`, `MEMBER_MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `PLATFORM_FEE_BPS`, `SETTLEMENT_HOLD_DAYS`, `REFUND_WINDOW_DAYS`, `RENEWAL_MAX_RETRIES`, `RENEWAL_RETRY_HOURS`, `SIGNUP_IDENTITY_MODE`, `SIGNUP_EMAIL_ALLOWLIST`, `PASS_ADAPTER_URL`, `PASS_ADAPTER_SECRET`, `PASS_CALLBACK_SECRET`, `BANK_ADAPTER_URL`, `BANK_ADAPTER_SECRET`, `BANK_PAYOUTS_ENABLED`, `MEDIA_ORPHAN_GRACE_DAYS`, `MEDIA_DELETE_ENABLED`, `MEDIA_STORAGE`, `S3_MEDIA_BUCKET`, `MEDIA_EDGE_SECRET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_UPLOAD_BUCKET`, `S3_PROCESSED_BUCKET`, `TELEGRAM_OPERATIONS_BOT_TOKEN`, `TELEGRAM_OPERATIONS_CHAT_ID`, `OWNER_HOME_IPS`, `TRUSTED_PROXY_IPS`, `APP_ENV`, `ACCESS_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `APP_RELEASE`, `OPERATIONS_WATCHDOG_ENABLED`, `DISK_ALERT_WARNING_PERCENT`, `DISK_ALERT_CRITICAL_PERCENT`, `DISK_ALERT_INTERVAL_MINUTES`, `DISK_ALERT_PATH`, `BETA_MODE`, `ADULT_CONTENT_BLOCKED`, `SIGNUP_OPEN`, `SIGNUP_MAIL_DAILY_TOTAL`, `MARKETING_MAIL_ENABLED`, `WELCOME_MAIL_ENABLED`, `MARKETING_PUBLIC_ORIGIN`, `MARKETING_UNSUBSCRIBE_SECRET`, `BEAN_LEDGER_ENABLED`, `BEAN_LIVE_PAYMENTS_APPROVED`, `CREFANS_PREVIEW_LOGIN_HASH`, `GUIDE_ADVISOR_OPENAI_API_KEY`, `GUIDE_ADVISOR_MODEL`, `GUIDE_ADVISOR_REASONING_EFFORT`, `GUIDE_ORIGINS`, `GUIDE_ADVISOR_INDEX_URL`, `GUIDE_ADVISOR_MIN_SIMILARITY`, `GUIDE_ADVISOR_PER_MINUTE`, `GUIDE_ADVISOR_PER_DAY`, `GUIDE_ADVISOR_PER_CLIENT_DAY`, `GUIDE_ADVISOR_DAILY_TOTAL`, `GUIDE_ADVISOR_MAX_OUTPUT_TOKENS`, `GUIDE_ADVISOR_TIMEOUT_MS`, `AI_PHOTO_BYTEPLUS_MODEL`, `AI_PHOTO_BYTEPLUS_API_KEY`, `AI_PHOTO_OPENAI_API_KEY`, `AI_PHOTO_PER_DAY`, `AI_PHOTO_DAILY_TOTAL`, `X_PIXEL_TOKEN`
 
 | 명령 | package.json 실행문 |
 | --- | --- |
@@ -495,8 +520,17 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 - `20261119110000_ai_costume_fit_reviews`
 - `20261119110100_ai_costume_verified_route`
 - `20261119150000_ai_photo_fractional_units`
+- `20261119230000_guest_share_links`
+- `20261120050000_drop_guest_share_links`
+- `20261121120000_landing_utm_links`
+- `20261121180000_ai_photo_reviews`
+- `20261123120000_ai_heart_use_created_at`
+- `20261123120000_member_entry_sources`
+- `20261123230000_ai_photo_review_defaults_kept`
+- `20261124010000_ai_record_retention_10y`
+- `20261124120000_ai_photo_credit_grants`
 
-## Prisma 전체 정의 (113 models · 15 enums)
+## Prisma 전체 정의 (118 models · 15 enums)
 
 아래는 `prisma/schema.prisma` 원문이다. 필드·관계·제약·인덱스를 생략하지 않는다. 기존 모델의 Cognito 주석은 과거 호환 필드 이름이며 플랫폼 인증 방식은 Member 자체 세션이다. 배포된 DB 스키마와 일치하는지는 대상 DB에서 별도 검증한다.
 
@@ -1640,6 +1674,7 @@ model AuthRateBucket {
 }
 
 
+
 model AccountPreference {
   marketing_consent_id String? @db.VarChar(191)
   member_id String @id @db.VarChar(191)
@@ -2544,6 +2579,26 @@ model AiPhotoResetTicket {
  @@map("ai_photo_reset_tickets")
 }
 
+// 2026-11-24 user request: operators send AI photo 이용권 to any member (creator or not). The units go into the free reward
+// balance (ai_heart_wallets.credits), never the paid shop ledger; this table is the grant record (who, how many, internal
+// reason, optional member-facing message, revocation). request_id makes a repeated console submit a no-op.
+model AiPhotoCreditGrant {
+ id String @id @default(uuid())
+ member_id String @db.VarChar(191)
+ request_id String @unique @db.VarChar(100)
+ quantity Float
+ revoked_quantity Float @default(0)
+ reason String @db.VarChar(200)
+ member_message String? @db.VarChar(200)
+ granted_by String @db.VarChar(191)
+ revoked_at DateTime?
+ revoked_by String? @db.VarChar(191)
+ revoke_reason String? @db.VarChar(200)
+ created_at DateTime @default(now())
+ @@index([member_id, created_at])
+ @@map("ai_photo_credit_grants")
+}
+
 model AiPhotoResetTicketUse {
  id String @id @default(uuid())
  ticket_id String @db.VarChar(191)
@@ -2561,7 +2616,10 @@ model AiPhotoFailureDetail {
  request_id String @id @db.VarChar(36)
  payload_encrypted String @db.LongText
  expires_at DateTime @db.DateTime(3)
+ // Member or guest id that made the request (member purge deletes by it). NULL = older rows with no matching audit event.
+ actor_id String? @db.VarChar(191)
  @@index([expires_at])
+ @@index([actor_id])
  @@map("ai_photo_failure_details")
 }
 
@@ -2644,11 +2702,30 @@ model AiHeartGame {
  @@index([user_id,status])
  @@map("ai_heart_games")
 }
+/// 2026-11-21 user request: review shown instead of the heart game on a repeat generation (see ai-photo-reviews.ts).
+model AiPhotoReview {
+ id String @id @default(uuid())
+ user_id String @db.VarChar(191)
+ guest Boolean @default(false)
+ rating Int @db.TinyInt
+ sentiment String @db.VarChar(10)
+ comment String? @db.Text
+ reward_hearts Int @default(0)
+ reward_tickets Float @default(0)
+ guest_day DateTime? @db.Date
+ defaults_kept Boolean?
+ created_at DateTime @default(now())
+ @@unique([user_id,guest_day])
+ @@index([created_at])
+ @@map("ai_photo_reviews")
+}
 model AiHeartUse {
  id String @id
  units Float @default(1)
  user_id String @db.VarChar(191)
  status String @default("reserved") @db.VarChar(20)
+ created_at DateTime @default(now())
+ @@index([status,created_at])
  @@map("ai_heart_uses")
 }
 
@@ -2775,6 +2852,21 @@ model MemberPhone {
   @@map("member_phones")
 }
 
+/// 2026-11-23 user decision (가입 시 첫 유입 utm 저장): where a member's signup visit first came from, sent with the signup
+/// (the tab's first page and its utm_* values). utm values are ASCII-validated; '' means absent. Deleted with the member's purge.
+model MemberEntrySource {
+  member_id     String    @id @db.VarChar(191)
+  utm_source    String    @default("") @db.VarChar(40)
+  utm_medium    String    @default("") @db.VarChar(40)
+  utm_campaign  String    @default("") @db.VarChar(40)
+  utm_content   String    @default("") @db.VarChar(40)
+  landing_path  String    @default("") @db.VarChar(121)
+  first_seen_at DateTime?
+  created_at    DateTime  @default(now())
+  @@index([utm_source, utm_campaign])
+  @@map("member_entry_sources")
+}
+
 model PhoneVerification {
   id         String   @id @default(uuid())
   member_id  String   @db.VarChar(191)
@@ -2821,5 +2913,39 @@ model FunnelStepDaily {
   updated_at DateTime @default(now()) @updatedAt
   @@id([day, step])
   @@map("funnel_step_daily")
+}
+
+/// 2026-11-21: daily AI photo landing visits per UTM combination ('' = absent). Aggregate only, no person, IP or cookie.
+/// Written and read with raw SQL (landing-utm.ts); utm/host columns are ascii_bin in the migration.
+model LandingUtmDaily {
+  day           DateTime @db.Date
+  source        String   @default("") @db.VarChar(40)
+  medium        String   @default("") @db.VarChar(40)
+  campaign      String   @default("") @db.VarChar(40)
+  content       String   @default("") @db.VarChar(40)
+  referrer_host String   @default("") @db.VarChar(253)
+  count         Int      @default(0)
+  updated_at    DateTime @default(now()) @updatedAt
+  @@id([day, source, medium, campaign, content, referrer_host])
+  @@map("landing_utm_daily")
+}
+
+/// 2026-11-21: operator-made landing links with fixed UTM values. active_key is NULL once archived.
+model LandingLink {
+  id           String    @id @default(uuid())
+  name         String    @db.VarChar(80)
+  landing_path String    @db.VarChar(64)
+  utm_source   String    @db.VarChar(40)
+  utm_medium   String    @db.VarChar(40)
+  utm_campaign String    @db.VarChar(40)
+  utm_content  String    @default("") @db.VarChar(40)
+  memo         String    @default("") @db.VarChar(500)
+  created_by   String    @db.VarChar(191)
+  active_key   String?   @unique @db.VarChar(170)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @default(now()) @updatedAt
+  archived_at  DateTime?
+  @@index([created_at])
+  @@map("landing_links")
 }
 ```

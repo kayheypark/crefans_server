@@ -1,3 +1,11 @@
+## 2026-11-24 운영자 → 회원 AI 사진 이용권 보내기 (feat/admin-grant-tickets) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시(2026-11-24): "운영 콘솔에서 특정 회원에게 크리에이터든 아니든 이용권 전송 … 알림센터에서 확인".
+- 잔액 선택: 회원 '○장 보유'(AiPhotoService.quota remaining) = 무료 일일 남은 횟수 + 유료 상점 주문 remaining(ai_shop_orders, 환불 원장) + 보상 이용권(ai_heart_wallets.credits). 지급은 보상 이용권에 더함(리뷰 보상과 같은 곳, 만료·환불·정산 없음). 유료 원장은 건드리지 않음. 리셋권(ai_photo_reset_tickets)은 '오늘 횟수 초기화'라 보유 장수와 별개라 확장하지 않음.
+- 새 `ai-photo-credit-grants.ts`·표 `ai_photo_credit_grants`(migration 20261124120000): GET/POST `admin/members/:id/ai-credits`, POST `…/:grantId/revoke`. members.view/update. 0.5장 단위 0.5~100, 내부 사유 5~200(회원 비노출), 회원 메시지 선택 100자, requestId 멱등(동시 2건도 1회 지급). 회원 행 잠금(lockHeartUser) 안에서 지급+알림(type ai_credit '운영자가 AI 사진 이용권 N장을 보냈어요.' + 메시지, path /studio/content/new)+감사(admin.ai_credits_granted, 사유 해시). 회수는 1건 1회, 현재 보상 잔액 안에서만(쓴 만큼 회수 불가).
+- 검증(맥, 2026-11-24 00:3x KST, worktree npm ci+prisma generate, build 0, tsc 0, e2e DB 3307): 새 platform-ai-credit-grants 5/5, openapi 15/15(314·console 143), ai-photo-grants·heart-reconcile·ai-photo-review·ai-photo·guest-hearts 통과. admin-console 2건 실패는 origin/dev에서도 같은 2건. 대조: 알림에 사유 노출·회수 상한 제거·멱등 제거 변이 각각 해당 테스트 실패 확인 후 원복.
+- 보고만: 약관 13조(AI 이용권)에 운영자 무상 지급 문구 없음(콩은 11조에 있음). 보상 이용권은 하트·리뷰 보상과 섞여 있어 회수 시 그 몫이 줄 수 있음. 회원 탈퇴 파기(member-purge)는 AI 지갑·지급 기록을 지우지 않음(기존과 같음). 회수 시 회원 알림 없음.
+
 ## 2026-11-23 비회원 AI 결과 워터마크 항상 넣기 (feat/guest-watermark-option) — dev까지, 운영 배포 안 함
 
 - 사용자 결정(2026-11-23, 11-18 '비회원 AI 결과는 워터마크 없이' 결정을 대체): "비회원 AI 사진 편집 화면에 '워터마크 넣기' 체크박스(기본 체크). 체크면 결과 이미지 오른쪽 아래에 기존 워터마크(회원용과 같은 위치·모양)를 넣되, 비회원은 @핸들이 없으므로 crefans 로고·주소(crefans.com)만." 같은 날 사양 변경: "비회원은 체크박스를 볼 수 있지만 해제할 수 없다 … 서버도 비회원 요청의 watermark=false 는 무시하고 워터마크를 넣어라(우회 방지)."

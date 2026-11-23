@@ -5,6 +5,7 @@ import {listReservedHandles,reservedHandleHistory,saveReservedHandle,deleteReser
 import {aiPhotoGrantHistory,grantAiPhoto,listAiPhotoGrants,resetAiPhotoQuota,resetAllAiPhotoQuota,revokeAiPhoto,guestAiQuotaStatus,resetGuestAiQuota} from './ai-photo-grants';
 import {aiPhotoConfig} from './ai-photo';
 import {grantAiPhotoTickets,listAiPhotoTickets,revokeAiPhotoTickets} from './ai-photo-tickets';
+import {grantAiCredits,listAiCreditGrants,revokeAiCredits} from './ai-photo-credit-grants';
 import {ConfigService} from '@nestjs/config';
 import {CategoriesService} from './categories.service';
 import {Res,UploadedFile,UseInterceptors} from '@nestjs/common';
@@ -110,6 +111,10 @@ export class PlatformAdminController{
  @Post('ai-photo-guest-quota/reset') @Permit(['members','update']) resetGuestAiQuota(@Body() body:any,@Req() req:any){return resetGuestAiQuota(this.service.db,req.admin,body);}
  @Post('ai-photo-grants') @Permit(['members','update']) grantAiPhoto(@Body() body:any,@Req() req:any){return grantAiPhoto(this.service.db,req.admin,body);}
  @Delete('ai-photo-grants/:creatorId') @Permit(['members','update']) revokeAiPhoto(@Param('creatorId') id:string,@Body() body:any,@Req() req:any){return revokeAiPhoto(this.service.db,req.admin,id,body);}
+ // 2026-11-24 user request: send AI photo 이용권 to any member (reward balance, not the paid shop ledger; ai-photo-credit-grants).
+ @Get('members/:id/ai-credits') @Permit(['members','view']) aiCredits(@Param('id') id:string,@Req() req:any){return listAiCreditGrants(this.service.db,req.admin,id);}
+ @Post('members/:id/ai-credits') @Permit(['members','update']) grantAiCredits(@Param('id') id:string,@Body() body:any,@Req() req:any){return grantAiCredits(this.service.db,req.admin,id,body);}
+ @Post('members/:id/ai-credits/:grantId/revoke') @Permit(['members','update']) revokeAiCredits(@Param('id') id:string,@Param('grantId') grantId:string,@Body() body:any,@Req() req:any){return revokeAiCredits(this.service.db,req.admin,id,grantId,body);}
  @Get('members') @Permit(['members','view']) members(@Query() query:any){return adminMembers(this.service.db,query,phone=>memberPhoneHash(this.config,phone));}
  // 2026-11-18 user decision (별도 권한 + 사유 + 감사): SUPER_ADMIN only, a 5-200 char reason in the POST body (never in the URL),
  // never cached, 20 reveals/hour per operator, each reveal audited (who, whose, reason hash) without the number itself.
