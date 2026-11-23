@@ -18,7 +18,8 @@ test('choice and failure class are the only values written to the review queue',
   await queueCostumeFailure(db, target, 'PROVIDER_OUTPUT_BLOCKED', 400);
   await queueCostumeFailure(db, target, 'PROVIDER_ERROR', 200);
   assert.deepEqual(writes, [[costumeId,pose,1,0,1,0],[costumeId,pose,0,1,0,1]]);
-  for (const code of ['DAILY_LIMIT','PROVIDER_TIMEOUT','UNSAFE_INPUT','MODERATION_UNAVAILABLE','PROVIDER_ERROR']) {
+  // 2026-11-23: a refused input photo is not the costume's fault.
+  for (const code of ['DAILY_LIMIT','PROVIDER_TIMEOUT','UNSAFE_INPUT','MODERATION_UNAVAILABLE','PROVIDER_ERROR','PROVIDER_INPUT_BLOCKED','INPUT_BLOCKED_LIMIT']) {
     await queueCostumeFailure(db, target, code, 503);
   }
   await queueCostumeFailure(db, undefined, 'OUTPUT_BLOCKED_LIMIT', 400);

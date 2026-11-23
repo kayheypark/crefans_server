@@ -43,7 +43,7 @@ test('control: the rule check fails for a rule without hysteresis, without the m
 test('attempts: successes and policy blocks only; ids from the trace, else options (array, JSON or comma string); old names map to ids',()=>{
  assert.deepEqual(low.costumeAttempt(ok(['4298dc'])),{ids:['4298dc'],succeeded:true});
  for(const code of ['PROVIDER_OUTPUT_BLOCKED','OUTPUT_MATERIAL_BLOCKED','OUTPUT_BLOCKED_LIMIT','UNSAFE_OUTPUT'])assert.deepEqual(low.costumeAttempt(blocked(['4298dc'],code)),{ids:['4298dc'],succeeded:false});
- for(const code of ['QUOTA_EXCEEDED','INVALID_PROMPT','PROVIDER_ERROR','INTERNAL_ERROR'])assert.equal(low.costumeAttempt(blocked(['4298dc'],code)),undefined,code);
+ for(const code of ['QUOTA_EXCEEDED','INVALID_PROMPT','PROVIDER_ERROR','INTERNAL_ERROR','PROVIDER_INPUT_BLOCKED','INPUT_BLOCKED_LIMIT'])assert.equal(low.costumeAttempt(blocked(['4298dc'],code)),undefined,code);
  assert.equal(low.costumeAttempt({outcome:'succeeded'}),undefined,'no costume');
  assert.deepEqual(low.costumeAttempt({outcome:'succeeded',options:{costumeIds:'["773106","b516a6"]'}}).ids,['773106','b516a6']);
  assert.deepEqual(low.costumeAttempt({outcome:'succeeded',options:{costumeIds:'773106,b516a6'}}).ids,['773106','b516a6']);

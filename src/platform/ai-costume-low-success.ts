@@ -13,7 +13,8 @@ export const LOW_SUCCESS_SETTING='ai-costume-low-success';
 export const LOW_SUCCESS_RULE={windowDays:14,minAttempts:5,thresholds:{tag:0.3,untag:0.5}} as const;
 /** The hand-made list of 2026-11-23 (front AI_PHOTO_LOW_SUCCESS_COSTUME_IDS): the state before the first computed run. */
 export const LOW_SUCCESS_INITIAL_IDS:readonly string[]=['4298dc','b516a6','752866','9e6184','6ee320','313a28','105dc8'];
-/** Same codes the costume fit review counts as policy failures (ai-costume-review.ts). */
+/** Same codes the costume fit review counts as policy failures (ai-costume-review.ts). Input-photo refusals
+ * (PROVIDER_INPUT_BLOCKED, INPUT_BLOCKED_LIMIT) are not the costume's fault, so they are not counted. */
 export const POLICY_BLOCK_CODES=new Set(['PROVIDER_OUTPUT_BLOCKED','OUTPUT_MATERIAL_BLOCKED','OUTPUT_BLOCKED_LIMIT','UNSAFE_OUTPUT']);
 const DAY=86400000,RUN_HOUR_KST=5;
 type Stats=Record<string,{attempts:number;succeeded:number}>;

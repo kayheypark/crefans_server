@@ -636,6 +636,39 @@ test('blocked-output give-backs stop after the daily cap and the next block uses
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;}
 });
 
+// 2026-11-23 user decision: Seedream refusing the input photo (InputImageSensitiveContentDetected, with or without a suffix)
+// asks for a different photo, gives the try back like an output block (same shared daily cap) and is never retried.
+test('input-photo block: PROVIDER_INPUT_BLOCKED, try given back for member and guest, shared cap, no retry',async()=>{
+ const saved={...photos.settings},previous=photos.fetcher,{BLOCKED_GIVEBACK_DAILY}=require('../dist/src/platform/ai-photo'),{requestContext}=require('../dist/src/platform/request-context');
+ const user=await makeCreator('aiinput_'+tag),id=await media(user);let providerCode,edits=0;
+ try{
+  Object.assign(photos.settings,{seedreamKey:'seedream-test-key'});
+  photos.fetcher=async(url,init)=>{if(url.endsWith('/moderations'))return stub(url,init);edits++;return new Response(JSON.stringify({error:{code:providerCode}}),{status:400});};
+  const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']}),start=(await photos.quota(user)).remaining;
+  for(const variant of ['InputImageSensitiveContentDetected','InputImageSensitiveContentDetected.PolicyViolation']){
+   reset();edits=0;providerCode=variant;const requestId=crypto.randomUUID();
+   await assert.rejects(requestContext.run({requestId,ip:'',peerIp:''},async()=>photos.edit(user,{...request,prompt:'검정 시스루 스타킹으로 바꿔줘'},await mask())),e=>{assert.equal(e.getResponse().code,'PROVIDER_INPUT_BLOCKED');assert.equal(e.getStatus(),400);assert.equal(e.getResponse().message,'사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 다른 사진으로 시도해 주시겠어요?');return true;});
+   assert.equal(edits,1,'no rewritten retry even with stocking words');
+   const log=await db.platformAuditLog.findFirst({where:{request_id:requestId,action:'ai-photo.failed'}});assert.equal(log.metadata.errorCode,'PROVIDER_INPUT_BLOCKED');assert.equal(log.metadata.providerCode,variant);
+  }
+  assert.equal((await photos.quota(user)).remaining,start,'both input blocks gave the try back');
+  // The give-back cap is shared with output blocks: 2 input + 3 output = 5, the next input block counts.
+  providerCode='OutputImageSensitiveContentDetected.PolicyViolation';
+  for(let n=2;n<BLOCKED_GIVEBACK_DAILY;n++){reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'));}
+  assert.equal((await photos.quota(user)).remaining,start);
+  providerCode='InputImageSensitiveContentDetected.PolicyViolation';reset();
+  await assert.rejects(photos.edit(user,request,await mask()),e=>{assert.equal(e.getResponse().code,'INPUT_BLOCKED_LIMIT');assert.match(e.getResponse().message,/차감됐어요/);return true;});
+  assert.equal((await photos.quota(user)).remaining,start-1,'past the shared cap the try is used');
+  // Guests: the trial credit comes back too.
+  const visitor='guest:'+crypto.randomBytes(20).toString('hex'),guestSource=await media(visitor),left=await photos.guestRemaining(visitor);
+  reset();await assert.rejects(photos.edit(visitor,{...request,sourceId:guestSource},await mask(),{ipHash:'input-block-'+tag}),code('PROVIDER_INPUT_BLOCKED'));
+  assert.equal(await photos.guestRemaining(visitor),left,'guest credit given back');
+  // Control: an unrelated provider code stays a generic provider error.
+  providerCode='InternalServiceError';reset();const other=await makeCreator('aiinput2_'+tag),otherId=await media(other);
+  await assert.rejects(photos.edit(other,{...request,sourceId:otherId},await mask()),code('PROVIDER_ERROR'));
+ }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;}
+});
+
 // 2026-11-17: paid uses are serialized on the member row, so a member without a creators row cannot spend one balance twice.
 test('two concurrent paid reservations by a non-creator member use one remaining count once',async()=>{
  const {reservePaidPhoto}=require('../dist/src/platform/ai-shop');const id=crypto.randomUUID();members.push(id);

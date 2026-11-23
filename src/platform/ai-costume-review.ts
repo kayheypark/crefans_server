@@ -14,6 +14,7 @@ export async function queueCostumeFailure(
   db: any, target: CostumeReviewTarget | undefined, errorCode: string, providerStatus?: number
 ) {
   if (!target) return;
+  // PROVIDER_INPUT_BLOCKED / INPUT_BLOCKED_LIMIT are left out on purpose: the uploaded photo was refused, not the costume.
   const policy = ['OUTPUT_MATERIAL_BLOCKED', 'PROVIDER_OUTPUT_BLOCKED', 'OUTPUT_BLOCKED_LIMIT', 'UNSAFE_OUTPUT'].includes(errorCode);
   const fitting = errorCode === 'PROVIDER_INPUT_ERROR' || (errorCode === 'PROVIDER_ERROR' && providerStatus === 200);
   if (!policy && !fitting) return;

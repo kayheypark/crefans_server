@@ -99,6 +99,8 @@ export function stockingRewrite(request:string,costumeIds:string[]=[]){return ST
 // 2026-11-17 user decision: after a refusal the member may answer 네 to regenerate with the improved wording from the first attempt.
 export const IMPROVED_PHOTO_CLAUSE='실제 원단과 소품으로 만든 코스튬을 입고 스튜디오에서 찍은 자연스러운 사진처럼 표현해줘.';
 const OUTPUT_BLOCKED='OutputImageSensitiveContentDetected.PolicyViolation';
+// Seedream refuses the uploaded photo itself; the code may carry a suffix such as .PolicyViolation, so match the prefix.
+const INPUT_BLOCKED='InputImageSensitiveContentDetected';
 const RATIO_SIZES:Record<string,string>={'1:1':'1024x1024','4:5':'1024x1280','3:4':'960x1280','9:16':'864x1536','16:9':'1536x864'};
 const sizeFor=(width:number,height:number)=>{const ratio=Math.max(1/16,Math.min(16,width/height)),h=Math.min(Math.sqrt(1572864/ratio),4096/Math.max(1,ratio));return `${Math.round(h*ratio)}x${Math.round(h)}`;};
 
@@ -381,6 +383,11 @@ export class AiPhotoService{
     // blocked request cannot be repeated without limit on the provider; past the cap the try counts and the message says so.
     if(code===OUTPUT_BLOCKED){try{await this.limiter.limit('ai-photo:blocked-giveback:'+sub,BLOCKED_GIVEBACK_DAILY,DAY);}catch{charged=false;reject(400,'OUTPUT_BLOCKED_LIMIT',`만든 사진이 이미지 서버의 정책에 걸렸어요. 오늘 돌려드릴 수 있는 횟수(${BLOCKED_GIVEBACK_DAILY}회)를 넘어서 이번 시도는 차감됐어요. 요청이나 의상을 바꿔 보세요.`);}}
     if(code===OUTPUT_BLOCKED){if(stocking)reject(400,'OUTPUT_MATERIAL_BLOCKED','의상 소재가 이미지 서버에서 허용되지 않을 수 있어요. 기회는 차감되지 않았어요. 다시 시도해 볼까요?');reject(400,'PROVIDER_OUTPUT_BLOCKED','만든 사진이 이미지 서버의 정책에 걸렸어요. 기회는 차감되지 않았어요. 다시 시도해 볼까요?');}
+    // 2026-11-23 user decision: Seedream refused the input photo (not billed). The try is given back by the same rule and the same
+    // daily cap (shared blocked-giveback counter) as an output block; past the cap the try counts, like OUTPUT_BLOCKED_LIMIT.
+    // No automatic retry: the same photo would be refused again, so the app asks for a different photo.
+    if(typeof code==='string'&&code.startsWith(INPUT_BLOCKED)){try{await this.limiter.limit('ai-photo:blocked-giveback:'+sub,BLOCKED_GIVEBACK_DAILY,DAY);}catch{charged=false;reject(400,'INPUT_BLOCKED_LIMIT',`사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 오늘 돌려드릴 수 있는 횟수(${BLOCKED_GIVEBACK_DAILY}회)를 넘어서 이번 시도는 차감됐어요. 다른 사진으로 시도해 주시겠어요?`);}
+     reject(400,'PROVIDER_INPUT_BLOCKED','사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 다른 사진으로 시도해 주시겠어요?');}
     if(code==='moderation_blocked'){charged=false;if(stage==='output')reject(400,'UNSAFE_OUTPUT','생성된 사진이 AI 제공사의 안전 검사를 통과하지 못했어요. 요청 내용을 확인해 주세요.');reject(400,'UNSAFE_INPUT',stage==='input'?'사진 또는 요청이 AI 제공사의 안전 검사에서 차단됐어요. 사진과 요청 내용을 확인해 주세요.':'AI 제공사의 안전 검사로 만들지 못했어요. 사진과 요청 내용을 확인해 주세요.');}
     if(res.status>=400&&res.status<500&&body?.error?.type==='image_generation_user_error')reject(400,'PROVIDER_INPUT_ERROR','사진 요청을 처리하지 못했어요. 선택한 옵션과 입력 사진을 확인해 주세요.');
     reject(502,'PROVIDER_ERROR','사진을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');}

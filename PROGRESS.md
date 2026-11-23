@@ -1,3 +1,11 @@
+## 2026-11-23 Seedream 입력 사진 거절 → PROVIDER_INPUT_BLOCKED (feat/input-blocked-notice) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 승인(2026-11-23 "1위를 운영배포까지 해", 운영 배포는 사용자가 직접): 운영 체험에서 Seedream 400 `InputImageSensitiveContentDetected`가 PROVIDER_ERROR로 나가던 것.
+- `ai-photo.ts`: 코드가 `InputImageSensitiveContentDetected`로 시작하면(접미사 무관) 400 PROVIDER_INPUT_BLOCKED('사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 다른 사진으로 시도해 주시겠어요?'). 기회 되돌림은 결과 차단과 같은 규칙·같은 하루 한도 키(`ai-photo:blocked-giveback:`, BLOCKED_GIVEBACK_DAILY=5, 입력+결과 합산). 한도 초과면 차감하고 400 INPUT_BLOCKED_LIMIT(OUTPUT_BLOCKED_LIMIT와 대칭, 문구에 '차감됐어요'). 응답 envelope엔 추가 필드 없음 — 프론트는 코드로 차감 여부 구분. 자동 재시도 없음(스타킹 재작성 재시도는 결과 차단만).
+- 의상 검토 대기열·성공률 낮음 배치의 정책 실패 목록에는 넣지 않음(입력 사진 탓, 주석).
+- 검증(맥, 2026-11-23 22:4x KST, worktree npm ci+prisma generate, npm run build 0, e2e DB 3307): platform-ai-photo + ai-costume-review + platform-ai-costume-low-success 69/69(새 테스트: 접미사 2종·감사 errorCode·재시도 없음·회원/비회원 되돌림·입력+결과 공유 한도·초과 시 차감·무관 코드는 PROVIDER_ERROR). 대조: dist에서 입력 분기를 끄면 새 테스트가 'PROVIDER_ERROR' ≠ 'PROVIDER_INPUT_BLOCKED'로 실패.
+- 미확인: 실제 Seedream 응답 본문 형태(대역만, error.type 값 미확인), 운영 반영.
+
 ## 2026-11-23 AI 체험 관리 IP 표시·IP 검색 (feat/ai-trial-ip) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시: "AI 체험 관리에서 아이피 관리되고 있는 것 맞지? 검색도 아이피로 검색할 수 있게".
