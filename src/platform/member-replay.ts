@@ -4,7 +4,7 @@ import {reject} from './http';
 // 2026-11-24 user request: the console member AI record links to that member's PostHog replays, like the trial history. The signed-in
 // browser reports the PostHog session number (and visitor number, both random UUIDs, no content); our server stores them with the
 // member id in the audit ledger (member.replay_session / member.replay_visitor, source_id keeps the number). PostHog never receives the
-// member's id, e-mail or nickname. Disclosed in 처리방침 2026-11-24.generic.5 9조 ④ and 10조. At most 50 new sessions a member a day.
+// member's id, e-mail or nickname. 처리방침 문구는 사용자가 직접 개정한다(2026-11-24 결정: generic.5 는 되돌림). At most 50 new sessions a member a day.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MEMBER_REPLAY_DAILY=50;
 export async function recordMemberReplaySession(db:any,limiter:{limit(key:string,max:number,seconds:number):Promise<unknown>},member:string,sessionId:unknown,distinctId?:unknown){

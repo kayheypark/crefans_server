@@ -720,34 +720,12 @@ export const GENERIC4_PRIVACY:LegalDocument={...GENERIC3_PRIVACY,version:'2026-1
  notice:GENERIC3_PRIVACY.notice+' 같은 날 AI 사진 요청 기록, 비회원 체험 기록과 리뷰의 보유기간을 10년(탈퇴·삭제 요청 시 먼저 파기)으로 바꿔 7조, 16·17항에 적었습니다.',
  sections:GENERIC3_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC4_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
 const generic4Catalog:LegalCatalog={...generic3Catalog,documents:{...generic3Catalog.documents,privacy:GENERIC4_PRIVACY}};
-// 2026-11-24 user decision ("회원가입 유저도 포스트호그로 세션 리플레이", 사진·텍스트 마스킹 없이): a signed-in member's session replay
-// now carries the photos/videos on screen as downscaled copies (own uploads, AI results, public post media) and typed text, except
-// passwords/verification codes, payment/account data, e-mail/phone/identity inputs and other creators' membership-only media
-// (front lib/analytics/posthog.ts). generic.4 said member photos/videos are never recorded, so this is a new version, published and
-// in force on its deploy day 2026-11-24 (generic.4 stays as the record). 7조 (30 days) and the PostHog/US items are unchanged.
-// 17's "회원가입 후 스튜디오" alternative would now be misleading (members are recorded too), so it points to 9조 ④/10조 instead.
-// Same day (coordinator/user): a signed-in member's PostHog session/visitor numbers are stored with the member on our server so
-// operators can open that member's replays (member-replay.ts) — 9조 ④ and 10's "회원 계정과 연결하지 않습니다" are rewritten.
-export const GENERIC5_PRIVACY_DATE='2026-11-24';
-const GENERIC5_EDITS:Record<string,[string,string][]>={
- '9. ':[['화면 이용 기록: 화면 구성, 스크롤·클릭 움직임과 입력 내용(예: 게시물 제목·본문). 비밀번호·인증번호, 결제수단·계좌 정보, 메시지 내용과 회원의 사진·영상은 화면 이용 기록에 남기지 않습니다.',
-  '화면 이용 기록: 화면 구성, 스크롤·클릭 움직임, 화면에 보이는 사진·영상(회원이 올린 사진과 AI로 만든 사진, 공개 게시물 사진 등의 축소본)과 입력 내용(예: 게시물 제목·본문). 비밀번호·인증번호, 결제수단·계좌 정보, 메시지 내용, 이메일·전화번호·본인확인 입력값과 다른 크리에이터의 멤버십 전용 사진·영상은 화면 이용 기록에 남기지 않습니다.'],
-  ['회원 이메일·닉네임·회원 식별번호는 보내지 않으며 분석 기록을 회원 계정과 연결하지 않습니다.','회원 이메일·닉네임·회원 식별번호는 PostHog에 보내지 않습니다. 다만 문의 대응과 서비스 오류·부정 이용 확인을 위해 로그인한 회원의 PostHog 기록 번호(무작위 세션·방문자 번호)를 회사 서버에 회원 계정과 연결해 저장하며, 권한 있는 운영자만 해당 회원의 화면 이용 기록을 확인하고 확인 이력을 남깁니다. 이 연결 기록은 7조의 감사 기록 기간 동안 보관합니다.']],
- '10. ':[['무작위 방문자 식별자와 방문 세션 정보, 최대 1년(9조 ④). 광고에 쓰지 않으며 회원 계정과 연결하지 않습니다.','무작위 방문자 식별자와 방문 세션 정보, 최대 1년(9조 ④). 광고에 쓰지 않으며, 회원 계정과는 9조 ④의 화면 이용 기록 확인을 위해서만 회사 서버에서 연결합니다.']],
- '14. ':[[`${koDate(GENERIC_PRIVACY_DATE)} 개정판을 공개해 ${koDate(GENERIC_PRIVACY_EFFECTIVE)}부터 적용합니다. 이번 개정은`,`${koDate(GENERIC5_PRIVACY_DATE)} 개정판을 공개해 ${koDate(GENERIC5_PRIVACY_DATE)}부터 적용합니다. ${koDate(GENERIC_PRIVACY_DATE)} 개정은`],
-  ['X로 보내는 결제 금액과 통화(9조 ⑤)를 추가했습니다.',`X로 보내는 결제 금액과 통화(9조 ⑤)를 추가했습니다. ${koDate(GENERIC5_PRIVACY_DATE)} 개정은 화면 이용 기록에 회원 화면의 사진·영상 축소본을 포함하고, 로그인한 회원의 기록 번호를 회원 계정과 연결해 운영자가 확인할 수 있게 했습니다(9조 ④, 10조).`]],
- '17. ':[['이 동의를 원하지 않으면 체험을 이용하지 않거나 회원가입 후 스튜디오를 이용할 수 있습니다.','이 동의를 원하지 않으면 체험을 이용하지 않을 수 있습니다. 회원 화면의 이용 기록은 9조 ④를 따르며 10조의 방법으로 거부할 수 있습니다.']],
-};
-export const GENERIC5_PRIVACY:LegalDocument={...GENERIC4_PRIVACY,version:'2026-11-24.generic.5',updatedAt:GENERIC5_PRIVACY_DATE,publishedAt:GENERIC5_PRIVACY_DATE,effectiveAt:GENERIC5_PRIVACY_DATE,status:'published',
- notice:GENERIC4_PRIVACY.notice+` ${koDate(GENERIC5_PRIVACY_DATE)} 공개·적용: 9조 ④ 화면 이용 기록에 회원 화면의 사진·영상(올린 사진과 AI로 만든 사진 등의 축소본)을 포함하고 남기지 않는 정보를 정리했고, 로그인한 회원의 PostHog 기록 번호를 회사 서버에 회원 계정과 연결해 권한 있는 운영자가 화면 이용 기록을 확인할 수 있게 했으며(9조 ④, 10조), 14조와 17항의 안내를 맞췄습니다.`,
- sections:GENERIC4_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC5_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
-const generic5Catalog:LegalCatalog={...generic4Catalog,documents:{...generic4Catalog.documents,privacy:GENERIC5_PRIVACY}};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC5_PRIVACY_DATE?generic5Catalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)
