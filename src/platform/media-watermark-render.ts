@@ -9,14 +9,22 @@ export function watermarkText(handle:string){
  return `https://crefans.com/${handle}`;
 }
 export async function watermarkImage(input:string,output:string,handle:string){
- const text=watermarkText(handle),source=sharp(input,{limitInputPixels:40000000}),metadata=await source.metadata();
+ const text=watermarkText(handle);
+ sharp.concurrency(1);sharp.cache(false); // Worker-only bounded memory; originals remain unchanged.
+ await (await watermarkPipeline(input,text)).toFile(output);
+}
+/** 2026-11-23 user decision: signed-out (guest) AI results carry the same mark without a handle. Fixed server text. */
+export const SITE_WATERMARK_TEXT='https://crefans.com';
+/** Guest AI result: the same position, size and opacity as the member mark, rendered before the file is first stored. */
+export async function watermarkSiteImage(input:Buffer){return (await watermarkPipeline(input,SITE_WATERMARK_TEXT)).toBuffer();}
+async function watermarkPipeline(input:string|Buffer,text:string){
+ const source=sharp(input,{limitInputPixels:40000000}),metadata=await source.metadata();
  const rotated=(metadata.orientation||0)>=5,originalWidth=rotated?metadata.height!:metadata.width!,originalHeight=rotated?metadata.width!:metadata.height!;
  const ratio=Math.min(1,MAX_WATERMARK_IMAGE_SIDE/Math.max(originalWidth,originalHeight)),width=Math.round(originalWidth*ratio),height=Math.round(originalHeight*ratio);
- sharp.concurrency(1);sharp.cache(false); // Worker-only bounded memory; originals remain unchanged.
  const pad=Math.max(2,Math.round(Math.min(width,height)*0.03)),font=Math.max(1,Math.min(Math.min(width,height)*0.02,(width-2*pad)/(text.length*0.65)));
  // A small transparent strip avoids allocating a second full-size raster for large creator photos.
  const stripHeight=Math.min(height,Math.ceil(font*2+pad)),svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${stripHeight}"><text x="${width-pad}" y="${stripHeight-pad}" text-anchor="end" font-family="DejaVu Sans" font-size="${font}" font-weight="400" fill="white" fill-opacity="0.4">${text}</text></svg>`);
- await source.rotate().resize({width,height,fit:'fill',withoutEnlargement:true}).composite([{input:svg,gravity:'southeast'}]).webp({quality:88}).toFile(output);
+ return source.rotate().resize({width,height,fit:'fill',withoutEnlargement:true}).composite([{input:svg,gravity:'southeast'}]).webp({quality:88});
 }
 export function watermarkVideoArgs(input:string,output:string,textFile:string,handle:string,mime:string){
  const text=watermarkText(handle);if(!['video/mp4','video/webm'].includes(mime))throw new Error('UNSUPPORTED_WATERMARK_VIDEO');

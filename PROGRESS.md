@@ -1,3 +1,11 @@
+## 2026-11-23 비회원 AI 결과 워터마크 항상 넣기 (feat/guest-watermark-option) — dev까지, 운영 배포 안 함
+
+- 사용자 결정(2026-11-23, 11-18 '비회원 AI 결과는 워터마크 없이' 결정을 대체): "비회원 AI 사진 편집 화면에 '워터마크 넣기' 체크박스(기본 체크). 체크면 결과 이미지 오른쪽 아래에 기존 워터마크(회원용과 같은 위치·모양)를 넣되, 비회원은 @핸들이 없으므로 crefans 로고·주소(crefans.com)만." 같은 날 사양 변경: "비회원은 체크박스를 볼 수 있지만 해제할 수 없다 … 서버도 비회원 요청의 watermark=false 는 무시하고 워터마크를 넣어라(우회 방지)."
+- `media-watermark-render.ts`: 회원 렌더(watermarkImage)와 같은 파이프라인을 `watermarkSiteImage(buffer)`로 재사용(위치·크기·불투명도 동일, 긴 변 2560 WebP q88). 문구 `SITE_WATERMARK_TEXT='https://crefans.com'`(회원 `https://crefans.com/핸들`에서 핸들만 뺌). 기존 표식은 글자뿐이라 로고 그림은 넣지 않음.
+- `ai-photo.ts`: 비회원 생성 결과는 처음 디스크/S3에 쓰기 전에 합성 → 표식 없는 결과 파일은 만들어지지 않음(공유 파일·체험 게시물·다운로드 모두 같은 파일). metadata `guestWatermark:true`(리뷰 성공 집계가 보는 `watermark` 키와 분리). 요청의 watermark 값은 읽지 않음. 회원 편집·자르기 변경 없음.
+- 검증(맥, 2026-11-23 23:1x KST, worktree npm ci+prisma generate, build 0, tsc 0, e2e DB 3307): 새 platform-guest-watermark 7/7(렌더 오른쪽 아래만 밝아짐·대조 무표식, 비회원 없음/true/false/잘못된 값 모두 표식·메타·결과 파일 1개, 회원 무표식, 체험 게시물이 같은 미디어 참조·워터마크 작업 없음). 대조: 저장 시 표식 끄면 4건 실패. platform-guest 17/17(묶음 실행 때 1회 DB 교착 1213 → 단독 재실행 통과), ai-photo+review 74/74, watermark·followups·share·guest-hearts·franchise 통과, openapi 15/15. 샘플: scratchpad/guest-watermark-sample.png.
+- 보고만: 처리방침 3조·약관 7조 표식 문장은 크리에이터 게시물 기준이라 비회원 결과 표식 언급 없음(충돌은 아님). 비회원이 표식 있는 결과를 다시 편집하면 표식이 AI 입력에 들어감(원본 보관 안 하므로).
+
 ## 2026-11-23 Seedream 입력 사진 거절 → PROVIDER_INPUT_BLOCKED (feat/input-blocked-notice) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 승인(2026-11-23 "1위를 운영배포까지 해", 운영 배포는 사용자가 직접): 운영 체험에서 Seedream 400 `InputImageSensitiveContentDetected`가 PROVIDER_ERROR로 나가던 것.

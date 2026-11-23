@@ -33,7 +33,7 @@ import {readCostumeCompositeBase} from './ai-photo-composite-bases';
 import {franchiseFields} from './franchise-costume';
 import {ticketSummary,useAiPhotoTicket} from './ai-photo-tickets';
 import {containsPersonalData,looksLikeInjection} from './guide-advisor';
-import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
+import {WATERMARK_VERSION,watermarkSiteImage,watermarkText} from './media-watermark-render';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
 import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel} from './ai-photo-cost';
 import {recordFunnelStep} from './funnel-stats';
@@ -231,9 +231,11 @@ export class AiPhotoService{
   if(m.s3_upload_key.startsWith('local/'))return readFile(join(resolve(this.configService.get('MEDIA_ROOT')||'.local/media'),m.file_name));
   reject(400,'UNSUPPORTED_SOURCE','이 사진은 바꿀 수 없어요. 사진을 다시 올려 주세요.');
  }
- private async save(sub:string,bytes:Buffer,meta:Record<string,unknown>){
+ private async save(sub:string,bytes:Buffer,meta:Record<string,unknown>,siteWatermark=false){
   const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media'),id=randomUUID(),destination=join(root,id);
-  const webp=await sharp(bytes,{limitInputPixels:40000000}).rotate().webp().toBuffer();await mkdir(root,{recursive:true});await writeFile(destination,webp,{mode:0o600});
+  // 2026-11-23 user decision (replaces 11-18 "guest results without a watermark"): a guest result is marked before its first write,
+  // so no unmarked copy is ever stored or served (share, post, download all read this one file).
+  const webp=siteWatermark?await watermarkSiteImage(bytes):await sharp(bytes,{limitInputPixels:40000000}).rotate().webp().toBuffer();await mkdir(root,{recursive:true});await writeFile(destination,webp,{mode:0o600});
   const remote=this.storage.enabled;let watermark:any={};
   // Same watermark eligibility as an upload: recorded now, applied when the post is published.
   try{const member=await this.service.member(sub);watermarkText(member.preferred_username);watermark={watermarkEligible:WATERMARK_VERSION,watermarkHandle:member.preferred_username};}catch{}
@@ -400,11 +402,12 @@ export class AiPhotoService{
    if(!safe.length&&unchecked)reject(503,'MODERATION_UNAVAILABLE','만든 사진의 안전 검사를 완료하지 못했어요. 사진은 표시하지 않았어요.');
    if(!safe.length)reject(400,'UNSAFE_OUTPUT','만든 사진이 안전 기준을 통과하지 못했어요. 다른 표현으로 다시 시도해 주세요.');
    // 2026-11-18: game/anime costume → aiFranchiseCostume (+category); a re-edit of a flagged photo or flagged library reference keeps it.
-   const meta={...(franchise||{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:model,aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
+   // 2026-11-23 user decision: guests cannot turn the watermark off; a watermark=false from a guest request is ignored.
+   const meta={...(franchise||{}),...(guest?{guestWatermark:true}:{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:model,aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
    await this.stage('storage','local');
    const storageStart=Date.now(),storageId=randomUUID(),storageAttempt=++aiFailureTrace.getStore().sequence;
    await traceAiEvent(this.service.db,'step.started',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'started'});
-   const images=[];try{for(const out of safe)images.push(await this.save(sub,out,meta));await traceAiEvent(this.service.db,'step.succeeded',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'succeeded',count:images.length,targetId:images[0]?.id},Date.now()-storageStart);}
+   const images=[];try{for(const out of safe)images.push(await this.save(sub,out,meta,!!guest));await traceAiEvent(this.service.db,'step.succeeded',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'succeeded',count:images.length,targetId:images[0]?.id},Date.now()-storageStart);}
    catch(error){await traceAiEvent(this.service.db,'step.failed',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'failed',errorCode:diagnosticId(error?.code)||'STORAGE_ERROR'},Date.now()-storageStart);throw error;}
    await finishPhotoUsage(this.service.db,usage,true,false);settled=true;
    if(guest){await this.guestUsageAlert();return{images,remaining:await this.guestRemaining(sub)};}
