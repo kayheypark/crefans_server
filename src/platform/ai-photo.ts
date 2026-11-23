@@ -61,7 +61,9 @@ export function aiPhotoConfig(config:ConfigService){
 }
 /** The prompt sent to the provider: the creator's words are framed by fixed rules (identity kept, no sexual content, no text). */
 // 2026-11-17 user request: from the first request, costumes keep their design details and props instead of a simplified look.
-export const COSTUME_DETAIL_RULE='Costume fidelity: reproduce every visible costume detail faithfully, including cut and panel shapes, seams, trims, patterns, armor pieces, straps, buckles, gloves, emblems, headwear shape and wig style, and every prop with its shape, size, colors, materials and how it is held or worn. Do not simplify, merge, recolor or omit details or props, and do not add items that are not requested or shown in the references.';
+// 2026-11-23 user report: a stadium broadcast-camera photo was forced into an unnatural pose to show every prop. Props that do not fit
+// the scene go on the floor/seat or are dropped; the garments still follow the full-detail rule.
+export const COSTUME_DETAIL_RULE='Costume fidelity: reproduce every visible costume detail faithfully, including cut and panel shapes, seams, trims, patterns, armor pieces, straps, buckles, gloves, emblems, headwear shape and wig style, and every prop with its shape, size, colors, materials and how it is held or worn. Do not simplify, merge, recolor or omit details or props, and do not add items that are not requested or shown in the references. Exception for props only: if a prop cannot be held or worn naturally in the pose, framing or setting of the source photo (for example a crowd, stadium seats, a venue or broadcast camera shot, or hands already busy), place it naturally nearby, such as on the floor or a seat, or leave it out. Never bend the body, add hands or distort the scene to show a prop.';
 // 2026-11-23 user report: results showed a third hand (not a costume prop) and mirror selfies whose reflection did not match the
 // person outside the mirror (one hand holding the phone in the reflection, two hands outside). Every prompt keeps human anatomy;
 // shooting-concept requests also keep the mirror physically consistent.
