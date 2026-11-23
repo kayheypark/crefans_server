@@ -17,8 +17,8 @@ async function made(owner,metadata=GEN){const id=crypto.randomUUID();media.push(
 const twice=async owner=>{await made(owner);await made(owner);};
 const send=(user,input,judge,ip=ipOf())=>requestContext.run({ip,peerIp:ip,requestId:crypto.randomUUID()},()=>reviews.submitReview(db,user,input,judge));
 // OpenAI Responses stub: answers the given verdict (true/false), or a status / throw for provider trouble. Records requests.
-function openai(verdict,{status=200,raw}={}){const calls=[];const fetcher=async(url,init)=>{calls.push({url,body:JSON.parse(init.body),auth:init.headers.Authorization});if(verdict==='throw')throw Object.assign(new Error('timeout'),{name:'TimeoutError'});
- return{ok:status<400,status,json:async()=>({output:[{type:'message',content:[{type:'output_text',text:raw??JSON.stringify({meaningful:verdict})}]}]})};};return{judge:{apiKey:'sk-test',model:'gpt-test',fetcher},calls};}
+function openai(verdict,{status=200,raw,responseStatus='completed'}={}){const calls=[];const fetcher=async(url,init)=>{calls.push({url,body:JSON.parse(init.body),auth:init.headers.Authorization});if(verdict==='throw')throw Object.assign(new Error('timeout'),{name:'TimeoutError'});
+ return{ok:status<400,status,json:async()=>({status:responseStatus,output:[{type:'message',content:[{type:'output_text',text:raw??JSON.stringify({meaningful:verdict})}]}]})};};return{judge:{apiKey:'sk-test',model:'gpt-test',fetcher},calls};}
 const audits=async(user,action)=>(await db.platformAuditLog.findMany({where:{entity_id:user,action},orderBy:{occurred_at:'asc'}})).map(r=>r.metadata);
 const code=c=>e=>e.getResponse?.().code===c;
 before(async()=>{globalThis.__release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
@@ -59,7 +59,7 @@ test('member: shown only after 2 real AI successes (crops, watermark copies and 
  await made(m,{...GEN,croppedFrom:first});await made(m,{aiGenerated:true,watermark:{version:1,handle:'x',sourceId:first}});await made(m,{});
  assert.equal((await reviews.reviewStatus(db,m)).eligible,false,'1 success + crop + watermark copy + upload is still below 2');
  await assert.rejects(send(m,{rating:5,sentiment:'good'}),err=>code('REVIEW_NOT_AVAILABLE')(err)&&/두 번/.test(err.getResponse().message));
- await made(m);assert.deepEqual(await reviews.reviewStatus(db,m),{eligible:true,reward:{unit:'hearts',rating:10,comment:30}},'second success');
+ await made(m);assert.deepEqual(await reviews.reviewStatus(db,m),{eligible:true,reward:{unit:'hearts',rating:10,comment:30,detailedOneStarTickets:3}},'second success');
  const stars=await send(m,{rating:5,sentiment:'good',defaultsKept:true});assert.equal(stars.hearts,10);assert.deepEqual(stars.wallet,{hearts:10,credits:0});
  let row=await db.aiPhotoReview.findUnique({where:{id:stars.id}});assert.deepEqual([row.rating,row.sentiment,row.comment,row.reward_hearts,row.defaults_kept],[5,'good',null,10,true]);
  assert.equal((await reviews.reviewStatus(db,m)).eligible,false,'once a day');
@@ -97,7 +97,7 @@ test('provider-check limit: over the daily check count the comment is refused wi
 
 test('visitor: after 2 successes once a KST day; stars 0.5 credit, comment 1 credit, inside the shared guest daily max',async()=>{
  const g=guest();await made(g);assert.equal((await reviews.reviewStatus(db,g)).eligible,false,'one success');
- await made(g);assert.deepEqual(await reviews.reviewStatus(db,g),{eligible:true,reward:{unit:'tickets',rating:0.5,comment:1}});
+ await made(g);assert.deepEqual(await reviews.reviewStatus(db,g),{eligible:true,reward:{unit:'tickets',rating:0.5,comment:1,detailedOneStarTickets:3}});
  const r=await send(g,{rating:2,sentiment:'bad'});assert.equal(r.tickets,0.5);assert.equal(r.hearts,0);assert.equal(await policy.guestHeartRewardTotal(db,g),0.5);
  assert.equal((await reviews.reviewStatus(db,g)).eligible,false,'once a day');await assert.rejects(send(g,{rating:5,sentiment:'good'}),code('REVIEW_NOT_AVAILABLE'));
  const g2=guest();await twice(g2);const r2=await send(g2,{rating:4,sentiment:'good',comment:'코스프레 의상이 잘 어울려요'},openai(true).judge);assert.equal(r2.tickets,1);assert.equal(r2.capped,false);
@@ -106,6 +106,59 @@ test('visitor: after 2 successes once a KST day; stars 0.5 credit, comment 1 cre
  const g3=guest(),ip=ipOf(),hash=policy.guestIpHashFromEnv(ip);await twice(g3);
  for(let i=0;i<5;i++)await db.$transaction(tx=>policy.grantGuestHeartReward(tx,g3,hash));assert.equal(await policy.guestHeartRewardTotal(db,g3),2.5);
  const r3=await send(g3,{rating:5,sentiment:'good',comment:'포즈가 자연스럽게 바뀌었어요'},openai(true).judge,ip);assert.equal(r3.tickets,0.5);assert.equal(r3.capped,true);assert.equal(await policy.guestHeartRewardTotal(db,g3),3);
+});
+
+test('detailed private 1-star feedback: member credits exactly three tickets once, outside standard heart balance',async()=>{
+ const m=await member();await twice(m);
+ await db.aiHeartWallet.create({data:{user_id:m,hearts:75,credits:2}});
+ const positive=openai(true,{raw:'{"meaningful":true,"detailed":true}'}),input={rating:1,sentiment:'bad',comment:'배경은 괜찮은데 오른손 손가락이 여섯 개로 나왔어요.'};
+ const attempts=await Promise.allSettled([send(m,input,positive.judge),send(m,input,positive.judge)]);
+ const winners=attempts.filter(r=>r.status==='fulfilled');
+ assert.equal(winners.length,1);
+ assert.ok(attempts.some(r=>r.status==='rejected'&&code('REVIEW_NOT_AVAILABLE')(r.reason)));
+ const paid=winners[0].value;
+ assert.deepEqual([paid.tickets,paid.hearts,paid.wallet],[3,0,{hearts:75,credits:5}]);
+ assert.equal((await db.aiPhotoReview.findUnique({where:{id:paid.id}})).reward_tickets,3);
+ assert.equal((await audits(m,'ai-photo.review')).at(-1).outcome,'comment-ai-detailed');
+ const request=positive.calls[0].body;
+ assert.equal(request.store,false);
+ assert.deepEqual(JSON.parse(request.input),{comment:input.comment});
+ assert.deepEqual(request.text.format.schema.required,['meaningful','detailed']);
+});
+
+test('no special award for other scores, absent or vague feedback, or unavailable/invalid verification',async()=>{
+ const detail='{"meaningful":true,"detailed":true}';
+ for(const [input,provider,hearts] of [
+  [{rating:2,comment:'오른손 손가락이 여섯 개로 나왔어요.'},openai(true,{raw:detail}),30],
+  [{rating:1},openai(true,{raw:detail}),10],
+  [{rating:1,comment:'결과가 기대보다 아쉬웠어요.'},openai(true,{raw:'{"meaningful":true,"detailed":false}'}),30],
+  [{rating:1,comment:'오른손 손가락이 여섯 개로 나왔어요.'},openai('throw'),30],
+  [{rating:1,comment:'오른손 손가락이 여섯 개로 나왔어요.'},openai(true),30],
+  [{rating:1,comment:'오른손 손가락이 여섯 개로 나왔어요.'},openai(true,{raw:detail,responseStatus:'incomplete'}),30],
+ ]){
+  const m=await member();await twice(m);
+  const result=await send(m,{sentiment:'bad',...input},provider.judge);
+  assert.deepEqual([result.tickets,result.hearts,result.wallet.credits],[0,hearts,0]);
+ }
+});
+
+test('guest detailed bonus adds exactly three separate credits, at most once per network per refill day',async()=>{
+ const first=guest(),second=guest(),ip=ipOf(),hash=policy.guestIpHashFromEnv(ip);
+ await twice(first);await twice(second);
+ await db.$transaction(tx=>policy.grantGuestHeartReward(tx,first,hash));
+ const yes=openai(true,{raw:'{"meaningful":true,"detailed":true}'});
+ const input={rating:1,sentiment:'bad',comment:'옷은 바뀌었는데 원본 얼굴과 눈매가 다르게 나왔어요.'};
+ const paid=await send(first,input,yes.judge,ip);
+ assert.deepEqual([paid.tickets,paid.capped],[3,false]);
+ assert.equal(await policy.guestDetailedReviewReward(db,first),3);
+ assert.equal(await policy.guestHeartRewardTotal(db,first),0.5);
+ const {AiPhotoService}=require('../dist/src/platform/ai-photo');
+ const quota=await AiPhotoService.prototype.guestQuota.call({service:{db},usedIn:async()=>0},first);
+ assert.equal(quota.remaining,policy.GUEST_AI_LIMIT+0.5+3,'bonus is spendable through the ordinary guest quota');
+ assert.equal(await policy.guestDetailedReviewReward(db,first,Date.now()+86400000),0);
+ const capped=await send(second,input,yes.judge,ip);
+ assert.deepEqual([capped.tickets,capped.capped],[1,true]);
+ assert.equal(await policy.guestDetailedReviewReward(db,second),0);
 });
 
 test('guest heart game credit is unchanged by the amount parameter (0.5 per full game, 0 at the max)',async()=>{

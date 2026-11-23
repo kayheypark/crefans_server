@@ -72,6 +72,22 @@ export async function grantGuestShopReward(tx:any,id:string,now=Date.now()):Prom
  return inserted===1;
 }
 
+export const DETAILED_REVIEW_TICKETS=3;
+const detailedReviewId=(id:string,now:number)=>digest('ai-photo:guest-detailed-review:'+guestRewardDay(now)+':'+id);
+export async function guestDetailedReviewReward(db:any,id:string,now=Date.now()):Promise<number>{
+ const row=await db.authRateBucket.findUnique({where:{id:detailedReviewId(id,now)},select:{count:true}});
+ return row?DETAILED_REVIEW_TICKETS:0;
+}
+/** Called under the guest wallet lock in the review transaction. One award per browser and network per refill day. */
+export async function grantGuestDetailedReviewReward(tx:any,id:string,ipHash:string,now=Date.now()):Promise<number>{
+ if(await guestDetailedReviewReward(tx,id,now))return 0;
+ const network=digest('ai-photo:guest-detailed-review-ip:'+guestRewardDay(now)+':'+ipHash),expires=nextRefill(now);
+ const reserved=await tx.$executeRaw`INSERT IGNORE INTO auth_rate_buckets (id,count,expires_at) VALUES (${network},${DETAILED_REVIEW_TICKETS},${expires})`;
+ if(reserved!==1)return 0;
+ await tx.authRateBucket.create({data:{id:detailedReviewId(id,now),count:DETAILED_REVIEW_TICKETS,expires_at:expires}});
+ return DETAILED_REVIEW_TICKETS;
+}
+
 // 2026-11-21 user decision: a signed-out visitor who collects 30 hearts in the server-verified waiting game gets 0.5 credit,
 // at most 3 credits a day per browser (guest id) and per network (IP HMAC) — whichever fills first. Same 09:00 KST day as the
 // other guest rewards; the credit expires at the next refill. Buckets hold the credited sum (float).
