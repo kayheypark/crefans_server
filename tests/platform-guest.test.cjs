@@ -17,6 +17,8 @@ function browser(){const jar={};return{req:{get cookies(){return jar;}},res:{coo
 async function startGuest(){const b=browser();await guestsService.start(b.req,b.res,{consent:true,version:GUEST_CONSENT_VERSION});const id=guestFromRequest(b.req);guests.push(id);return{...b,id};}
 async function upload(owner,metadata){const id=crypto.randomUUID();fs.writeFileSync(path.join(mediaRoot,id),await sharp(await png(600,900)).webp().toBuffer());await db.media.create({data:{id,user_sub:owner,type:'IMAGE',original_name:'s.webp',file_name:id,file_size:1,mime_type:'image/webp',original_url:`/api/v1/media/${id}/file`,s3_upload_key:`local/${id}`,processing_status:'COMPLETED',processed_at:new Date(),...(metadata?{metadata}:{})}});return id;}
 const post=extra=>({title:'체험 글 '+tag,body:'비로그인 체험',status:'published',commentsEnabled:true,media:[],...extra});
+// 2026-11-23: a trial post needs at least one of the guest's AI results (GUEST_AI_RESULT_REQUIRED).
+const aiPost=async(owner,extra)=>post({media:[{id:await upload(owner,{aiGenerated:true})}],...extra});
 const edit=(sourceId,extra)=>({sourceId,kind:'pose',style:'photo',prompt:'벤치에 앉은 포즈',consent:'true',...extra});
 before(async()=>{
  globalThis.__release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
@@ -111,7 +113,7 @@ test('guest credits and the share reward reset at the next 09:00 KST',async()=>{
 test('a guest publishes only, without comments or tips; the post is in the feed for 24 hours and then closed',async()=>{
  const g=await startGuest();
  await assert.rejects(studio.saveContent(g.id,post({status:'draft'}),{guest:true}),code('GUEST_PUBLISH_ONLY'));
- await studio.saveContent(g.id,post(),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id},include:{medias:{include:{media:true}}}});
+ await studio.saveContent(g.id,await aiPost(g.id),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id},include:{medias:{include:{media:true}}}});
  assert.equal(row.status,'PUBLISHED');assert.equal(row.allow_comments,false);assert.equal(row.allow_tips,false);assert.equal(row.is_membership,false);
  assert.equal(await service.access(row,undefined),true);const dto=await service.post(row,undefined,false);assert.equal(dto.commentsEnabled,false);assert.equal(dto.tipsEnabled,false);
  const feed=await service.postPage(undefined);assert.ok(feed.posts.some(p=>p.id===row.id),'whole feed shows the guest post');const author=feed.creators.find(c=>c.id===g.id);assert.equal(author.isGuest,true);assert.equal(author.name,'체험 사용자');
@@ -124,7 +126,7 @@ test('a guest publishes only, without comments or tips; the post is in the feed 
 
 test('signing in on the same browser moves guest posts and photos to the account; posts past 24 hours stay private',async()=>{
  const g=await startGuest();const photo=await upload(g.id,{aiGenerated:true});
- await studio.saveContent(g.id,post({title:'최근 체험 '+tag,media:[{id:photo}]}),{guest:true});await studio.saveContent(g.id,post({title:'지난 체험 '+tag}),{guest:true});
+ await studio.saveContent(g.id,post({title:'최근 체험 '+tag,media:[{id:photo}]}),{guest:true});await studio.saveContent(g.id,await aiPost(g.id,{title:'지난 체험 '+tag}),{guest:true});
  await db.posting.updateMany({where:{user_sub:g.id,title:'지난 체험 '+tag},data:{published_at:new Date(Date.now()-48*3600000)}});
  const other=browser();assert.deepEqual(await guestsService.claim(member,other.req,other.res),{claimed:0},'a browser without the cookie claims nothing');
  assert.deepEqual(await guestsService.claim(member,g.req,g.res),{claimed:2});assert.equal(g.req.cookies[GUEST_COOKIE],undefined,'cookie cleared');
@@ -148,7 +150,7 @@ test('three trial credits, a single transactional publishing reward and the shar
  assert.equal(await photos.guestRemaining(g.id),0,'refused publication does not grant credits');
  const published=await Promise.all([
    studio.saveContent(g.id,post({media:[{id:first.images[0].id}]}),{guest:true}),
-   studio.saveContent(g.id,post({title:'후속 체험 글 '+tag}),{guest:true}),
+   studio.saveContent(g.id,await aiPost(g.id,{title:'후속 체험 글 '+tag}),{guest:true}),
  ]);
  assert.deepEqual(published.map(result=>result.rewardGranted).sort(),[0,3]);
  const status=await guestsService.status(g.req,id=>photos.guestQuota(id));
@@ -173,13 +175,15 @@ test("a guest post accepts only the guest's own AI results, never an uploaded or
  await assert.rejects(studio.saveContent(g.id,post({media:[{id:original}]}),{guest:true}),code('GUEST_AI_RESULT_ONLY'));
  await assert.rejects(studio.saveContent(g.id,post({media:[{id:result},{id:original}]}),{guest:true}),code('GUEST_AI_RESULT_ONLY'));
  await assert.rejects(studio.saveContent(g.id,post({media:[{id:other}]}),{guest:true}),code('INVALID_MEDIA'));
+ await assert.rejects(studio.saveContent(g.id,post({title:'사진 없음 '+tag}),{guest:true}),code('GUEST_AI_RESULT_REQUIRED'),'2026-11-23: a trial post without any AI photo is refused');
+ assert.equal(await db.posting.count({where:{user_sub:g.id,title:'사진 없음 '+tag}}),0);
  await studio.saveContent(g.id,post({title:'결과만 '+tag,media:[{id:result}]}),{guest:true});
  assert.equal(await db.posting.count({where:{user_sub:g.id,title:'결과만 '+tag}}),1);
 });
 
 test('a public trial post (within 24 hours) is in the feed but not in search',async()=>{
  const g=await startGuest(),title='검색 제외 '+tag;
- await studio.saveContent(g.id,post({title}),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id,title}});
+ await studio.saveContent(g.id,await aiPost(g.id,{title}),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id,title}});
  assert.ok((await service.postPage(undefined)).posts.some(p=>p.id===row.id),'public in the feed now');
  assert.ok(!(await service.postSearch(undefined,title)).posts.some(p=>p.id===row.id),'still not searchable');
 });
@@ -205,7 +209,7 @@ test("guest AI: the 200-a-day guest budget closes trials without touching the me
 test('2026-11-16: the guest author edits only the title and body of their own post; others, empty text and deletion stay refused',async()=>{
  const g=await startGuest(),other=await startGuest();
  assert.equal((await guestsService.status(g.req,async()=>0)).authorId,g.id,'the session tells the browser its own author id');
- await studio.saveContent(g.id,post({title:'고칠 글 '+tag}),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id,title:'고칠 글 '+tag}});
+ await studio.saveContent(g.id,await aiPost(g.id,{title:'고칠 글 '+tag}),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id,title:'고칠 글 '+tag}});
  await studio.updateGuestText(g.id,row.id,{title:' 새 제목 ',body:'새 내용',status:'draft',media:[],allow_comments:true});
  const after=await db.posting.findUnique({where:{id:row.id}});assert.equal(after.title,'새 제목');assert.equal(after.content,'새 내용');
  assert.equal(after.status,'PUBLISHED','other fields in the request are ignored');assert.equal(after.allow_comments,false);assert.equal(after.is_deleted,false);
@@ -216,7 +220,7 @@ test('2026-11-16: the guest author edits only the title and body of their own po
 });
 
 test('2026-11-16: before linking, the signed-in browser can count its trial posts; nothing moves until claim is called',async()=>{
- const g=await startGuest();await studio.saveContent(g.id,post({title:'연동 전 '+tag}),{guest:true});
+ const g=await startGuest();await studio.saveContent(g.id,await aiPost(g.id,{title:'연동 전 '+tag}),{guest:true});
  assert.deepEqual(await guestsService.claimable(member,g.req),{posts:1});
  assert.equal(await db.posting.count({where:{user_sub:g.id}}),1,'counting moves nothing');
  assert.deepEqual(await guestsService.claimable(member,browser().req),{posts:0},'a browser without a trial has nothing');
