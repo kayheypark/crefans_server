@@ -473,3 +473,25 @@ test('member caption route: login guard, per-account bucket separate from guests
   assert.equal(await bucket('member-caption:'+member),mine+1);assert.equal(await funnel(),before,'member calls are not a trial funnel step');
  }finally{captions.fetcher=fetcher;}
 });
+// 2026-11-24 user decision: with text already written, the same routes polish it (shared buckets). A failure is an error, not the
+// template, so the editor keeps the text; a guest's failed polish is not a caption_written funnel step.
+test('caption polish over the routes: shares the daily buckets, harmful or failed polish is an error and not a funnel step',async()=>{
+ const {PlatformStudioController}=require('../dist/src/platform/studio.controller'),{GuestCaptionService}=require('../dist/src/platform/guest-caption'),{digest}=require('../dist/src/auth/local/credentials');
+ const captions=app.get(GuestCaptionService),fetcher=captions.fetcher,sent=[];
+ captions.fetcher=async(url,init)=>{const body=JSON.parse(init.body);sent.push(body);if(url.endsWith('/moderations'))return new Response(JSON.stringify({results:[{flagged:/나쁜말/.test(body.input)}]}));return new Response(JSON.stringify({output:[{type:'message',content:[{type:'output_text',text:'{"title":"다듬은 제목","body":"다듬은 본문이에요."}'}]}]}));};
+ const funnel=async()=>Number((await db.$queryRaw`SELECT COALESCE(SUM(count),0) AS n FROM funnel_step_daily WHERE step='caption_written'`)[0].n);
+ const bucket=async key=>(await db.authRateBucket.findUnique({where:{id:digest(`${key}:${Math.floor(Date.now()/86400000)}`)}}))?.count||0;
+ const controller=app.get(PlatformStudioController),guestController=app.get(guestModule.GuestController),g=await startGuest();
+ try{
+  const mine=await bucket('member-caption:'+member);
+  assert.deepEqual(await controller.caption({items:['메이드복'],title:'내 제목',body:'맞춤법 틀린 본문'},{user:{sub:member}}),{title:'다듬은 제목',body:'다듬은 본문이에요.',source:'ai'});
+  assert.equal(await bucket('member-caption:'+member),mine+1,'polishing shares the caption bucket');
+  assert.match(sent.find(b=>b.instructions)?.input||'',/맞춤법 틀린 본문/);assert.doesNotMatch(JSON.stringify(sent),/메이드복/);
+  await assert.rejects(controller.caption({title:'내 제목',body:'나쁜말 본문'},{user:{sub:member}}),code('CAPTION_TEXT_BLOCKED'));
+  const before=await funnel();
+  await assert.rejects(guestController.caption(g.req,{title:'나쁜말 제목'}),code('CAPTION_TEXT_BLOCKED'));assert.equal(await funnel(),before,'a refused polish is not counted');
+  await assert.rejects(controller.caption({body:'가'.repeat(301)},{user:{sub:member}}),code('CAPTION_TEXT_TOO_LONG'));
+  captions.fetcher=async()=>{throw new Error('down');};
+  await assert.rejects(controller.caption({title:'내 제목'},{user:{sub:member}}),code('CAPTION_UNAVAILABLE'));
+ }finally{captions.fetcher=fetcher;}
+});

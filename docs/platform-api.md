@@ -121,7 +121,7 @@ HTTP 상태는 보존한다. 400 입력, 401 세션, 403 권한, 404 없음, 409
 | POST | /studio/content | id?, title/body/media/commentsEnabled/accessPlanId/status/scheduledAt |
 | POST | /studio/content/:id/delete | `confirmation`에 현재 제목 정확 입력 필수. 게시물 잠금·소유권 검사 후 soft delete·운영 이벤트를 같은 트랜잭션으로 처리 |
 | PUT | /studio/content/:id/visibility | `{public:boolean}`. 본인 게시물 공개·미공개 전환(사유 없음, 2026-11-07). 아래 '게시물 미공개' 절 참고 |
-| POST | /studio/content/caption | 로그인 회원의 'AI로 내용 작성'(2026-11-24). `{items?,prompt?}` → `{title,body,source:'ai'|'template'}`. 비회원 `/guest/content/caption`과 같은 처리(고른 항목 이름·요청 문장만 OpenAI 전송, 입력·결과 유해성 검사, 실패·한도 초과 시 정해진 문장). 한도: 회원당 하루 30회, 회원 전체 하루 1,000회(비회원 버킷과 별도, IP 한도 없음). 퍼널 `caption_written`에 세지 않음 |
+| POST | /studio/content/caption | 로그인 회원의 'AI로 내용 작성'(2026-11-24). `{items?,prompt?}` → `{title,body,source:'ai'|'template'}`. 비회원 `/guest/content/caption`과 같은 처리(고른 항목 이름·요청 문장만 OpenAI 전송, 입력·결과 유해성 검사, 실패·한도 초과 시 정해진 문장). 한도: 회원당 하루 30회, 회원 전체 하루 1,000회(비회원 버킷과 별도, IP 한도 없음). 퍼널 `caption_written`에 세지 않음. 2026-11-24 다듬기: `{title?,body?}`(제목 40자·본문 300자 이하, 넘으면 400 `CAPTION_TEXT_TOO_LONG`)에 글이 있으면 그 글만 OpenAI로 보내 다듬음(뜻·사실 유지, 사용자 글은 데이터로만 취급하도록 지시 분리). 쓴 글이 유해성 검사에 걸리면 400 `CAPTION_TEXT_BLOCKED`, 한도 429 `CAPTION_LIMIT`, 실패·결과 차단 503 `CAPTION_UNAVAILABLE` — 정해진 문장으로 바꾸지 않음 |
 | POST | /studio/memberships | id?, name/price/benefits/image; price는 1~1,100,000원(2026-11-06 토스 신고 단건 최고가, finance.service createOrder도 같은 상한), immutable version 생성 새로 만들기(id 없음)는 인증 배지 크리에이터만(MEMBERSHIP_PARTNER_REQUIRED, 2026-11-16). |
 | PUT | /studio/memberships/:id | active 또는 deleted; 삭제는 confirmation에 현재 멤버십 이름 정확히 입력 필수, 잠금 후 이름·소유자·삭제 여부·유효 구독 재확인 중지된 멤버십 다시 켜기는 인증 배지 크리에이터만(MEMBERSHIP_PARTNER_REQUIRED). |
 | PUT | /studio/comments/:id | hidden, 본인 게시물만 |
@@ -751,7 +751,7 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 | POST | /guest/ai-photo/edit | 체험 AI 사진 편집(보관함·하트 불가) |
 | POST | /guest/ai-photo/share-done | 본인의 완료된 AI 결과 사진을 공유 창으로 공유했거나 링크를 복사하면 체험 이용권 3장을 브라우저당 하루 한 번 지급(그날만 사용, 2026-11-20 매일 충전 결정. 처음 2026-11-20 사용자 결정, 공유 내용은 저장하지 않음) |
 | POST | /guest/content | 체험 게시물 바로 게시(본인 AI 결과물만) |
-| POST | /guest/content/caption | 비워 둔 제목·본문 AI 작성(고른 항목 이름·요청 문장만 OpenAI 전송, 입력·결과 유해성 검사, 실패·한도 초과 시 정해진 문장, 방문자당·IP당 하루 30회, 전체 하루 1,000회). 방문자가 확인한 뒤 /guest/content로 게시 |
+| POST | /guest/content/caption | 비워 둔 제목·본문 AI 작성(고른 항목 이름·요청 문장만 OpenAI 전송, 입력·결과 유해성 검사, 실패·한도 초과 시 정해진 문장, 방문자당·IP당 하루 30회, 전체 하루 1,000회). 방문자가 확인한 뒤 /guest/content로 게시. 2026-11-24: `title`/`body`에 글이 있으면 회원 `/studio/content/caption`과 같은 다듬기(같은 오류 코드, 한도 공유) |
 | POST | /guest/content/:id | 같은 브라우저(작성자 guest id) 체험 게시물의 제목·본문만 수정(사진·공개 범위·삭제 불가, 하루 30회·IP 60회, 남의 글 404) — 2026-11-16 |
 | GET | /guest/claim | 로그인 회원: 이 브라우저의 연동할 체험 게시물 수. 로그인 후 자동 연동하지 않고 화면이 먼저 묻는다 — 2026-11-16 |
 | POST | /guest/claim | 로그인 회원에게 같은 브라우저의 체험 게시물·사진 연결 |

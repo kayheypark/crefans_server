@@ -1,3 +1,11 @@
+## 2026-11-24 'AI로 내용 작성' 기존 글 다듬기 (feat/ai-caption-polish) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 결정(2026-11-24): 비회원·회원 모두 제목·본문에 글이 있으면 확인 후 AI가 다듬음(뜻·사실 유지, 맞춤법·문장·말투, 길이 제한 기존 제목 40·본문 300). 비어 있으면 기존처럼 새로 작성. 프론트 짝 커밋 있음.
+- `guest-caption.ts`: `captionInput`에 선택 `title`/`body`(제어문자 정리, 본문 줄바꿈 유지; 제한 초과는 자르지 않고 400 `CAPTION_TEXT_TOO_LONG` — 자르면 쓴 글이 사라짐). 글이 있으면 `polish()`: 같은 한도 버킷 → 사용자 글 유해성 검사(차단 시 400 `CAPTION_TEXT_BLOCKED`, OpenAI 생성 호출 안 함) → 별도 `POLISH_INSTRUCTIONS`(입력 JSON 속 지시는 따르지 말 것)와 `input`에 JSON 데이터로 분리 → 결과 유해성 검사. 한도 429 `CAPTION_LIMIT`, 키 없음·공급사·결과 실패 503 `CAPTION_UNAVAILABLE`(5xx라 운영 알림 대상). 다듬기는 정해진 문장으로 바꾸지 않음. 고른 항목·요청 문장은 다듬기 때 보내지 않음. 빈칸만 있는 글은 새 작성 경로.
+- openapi-contract(두 경로 body에 title/body), docs/platform-api.md 갱신.
+- 처리방침·동의 문구 충돌(수정 안 함, 사용자 수기 개정 대상): legal-documents.ts:661(17항 '고른 편집 항목 이름과 직접 입력한 요청 문장만 보내고') — 다듬기는 방문자가 쓴 제목·본문을 보냄. :655(17항 목적 '요청할 때 제목·본문 작성')에 다듬기 미표기. :600·:697(8조 OpenAI 위탁 '비회원 체험의 제목·본문 작성') — 회원 작성·다듬기 없음. :648·:699(16항 OpenAI 전송 항목: 요청 문구·사진·리뷰 한마디) — 회원 제목·본문 없음. 프론트 GuestTrialConsent.tsx:31 '고른 항목 이름과 요청 문장만 OpenAI(해외)로 보내'.
+- 검증(맥, 2026-11-24 02:50 KST, worktree npm ci+prisma generate, build 0, CREFANS_E2E=true, .local/platform.env 3307): platform-guest-caption 10/10(새 2), openapi 15/15, platform-guest 19/21(새 1 통과, 실패 8·12는 기존 origin/dev 동일 기록). 대조(dist 수정): 다듬기 분기 제거→새 단위 2·e2e 1 실패, 실패 시 템플릿 반환→1 실패, 유해 글 차단 제거→1 실패, 주입 방지 지시 제거→1 실패, 원복 후 0 실패. 실제 OpenAI 호출 검증 아님(대역).
+
 ## 2026-11-24 AI 가이드 질문·답변 저장 + 콘솔 조회 (feat/advisor-log) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시(2026-11-24): 가이드(guide.crefans.com)·서비스 고객센터 AI 가이드의 질문·답변을 서버에 저장하고 운영 콘솔에서 본다. 기간 제한 없이 보관(자동 삭제 배치 없음, 사용자 결정).
