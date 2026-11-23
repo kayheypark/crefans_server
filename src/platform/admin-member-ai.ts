@@ -2,7 +2,7 @@ import {ConfigService} from '@nestjs/config';
 import {appendAudit} from './audit';
 import {can} from './admin-permissions';
 import {reject} from './http';
-import {costumes,decrypt,list} from './admin-ai-trials';
+import {REPLAY_URL,costumes,decrypt,list} from './admin-ai-trials';
 
 // 2026-11-24 user request: a console view of one member's AI photos like the "AI 체험관리" history — the photos the member uploaded,
 // the AI results, and every generation (success/failure) with its options, oldest first. Any member, creator or not (members.view).
@@ -25,9 +25,11 @@ export async function memberAiHistory(db:any,admin:any,id:string,config:ConfigSe
  requireView(admin);
  const member=await memberOf(db,id);
  const select={id:true,metadata:true,is_deleted:true,created_at:true,processing_status:true};
- const [images,events]=await Promise.all([
+ const [images,events,replays]=await Promise.all([
   db.media.findMany({where:{user_sub:id,type:'IMAGE'},orderBy:{created_at:'desc'},take:IMAGE_SCAN,select}),
   db.platformAuditLog.findMany({where:{actor_id:id,action:{in:['ai-photo.succeeded','ai-photo.failed']}},orderBy:{occurred_at:'desc'},take:MEMBER_AI_LIMIT+1,select:{occurred_at:true,action:true,request_id:true,metadata:true}}),
+  // 2026-11-24: PostHog replays the member's browser reported (member-replay.ts), newest MEMBER_AI_LIMIT, shown oldest first.
+  db.platformAuditLog.findMany({where:{action:'member.replay_session',entity_id:id},orderBy:{occurred_at:'desc'},take:MEMBER_AI_LIMIT,select:{occurred_at:true,source_id:true}}),
  ]);
  const shown=<T,>(rows:T[])=>rows.slice(0,MEMBER_AI_LIMIT).reverse();
  const originals=images.filter((m:any)=>!(m.metadata as any)?.watermark),results=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated===true),uploads=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true);
@@ -50,6 +52,7 @@ export async function memberAiHistory(db:any,admin:any,id:string,config:ConfigSe
   uploads:shown(uploads).map((m:any)=>({id:m.id,at:m.created_at,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
   results:shown(results).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
   generations,
+  replays:replays.reverse().map((r:any)=>{const sessionId=String(r.source_id||'').split(':').pop()||'';return{sessionId,at:r.occurred_at,url:REPLAY_URL+encodeURIComponent(sessionId)};}).filter((r:any)=>/^[0-9a-f-]{36}$/.test(r.sessionId)),
  };
 }
 

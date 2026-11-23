@@ -28,7 +28,7 @@ before(async()=>{
  await recordAiRequest(db,app.get(ConfigService),{prompt:'창가에 앉은 포즈',editKinds:'["pose"]',generationMethod:'fast'},{requestId:ok,actorId:member,stage:'done',provider:'seedream'},{count:1,targetId:result});
  ids={upload,result,watermark,video,deleted,foreign,ok,failed};
 });
-after(async()=>{await app?.close();try{await db.aiPhotoFailureDetail.deleteMany({where:{request_id:{in:requests}}});await db.platformAuditLog.deleteMany({where:{OR:[{actor_id:{in:[...members,...admins.map(a=>a.user_sub)]}},{entity_id:{in:members}}]}});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.admin.deleteMany({where:{id:{in:admins.map(a=>a.id)}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
+after(async()=>{await app?.close();try{await db.aiPhotoFailureDetail.deleteMany({where:{request_id:{in:requests}}});await db.platformAuditLog.deleteMany({where:{OR:[{actor_id:{in:[...members,...admins.map(a=>a.user_sub)]}},{entity_id:{in:members}}]}});await db.authRateBucket.deleteMany({where:{id:{contains:'member-replay:'}}}).catch(()=>{});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.admin.deleteMany({where:{id:{in:admins.map(a=>a.id)}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
 
 test('permissions: members.view opens the history and photos; others are refused; the request text needs logs.view',async()=>{
  assert.equal((await get('/admin/members/'+member+'/ai-history','anonymous')).status,401);
@@ -63,4 +63,24 @@ test('photos: only that member\'s own undeleted images stream to the operator, e
  for(const m of [ids.foreign,ids.deleted,ids.video,'x'])assert.equal((await get('/admin/members/'+member+'/ai-history/media/'+m,'viewer')).errorCode,'MEDIA_NOT_FOUND',m);
  assert.equal((await get('/admin/members/'+other+'/ai-history/media/'+ids.foreign,'viewer')).status,200,'the same photo opens under its owner');
  assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}}),before+1,'refused opens are not logged as views');
+});
+
+// 2026-11-24 user request: the member's browser reports its PostHog session/visitor number (studio/replay-session, signed-in
+// member only); the console member AI record lists that member's replay links in time order. PostHog gets no member id.
+test('replay links: the signed-in member reports PostHog numbers; the console record lists them; other members and guests cannot',async()=>{
+ const {digest}=require('../dist/src/auth/local/credentials');
+ const token='la.'+crypto.randomBytes(32).toString('base64url');
+ await db.memberSession.create({data:{member_id:member,access_hash:digest(token),refresh_hash:digest(crypto.randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});
+ const post=async(body,cookie)=>{const r=await fetch(base+'/api/v1/studio/replay-session',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://127.0.0.1:3011',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});return{status:r.status,...await r.json()};};
+ const s1=crypto.randomUUID(),s2=crypto.randomUUID(),visitor=crypto.randomUUID();
+ assert.equal((await post({sessionId:s1})).status,401,'signed-out browsers cannot attach replays to a member');
+ assert.equal((await post({sessionId:'not-a-uuid'},'access_token='+token)).errorCode,'REPLAY_SESSION_INVALID');
+ assert.deepEqual((await post({sessionId:s1,distinctId:visitor},'access_token='+token)).data,{recorded:true});
+ await post({sessionId:s1.toUpperCase(),distinctId:'x'},'access_token='+token);await post({sessionId:s2},'access_token='+token);
+ assert.equal(await db.platformAuditLog.count({where:{action:'member.replay_session',entity_id:member}}),2,'each session stored once');
+ assert.equal(await db.platformAuditLog.count({where:{action:'member.replay_visitor',entity_id:member}}),1,'the visitor number once, non-UUID ignored');
+ const {data:d}=await get('/admin/members/'+member+'/ai-history','viewer');
+ assert.deepEqual(d.replays.map(r=>[r.sessionId,r.url]),[[s1,'https://us.posthog.com/replay/'+s1],[s2,'https://us.posthog.com/replay/'+s2]]);
+ assert.deepEqual((await get('/admin/members/'+other+'/ai-history','viewer')).data.replays,[],'another member has none');
+ await db.memberSession.deleteMany({where:{member_id:member}});
 });

@@ -6,9 +6,12 @@ import {PlatformOperationsService} from './operations.service';
 import {LocalMemberService} from '../auth/local/local-member.service';
 import {requestPartnerContract} from './partner-policy';
 import {recordFunnelStep} from './funnel-stats';
+import {recordMemberReplaySession} from './member-replay';
 @Controller('studio') @UseGuards(PlatformAuthGuard)
 export class PlatformStudioController {
  constructor(private studio:PlatformStudioService,private operations:PlatformOperationsService,private limiter:LocalMemberService){}
+ // 2026-11-24: the signed-in browser reports its PostHog session/visitor number for the console member AI record (member-replay.ts).
+ @Post('replay-session') replaySession(@Body() b:any,@Req() r:any){return recordMemberReplaySession(this.studio.db,this.limiter,r.user.sub,b?.sessionId,b?.distinctId);}
  @Post('partner-request') partnerRequest(@Req() r:any){return requestPartnerContract(this.studio.db,this.operations,this.limiter,r.user.sub);}
  @Get('overview') overview(@Req() r:any){return this.studio.overview(r.user.sub);}
  @Get('community') community(@Req() r:any){return this.studio.community(r.user.sub);}

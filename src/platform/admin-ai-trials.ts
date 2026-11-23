@@ -17,7 +17,7 @@ import {officialAccount,officialCommentsByPost} from './official-trial-comments'
 export const SAMPLE_PHOTO_NAME='crefans-sample-virtual-person.webp';
 const PAGE=30;
 // PostHog redirects a project-less replay path to the operator's current project (US cloud, same as the service's ui_host).
-const REPLAY_URL='https://us.posthog.com/replay/';
+export const REPLAY_URL='https://us.posthog.com/replay/';
 const isTrialId=(id:unknown):id is string=>typeof id==='string'&&id.startsWith(GUEST_PREFIX)&&/^guest:[0-9a-f]{40}$/.test(id);
 const aiFlag={path:'$.aiGenerated',equals:true};
 // 2026-11-23 user request: show and search the trial's IP. A trial's rows are its own audit rows (actor or entity = trial id)
