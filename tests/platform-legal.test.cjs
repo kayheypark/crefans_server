@@ -439,9 +439,9 @@ const GENERIC_REQUIRED={
  retention:['탈퇴','30일 보관한 뒤','5년','3년','6개월','국세기본법 제85조의3','접속 요청 기록 7일','감사 기록 2년','운영 알림 기록 30일','장애 복구용 백업 7일','최대 1년','최대 30일','최대 13개월','최대 12개월','180일'],
  refusal:['거부해도 서비스 이용에 제한이 없습니다','쿠키를 차단하거나 삭제','추적 안 함(Do Not Track)','비즈니스 파트너와 데이터 공유','회원 탈퇴는 필요하지 않습니다','회원가입을 하지 않거나 탈퇴할 수 있습니다'],
  statutory:['제30조','제15조제1항제4호','제28조의8제1항제3호','파기 방법','복구할 수 없는 방법','관리적 조치','기술적 조치','물리적 조치','개인정보 보호책임자','118','변경 내용과 시행일','행태정보'],
- features:[['2. ','유입 출처·매체·캠페인·광고 소재'],['2. ','처음 방문한 페이지·시각을 가입할 때 회원 정보와 함께 저장'],['7. ','가입 경로 정보'],['9. ','주문 식별번호, 결제 금액과 통화'],['9. ','입력 내용(예: 게시물 제목·본문)'],['9. ','비밀번호·인증번호, 결제수단·계좌 정보, 메시지 내용'],['8. ','판매하지 않으며']],
+ features:[['2. ','유입 출처·매체·캠페인·광고 소재'],['2. ','처음 방문한 페이지·시각을 가입할 때 회원 정보와 함께 저장'],['7. ','가입 경로 정보'],['9. ','주문 식별번호, 결제 금액과 통화'],['9. ','입력 내용(예: 게시물 제목·본문)'],['9. ','비밀번호·인증번호, 결제수단·계좌 정보, 메시지 내용'],['8. ','판매하지 않으며'],['8. ','토스페이먼츠, KG이니시스: 결제 기능을 이용하는 경우'],['8. ','본인확인 기능을 이용하는 경우'],['14. ','법령이 미리 알리거나 동의를 받도록 정한 경우에는 그에 따릅니다']],
 };
-const GENERIC_FORBIDDEN=['cf_post_visitor','cf_guest','ph_로','static.ads-twitter.com','analytics.twitter.com','SHA-256','앞 12자리','서버 비밀값','보안키','해시','약 1분 간격','하루 10회','하루 200회','15회','최근 50개','Lambda@Edge','WebP','테스트 연동','준비 중','준비하고','이용할 예정','계약 확정','연결 전','결제·지갑·출금·정산·설정·로그인·회원가입·메시지 화면','결제 금액, 카드·계좌','입력한 값은 가리고','등 일체','모든 정보'];
+const GENERIC_FORBIDDEN=['cf_post_visitor','cf_guest','ph_로','static.ads-twitter.com','analytics.twitter.com','SHA-256','앞 12자리','서버 비밀값','보안키','해시','약 1분 간격','하루 10회','하루 200회','15회','최근 50개','Lambda@Edge','WebP','테스트 연동','준비 중','준비하고','이용할 예정','계약 확정','연결 전','결제·지갑·출금·정산·설정·로그인·회원가입·메시지 화면','결제 금액, 카드·계좌','입력한 값은 가리고','등 일체','모든 정보','적용하기 전에 미리'];
 const genericProblems=doc=>{
  const all=doc.sections.map(s=>s.body).join('\n'),body=n=>doc.sections.find(s=>s.title.startsWith(n)).body,problems=[];
  for(const [group,list] of Object.entries(GENERIC_REQUIRED))for(const w of list){if(group==='features'){if(!body(w[0]).includes(w[1]))problems.push('missing '+w[0]+w[1]);}else if(!all.includes(w))problems.push('missing '+w);}
@@ -450,7 +450,7 @@ const genericProblems=doc=>{
 };
 test('2026-11-24 generic.1: same article numbers/titles, every statutory element and recipient, the three expansions, no internal details',()=>{
  const m=require('../dist/src/platform/legal-documents'),{GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev,GENERIC_PRIVACY_DATE,GENERIC_PRIVACY_EFFECTIVE}=m,legal=new LegalDocumentsService();
- assert.equal(p.version,'2026-11-24.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
+ assert.equal(p.version,'2026-11-24.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(GENERIC_PRIVACY_EFFECTIVE,GENERIC_PRIVACY_DATE,'2026-11-23 user decision: same-day effect');assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
  // switches on the effective KST day; the day before keeps x-ads.1; later days keep generic.1
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
  assert.deepEqual(legal.catalog(day).documents.privacy,p);
@@ -480,6 +480,8 @@ test('2026-11-24 generic.1 control: the checker flags the detailed x-ads.1 text 
  assert.ok(genericProblems(without('X Corp.','X')).includes('missing X Corp.'));
  assert.ok(genericProblems(without('주식회사 옥토버스(OCTOMO)','문자 확인 업체')).includes('missing 주식회사 옥토버스(OCTOMO)'));
  assert.ok(genericProblems(without('최대 13개월','일정 기간')).includes('missing 최대 13개월'));
+ assert.ok(genericProblems(without('결제 기능을 이용하는 경우 ','')).includes('missing 8. 토스페이먼츠, KG이니시스: 결제 기능을 이용하는 경우'));
+ assert.ok(genericProblems(without('그에 따릅니다.','그에 따릅니다. 중요한 변경은 적용하기 전에 미리 알립니다.')).includes('detail 적용하기 전에 미리'));
  assert.ok(genericProblems(without('주문 식별번호, 결제 금액과 통화','주문 식별번호')).includes('missing 9. 주문 식별번호, 결제 금액과 통화'));
  assert.ok(genericProblems(without('클릭 움직임','cf_post_visitor 클릭 움직임')).includes('detail cf_post_visitor'));
 });

@@ -547,6 +547,8 @@ const xAdsCatalog:LegalCatalog={...guestDailyCatalog,documents:{...guestDailyCat
 // and typed input in session replay except passwords, verification codes, payment and account data (9조 ④).
 // Draft and comparison: scratchpad privacy-generic-draft.md (2026-11-23). The effective date is NOT decided yet: change
 // GENERIC_PRIVACY_EFFECTIVE only. The catalog switches on that KST day; before it the x-ads revision stays in force.
+// 2026-11-23 user decisions: same-day effect (effective = published), X purchase amount kept, payment/identity processors
+// worded as "when that feature is used" (no development status).
 export const GENERIC_PRIVACY_DATE='2026-11-24';
 export const GENERIC_PRIVACY_EFFECTIVE:string=GENERIC_PRIVACY_DATE;
 const koDate=(day:string)=>{const [y,m,d]=day.split('-').map(Number);return `${y}년 ${m}월 ${d}일`;};
@@ -589,9 +591,9 @@ const GENERIC_PRIVACY_BODIES:Record<string,string>={
 처리 위탁(수탁자: 업무)
 - Amazon Web Services: 서버·데이터베이스·미디어 저장과 콘텐츠 전송
 - Google(Google Workspace): 인증·가입·보안·결제·운영 안내 메일 발송(발신 전용 주소 no-reply@crefans.com)
-- 토스페이먼츠, KG이니시스: 결제 처리, 카드 등록과 자동결제(주문번호·상품명·결제 금액, 구매자 닉네임·이메일)
+- 토스페이먼츠, KG이니시스: 결제 기능을 이용하는 경우 결제 처리, 카드 등록과 자동결제(주문번호·상품명·결제 금액, 구매자 닉네임·이메일)
 - 주식회사 옥토버스(OCTOMO): 회원가입·프로모션 혜택 수령 전 휴대폰 번호 확인(휴대폰 번호, 일회용 확인 코드)
-- KG이니시스 통합인증과 이를 통해 연결되는 인증사(금융결제원, 은행, 토스, 카카오뱅크, 네이버, 카카오, PASS 등): 본인확인을 하는 경우 본인확인(2조의 항목)
+- KG이니시스 통합인증과 이를 통해 연결되는 인증사(금융결제원, 은행, 토스, 카카오뱅크, 네이버, 카카오, PASS 등): 본인확인 기능을 이용하는 경우 본인확인(2조의 항목)
 - 주식회사 모두싸인: 크리에이터 파트너십 전자계약 체결·보관(성명, 이메일 또는 휴대전화번호, 계약서에 적은 주소·사업자 정보·거래조건, 사업자등록번호가 없는 크리에이터의 주민등록번호, 서명과 서명 기록(시각·IP·기기 정보), 휴대폰 본인인증 결과). 모두싸인이 다시 맡기는 업체와 국외 처리는 모두싸인 개인정보 처리방침에서 확인할 수 있습니다.
 - Telegram Messenger Inc.: 운영 오류·보안 알림
 - PostHog, Inc.: 서비스 이용 분석과 화면 이용 기록
@@ -631,7 +633,7 @@ OpenAI OpCo, LLC와 Byteplus Pte. Ltd.로의 국외 이전은 AI 어드바이저
 '13. 아동과 민감정보':`크레팬스는 만 19세 이상만 가입할 수 있으며, 가입할 때 만 19세 이상인지 확인합니다. 만 14세 미만 아동의 개인정보는 수집하지 않습니다. 스스로 확인한 것만으로 성인 제한 콘텐츠나 출금 인증을 해제하지 않습니다.
 성생활·건강 등 민감정보는 처리하지 않습니다. 서비스 제공에 필요하지 않은 민감정보를 게시물·메시지·문의에 입력하지 마세요. 게시물에 직접 적은 내용은 공개 범위에 따라 다른 이용자에게 보일 수 있으므로 게시물의 공개 범위 설정으로 공개 대상을 줄일 수 있습니다. 민감정보 처리가 필요한 기능은 적법한 근거와 별도 동의 절차를 먼저 갖춘 뒤 제공합니다.`,
 '14. 변경과 시행':`이 개인정보 처리방침은 2026년 10월 22일 처음 공개했고, ${koDate(GENERIC_PRIVACY_DATE)} 개정판을 공개해 ${koDate(GENERIC_PRIVACY_EFFECTIVE)}부터 적용합니다. 이번 개정은 처리 항목을 범주와 대표 예시로 정리하고, 가입 경로 정보 저장(2조), 화면 이용 기록의 입력 내용(9조 ④), X로 보내는 결제 금액과 통화(9조 ⑤)를 추가했습니다.
-방침을 바꾸면 변경 내용과 시행일을 서비스 공지사항으로 알리며, 수집 항목 추가나 이용 목적 확대처럼 이용자 권리에 중요한 변경은 적용하기 전에 미리 알리고 법령에 따라 필요한 동의를 받습니다. 이전 버전은 서비스에서 볼 수 있으며, 이전에 동의한 문서는 해당 버전과 내용의 사본을 보존해 새 문서로 덮어쓰지 않습니다.`,
+방침을 바꾸면 변경 내용과 시행일을 서비스 공지사항과 이 방침으로 알리며, 법령이 미리 알리거나 동의를 받도록 정한 경우에는 그에 따릅니다. 이전 버전은 서비스에서 볼 수 있으며, 이전에 동의한 문서는 해당 버전과 내용의 사본을 보존해 새 문서로 덮어쓰지 않습니다.`,
 '15. 선택 기능: 가이드 AI 어드바이저':`AI 어드바이저를 선택해 질문하면 질문 내용과 관련 공개 가이드·정책으로 답변을 만듭니다. 이용 횟수를 제한하기 위해 이 브라우저에 계정과 연결되지 않은 무작위 익명 ID를 만들어 질문과 함께 크레팬스 서버로 보냅니다. 계정 정보·결제 정보·접속 IP·쿠키·이전 대화는 AI 공급사에 보내지 않으며, 공급사의 남용 감시를 위해 익명 ID를 되돌릴 수 없게 변환한 값을 함께 보냅니다. 관련 가이드를 찾기 위해 같은 공급사의 AI로 질문을 검색어와 의미 검색용 값으로 바꾸어 공개 가이드·정책과 비교하고, 질문과 답변은 유해성 검사를 거치며, 유해하거나 서비스와 무관한 질문에는 답하지 않을 수 있습니다. 이름·연락처·비밀번호·계좌번호 등 개인정보와 민감정보는 입력하지 마세요. 자동 차단 기능이 모든 개인정보를 탐지·삭제한다고 보장하지 않습니다.
 
 크레팬스는 AI 어드바이저 질문·답변 원문을 서버에 저장하지 않습니다. 대화 내용은 이어서 볼 수 있도록 이용자 브라우저 저장소에만 남으며, 새 대화를 누르거나 브라우저 저장소를 지우면 삭제됩니다. 여러 사람이 함께 쓰는 기기에서는 이용 후 새 대화를 눌러 주세요. 서비스 보안·이용 횟수 기록은 7조의 운영 기록 기준을 따릅니다.
