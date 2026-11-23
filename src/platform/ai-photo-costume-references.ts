@@ -366,6 +366,8 @@ function canonicalId(id:string):string|undefined{
  // Already-open clients may still send the previous catalog names.
  return AI_PHOTO_COSTUME_IDS.find(key=>COSTUME_ASSETS[key]===id);
 }
+/** Catalog ID for a current or previous-name costume ID, undefined when unknown (2026-11-23 low-success counts). */
+export const canonicalCostumeId=canonicalId;
 export const HIDDEN_COSTUME_IDS=new Set<string>();
 
 // Most asset names use the English character name after the franchise prefix.

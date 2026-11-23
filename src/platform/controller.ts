@@ -8,6 +8,7 @@ import {PlatformService} from './service';
 import {updateProfilePhotos} from './profile-photos';
 import {myReferral,referralHistory} from './referrals';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard} from './platform-auth.guard';
+import {lowSuccessCostumes} from './ai-costume-low-success';
 @Controller()
 export class PlatformController {
  constructor(private service:PlatformService,private emailChange:EmailChangeService,private categories:CategoriesService,private local:LocalMemberService){}
@@ -26,6 +27,8 @@ export class PlatformController {
  @Get('profiles/:id') @UseGuards(PlatformOptionalAuthGuard) profileData(@Param('id') id:string,@Req() r:any){return this.service.publicProfile(id,r.user?.sub);}
  @Get('profiles/:id/connections') @UseGuards(PlatformOptionalAuthGuard) profileConnections(@Param('id') id:string,@Query('kind') kind:string,@Query('offset') offset='0',@Req() r:any){return this.service.profileConnections(id,kind,offset,r.user?.sub);}
  @Get('profiles/:id/following') @UseGuards(PlatformOptionalAuthGuard) profileFollowing(@Param('id') id:string,@Req() r:any){return this.service.profileFollowing(id,r.user?.sub);}
+ // 2026-11-23: costumes tagged "성공률 낮음" by the daily worker count (counts only, no session needed, same for everyone).
+ @Get('ai-photo/low-success-costumes') @Header('Cache-Control','public, max-age=600') lowSuccess(){return lowSuccessCostumes(this.service.db);}
  @Get('common') @UseGuards(PlatformOptionalAuthGuard) common(@Req() r:any){return this.service.common(r.user?.sub);}
  @Get('posts/:id/comments-page') @UseGuards(PlatformOptionalAuthGuard) commentPage(@Param('id') id:string,@Query('offset') offset:string,@Req() r:any){return this.service.commentPage(id,r.user?.sub,offset);}
  @Get('posts/:id/comments') @UseGuards(PlatformOptionalAuthGuard) comments(@Param('id') id:string,@Query('parentId') parent:string,@Req() r:any){return this.service.comments(id,r.user?.sub,parent);}

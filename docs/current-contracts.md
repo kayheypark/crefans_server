@@ -130,6 +130,7 @@
 | GET | `/api/v1/admin/withdrawals` | `src/platform/admin.controller.ts::withdrawals` |
 | POST | `/api/v1/admin/withdrawals/:id/manual-result` | `src/platform/admin.controller.ts::manualResult` |
 | POST | `/api/v1/admin/withdrawals/:id/reject` | `src/platform/admin.controller.ts::rejectWithdrawal` |
+| GET | `/api/v1/ai-photo/low-success-costumes` | `src/platform/controller.ts::lowSuccess` |
 | POST | `/api/v1/auth/forgot-password` | `src/platform/auth.controller.ts::forgot` |
 | POST | `/api/v1/auth/identity` | `src/platform/auth.controller.ts::identity` |
 | POST | `/api/v1/auth/login` | `src/platform/auth.controller.ts::login` |

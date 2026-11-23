@@ -43,6 +43,7 @@ HTTP 상태는 보존한다. 400 입력, 401 세션, 403 권한, 404 없음, 409
 | GET | /bootstrap | 선택 인증; 현재 사용자·팬 화면 데이터·계정 설정 |
 | GET | /session | 회원; 세션 유효 여부 |
 | GET | /common | 선택 인증; 공지·FAQ·정책·내 결제수단 legal에 시행 전 개정본이 있으면 `terms-next`·`policy-next` 키로 함께 준다(2026-11-02 재공지한 2026-12-02 시행본, KST 시행일에 terms·policy로 자동 교체. 처리방침 개정은 공지일부터 현재본). |
+| GET | /ai-photo/low-success-costumes | 인증 불필요, `Cache-Control: public, max-age=600`. `{ids,computedAt}` — 의상 카드 "성공률 낮음" 태그 대상 id. 워커가 KST 매일 05:00(마지막 계산 24시간 초과 시 기동 직후)에 최근 14일 AI 요청 기록(성공+정책 차단만 시도로)으로 계산: 시도 5회 이상, 30% 미만 태그·50% 이상 해제, 그 사이·시도 부족은 유지. 첫 계산 전 `ids:null`(프론트 내장 목록 사용). platform_settings `ai-costume-low-success`에 집계만 저장, 변경 시 운영 알림 `ai-photo.low_success_changed`(2026-11-23). |
 | POST | /auth/signup/email/request | email; 6자리 코드, 10분 유효·180초 재요청 제한 |
 | POST | /auth/signup/email/verify | email, code; 일회용 email proof |
 | POST | /auth/signup/phone/start | email, emailProof, phone(010 11자리) → 보낼 6자리 코드·1666-3538·sms 링크·10분. 2026-11-16 OCTOMO(번호 소유 확인, 본인확인 아님), 다른 계정 번호면 409 PHONE_IN_USE |

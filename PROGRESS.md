@@ -1,3 +1,14 @@
+## 2026-11-23 의상 '성공률 낮음' 태그 일일 자동 갱신 (feat/costume-low-success-batch) — dev까지, 운영 배포 안 함
+
+- 사용자 지시·결정: 매일 배치로 쌓인 데이터 확인, 최근 14일·시도 5회 이상만 판정, 30% 미만 태그·50% 이상 해제, 30~50%·시도 부족은 직전 상태 유지.
+- `src/platform/ai-costume-low-success.ts`: ai_photo_failure_details(30일 보관, created=expires-30일) 중 최근 14일을 복호화해 의상 id별 시도(성공 + 정책 차단 4코드: PROVIDER_OUTPUT_BLOCKED·OUTPUT_MATERIAL_BLOCKED·OUTPUT_BLOCKED_LIMIT·UNSAFE_OUTPUT)·성공 집계. id는 trace costumeIds → 없으면 options.costumeIds(배열·JSON 문자열·쉼표 문자열), 예전 이름은 카탈로그 id로, 모르는 id 제외. 한 요청에 의상 여러 개면 각 의상에 1회씩. 복호화 실패 행은 건너뛰고 `unreadable`로 셈.
+- 워커(jobs.service `ai-costume-low-success`): KST 05:00 이후 하루 1회(platform_jobs `ai-costume-low-success-<KST날짜>` 클레임, 실패 시 1시간 뒤 재시도), 마지막 계산이 24시간 넘었으면 05:00 전이라도 기동 직후 1회. DATA_ENCRYPTION_KEY 없으면 건너뜀. 결과 platform_settings `ai-costume-low-success` = {ids, computedAt, windowDays, minAttempts, thresholds, stats{id:{attempts,succeeded}}, unreadable} — 집계만, 회원·프롬프트 없음. 이전 상태 없으면 프론트 정적 7개(11-23 수동 산출)가 초기 상태.
+- 집합이 바뀌면 운영 알림 `ai-photo.low_success_changed` 1건(하루 dedupe, IP 없음, 표기 `id 성공/시도`).
+- 공개 API `GET /api/v1/ai-photo/low-success-costumes`(인증 불필요, Cache-Control public, max-age=600) → {ids|null, computedAt|null}. openapi 311개(사용자 문서 117), platform-api.md·current-contracts.md에 행 추가(current-contracts는 이전부터 stale, 이번 행만 추가).
+- 검증(맥, 2026-11-23 15:3x KST, worktree node_modules는 같은 lock 본 저장소 복제 + prisma generate, npm run build 0): 새 `tests/platform-ai-costume-low-success.test.cjs` 6/6(규칙 경계 9종·멱등, 히스테리시스 없음/최소 시도 없음/30% 포함 규칙을 잡는 대조, 정책 차단 외 실패 제외·id 형태, DB: 초기 7개→추가/해제·14일 밖·다른 키·깨진 행 제외·unreadable 2·같은 날 재실행 0건·알림 1회·다음날 05:00 전 대기·재계산 동일 시 알림 없음·24시간 초과 시 05:00 전 실행·키 없으면 미실행, 알림 문구·IP 없음). 변이 대조: dist의 `<`를 `<=`로 바꾸면 1건 실패 확인 후 재빌드. 관련 openapi 15/15, jobs 4/4, operations-alerts 9/9, operations 11/11, franchise-costume 6/6, ai-costume-review 2/2, ai-photo-costume-alert 3/3, tick 사용하는 ai-subscription 6/6·beans 43/43·watermark 8/8(변경 전과 동일). 프론트 check:docs 오류 목록 변경 전과 동일(기존 stale·설명 누락 그대로).
+- 운영 드라이런(읽기 전용, 2026-11-23 06:43Z, api 컨테이너 node, 집계만 출력, 쓰기 없음, 운영 설정 행 없음): 14일 창 424행·복호화 실패 0, 성공 214·정책 차단 111 계산 대상, 기타 실패 47·의상 없음 52 제외, 의상 100종. 결과 9개 = 기존 7개 유지(4298dc 0/18, 6ee320 1/12, 9e6184 0/9, b516a6 0/8, 752866 0/7, 313a28 0/5, 105dc8 0/3 시도 부족 유지) + 추가 c7289e(blue-yuuka) 0/6, d63f76(nikke-privaty) 4/19. 해제 없음. 30~50% 구간: cbe05e 3/7(태그 아님 유지).
+- 미확인: 실제 워커 05:00 실행·텔레그램 실전송(대역만), 운영 배포 안 함.
+
 ## 2026-11-23 처리방침 generic.2·가입 수집 안내 collection.1 (/pilot-work 문서·문구 동기화) — dev까지
 
 - 사용자 합의(/pilot-work 2026-11-23): 처리방침 2조 필수 항목에 '휴대폰 번호(가입 때 번호 소유 확인용, 암호화 보관)', 가입 화면 수집 안내에 휴대폰 번호와 가입 경로 정보(유입 출처·매체·캠페인·광고 소재 표시값, 첫 방문 페이지·시각).
