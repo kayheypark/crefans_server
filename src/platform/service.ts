@@ -236,7 +236,7 @@ export class PlatformService {
    if(await tx.subscription.count({where:{subscriber_id:member,status:'ONGOING',auto_renew:true}}))reject(409,'ACTIVE_SUBSCRIPTION','자동 갱신 구독을 먼저 해지해주세요.');
    if(await tx.withdrawalRequest.count({where:{creator_id:member,status:{in:['requested','processing']}}}))reject(409,'PENDING_WITHDRAWAL','처리 중인 출금이 있습니다.');
    if(await tx.creator.findUnique({where:{user_id:member}})){await this.assertClosingReady(tx,member);const entries=await tx.revenueEntry.findMany({where:{creator_id:member}}),paid=await tx.withdrawalRequest.aggregate({where:{creator_id:member,status:'paid'},_sum:{amount:true}});if(entries.reduce((n:any,e:any)=>n+e.net,0)-(paid._sum.amount||0)>0)reject(409,'EARNINGS_REMAIN','남은 멤버십 수익을 먼저 출금해주세요. 탈퇴 전에는 최소 출금액보다 적어도 전액 출금할 수 있습니다.');}
-   // Only flagged (2026-11-24: the 30-day member-purge is off, AUTO_PURGE_WITHDRAWN); card billing keys are released now since nothing will renew.
+   // Personal data is purged 30 days later (member-purge job, AUTO_PURGE_WITHDRAWN); card billing keys are released now since nothing will renew.
    await tx.member.update({where:{id:member},data:{enabled:false,withdrawn_at:new Date()}});
    // 2026-11-24 user decision: the same email / phone / CI may sign up again as a new account (member-rejoin.ts).
    await releaseWithdrawnIdentifiers(tx,member);await tx.creator.updateMany({where:{user_id:member},data:{is_active:false}});await tx.memberSession.deleteMany({where:{member_id:member}});await tx.billingMethod.updateMany({where:{member_id:member,deleted_at:null},data:{deleted_at:new Date(),is_default:false}});

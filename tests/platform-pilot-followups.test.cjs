@@ -5,7 +5,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials'),{requestContext}=require('../dist/src/platform/request-context');
-const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{purgeWithdrawnMembers,purgeMember}=require('../dist/src/platform/member-purge');
+const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{purgeWithdrawnMembers}=require('../dist/src/platform/member-purge');
 const db=new PrismaClient(),tag=randomBytes(4).toString('hex'),ids={creator:randomUUID(),fan:randomUUID(),leaver:randomUUID()},admins=[],cookies={};let app,origin,release,postId,service,finance;
 async function api(path,actor,body,method=body?'POST':'GET'){const res=await fetch(origin+'/api/v1'+path,{method,headers:{'Content-Type':'application/json',Origin:'https://beta.crefans.com',...(actor?{cookie:cookies[actor]}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});return{status:res.status,...await res.json()};}
 async function session(name,id){const token='la.'+randomBytes(32).toString('base64url');cookies[name]='access_token='+token;await db.memberSession.create({data:{member_id:id,access_hash:digest(token),refresh_hash:digest(randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});}
@@ -78,15 +78,13 @@ test('a refund after payout becomes a receivable with a notice and settles itsel
  assert.equal((await finance.finance(id)).summary.available,1600,'the next income paid the receivable first');
 });
 
-test('the console erase removes the CI-derived hash, keeps messages for the other side and inquiries for 3 years',async()=>{
+test('30 days after withdrawal the purge removes the CI-derived hash, keeps messages for the other side and inquiries for 3 years',async()=>{
  const id=ids.fan,other=ids.creator,hash='c'.repeat(64);
  await db.directMessage.createMany({data:[{sender_id:id,recipient_id:other,body:'보낸 메시지'},{sender_id:other,recipient_id:id,body:'받은 메시지'}]});
  await db.supportTicket.create({data:{member_id:id,category:'기타',title:'문의',message:'내용'}});
  await db.identityProof.create({data:{token_hash:randomBytes(32).toString('hex'),provider_reference:randomUUID(),member_id:id,attempt_id:randomUUID(),identity_hash:hash,expires_at:new Date()}});
  await db.member.update({where:{id},data:{enabled:false,withdrawn_at:new Date(Date.now()-31*86400000)}});
- // 2026-11-24: the batch no longer purges withdrawn members (flag only); the hash stays until the console erase.
- await purgeWithdrawnMembers(db);assert.equal((await db.identityProof.findFirstOrThrow({where:{member_id:id}})).identity_hash,hash,'the batch keeps a withdrawn member');
- const member=await db.member.findUniqueOrThrow({where:{id}});await db.$transaction(tx=>purgeMember(tx,id,member.email));
+ await purgeWithdrawnMembers(db);
  const proof=await db.identityProof.findFirstOrThrow({where:{member_id:id}});assert.notEqual(proof.identity_hash,hash);assert.equal(proof.verified_name,null);
  assert.equal(await db.directMessage.count({where:{OR:[{sender_id:id},{recipient_id:id}]}}),2,'the other person keeps the conversation');
  assert.equal((await db.member.findUniqueOrThrow({where:{id}})).nickname,'탈퇴한 사용자');

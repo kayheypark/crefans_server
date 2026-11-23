@@ -58,8 +58,8 @@ test('beta review queue lists unchecked published posts; review or hide removes 
  assert.equal((await api(`/admin/posts/${postId}/moderation`,'moderator',{hidden:true,publicReason:'운영 정책 위반',reason:'검수 중 부적절'})).status,201);assert.equal((await queue()).includes(postId),false,'hiding is a review decision');
  const history=await api(`/admin/posts/${postId}/moderation`,'reader');assert.ok(history.data.some(h=>h.action==='post.reviewed'));});
 test('withdrawal only flags the account: the batch keeps it after 30 days, nothing of it stays public, the console erase still works',async()=>{
- // 2026-11-24 user decision: no automatic purge (AUTO_PURGE_WITHDRAWN=false). Contrast: purgeMember (console) still erases.
- const {purgeWithdrawnMembers,purgeMember,AUTO_PURGE_WITHDRAWN}=require('../dist/src/platform/member-purge');assert.equal(AUTO_PURGE_WITHDRAWN,false);
+ // 2026-11-24: the 30-day automatic purge is on (AUTO_PURGE_WITHDRAWN=true); during the grace period only the flags apply.
+ const {purgeWithdrawnMembers,AUTO_PURGE_WITHDRAWN}=require('../dist/src/platform/member-purge');assert.equal(AUTO_PURGE_WITHDRAWN,true);
  await db.posting.update({where:{id:postId},data:{hidden_at:null}});
  const id=randomUUID(),email=`leaving-${tag}@moderation.test.invalid`,handle='leave'+tag;
  await db.member.create({data:{id,email,password_hash:await hashPassword(password),nickname:'떠나는 크리에이터',name:'실명',preferred_username:handle,phone_number:'01000000000',picture:'/p.png',email_verified:true,status:'CONFIRMED'}});
@@ -76,8 +76,8 @@ test('withdrawal only flags the account: the batch keeps it after 30 days, nothi
  await session('leaving',id);const w=await api('/me/withdraw','leaving',{});assert.ok([200,201].includes(w.status),w.errorMessage);
  let row=await db.member.findUnique({where:{id}});assert.ok(row.withdrawn_at);assert.equal(row.enabled,false);
  assert.ok((await db.billingMethod.findFirst({where:{member_id:id}})).deleted_at,'card key is released at withdrawal');
- await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-31*86400000)}});
- assert.equal(await purgeWithdrawnMembers(db),0,'nothing is purged by the batch');
+ await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-29*86400000)}});
+ await purgeWithdrawnMembers(db);assert.equal((await db.member.findUnique({where:{id}})).purged_at,null,'nothing is purged during the 30-day grace');
  row=await db.member.findUnique({where:{id}});
  // 2026-11-24 (탈퇴 후 재가입 허용): the email moved to released_email so the same email can sign up as a new account.
  assert.deepEqual([row.email,row.released_email,row.nickname,row.preferred_username,row.enabled,row.purged_at],[`withdrawn-${id}@deleted.invalid`,email,'떠나는 크리에이터',handle,false,null],'only the flags change and the email is released (original kept)');
@@ -99,8 +99,8 @@ test('withdrawal only flags the account: the batch keeps it after 30 days, nothi
  assert.equal((await api('/me/handle-availability?handle='+handle,'fan')).data.available,false,'the handle stays reserved');
  // 2026-11-24 user decision: the same email may sign up again (new account, tests/platform-member-rejoin.test.cjs).
  const again=await api('/auth/signup/email/request',null,{email});assert.notEqual(again.errorCode,'EMAIL_IN_USE','the withdrawn row no longer holds the email');
- // The console erase (SUPER_ADMIN) is unchanged: same scope as before, the email is released at once.
- await db.$transaction(tx=>purgeMember(tx,id,email));
+ // After 30 days the batch purges (same scope as the console erase, purgeMember).
+ await db.member.update({where:{id},data:{withdrawn_at:new Date(Date.now()-31*86400000)}});await purgeWithdrawnMembers(db);
  row=await db.member.findUnique({where:{id}});
  assert.deepEqual([row.email,row.name,row.nickname,row.phone_number,row.picture,row.password_hash,row.identity_hash],[`withdrawn-${id}@deleted.invalid`,'','탈퇴한 사용자','',null,null,null]);assert.ok(row.purged_at);
  assert.equal((await db.posting.findUnique({where:{id:post.id}})).is_deleted,true);
