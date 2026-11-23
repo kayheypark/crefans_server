@@ -671,12 +671,30 @@ export const GENERIC_PRIVACY:LegalDocument={...X_ADS_PRIVACY,version:'2026-11-23
  sections:X_ADS_PRIVACY.sections.map(sec=>{const body=GENERIC_PRIVACY_BODIES[sec.title];if(body===undefined)throw Error(`Legal revision anchor missing in ${sec.title}`);return{...sec,body};})};
 if(Object.keys(GENERIC_PRIVACY_BODIES).length!==X_ADS_PRIVACY.sections.length)throw Error('Generic privacy sections do not match the article list');
 const genericCatalog:LegalCatalog={...xAdsCatalog,documents:{...xAdsCatalog.documents,privacy:GENERIC_PRIVACY}};
+
+// 2026-11-23 /pilot-work user decision: signup already requires the phone ownership check (phone-verification.ts attachSignup, number
+// kept encrypted in memberPhone) and stores the first-visit referral (member-entry-source.ts), so article 2's required items and the
+// signup collection notice name both. generic.1 was already served (and consented to) on 2026-11-23, so the wording change is a new
+// same-day version (generic.2), like membership.1/.2 and phone.1/.2 on 2026-11-16; generic.1 stays as the record of that text.
+export const GENERIC2_PRIVACY_DATE=GENERIC_PRIVACY_DATE;
+const GENERIC2_P2_FROM='프로필 주소, 이메일 인증 상태,';
+const GENERIC2_P2_TO='프로필 주소, 휴대폰 번호(가입 때 번호 소유 확인용, 암호화 보관, 4조 휴대폰 번호 확인 참고), 이메일 인증 상태,';
+export const GENERIC2_PRIVACY:LegalDocument={...GENERIC_PRIVACY,version:'2026-11-23.generic.2',
+ notice:GENERIC_PRIVACY.notice+' 같은 날 2조 필수 항목에 회원가입 때 확인하는 휴대폰 번호를 함께 적었습니다.',
+ sections:GENERIC_PRIVACY.sections.map(sec=>sec.title.startsWith('2. ')?{...sec,body:swapIn(sec.title,sec.body,GENERIC2_P2_FROM,GENERIC2_P2_TO)}:sec)};
+export const SIGNUP_COLLECTION:LegalDocument={...collection,version:'2026-11-23.collection.1',updatedAt:GENERIC2_PRIVACY_DATE,publishedAt:GENERIC2_PRIVACY_DATE,effectiveAt:GENERIC2_PRIVACY_DATE,status:'published',
+ notice:`${koDate(GENERIC2_PRIVACY_DATE)} 공개했고 같은 날부터 신규 가입에 적용합니다. 가입 때 확인하는 휴대폰 번호와 가입 경로 정보를 처리 항목에 추가했습니다.`,
+ sections:[
+  {title:'처리 목적과 항목',body:'계정 생성·이메일 인증·로그인·본인확인에 이메일, 비밀번호 검증 값, 닉네임, 회원 식별자, 인증 상태를 처리합니다. 가입 때 번호 하나에 계정 하나만 만들도록 휴대폰 번호를 확인하며, 번호는 암호화해 보관합니다. 본인확인을 진행한 경우에는 실명, 암호화된 이용자 확인값(CI)의 검증 값, 만 19세 이상 여부와 인증 결과도 처리합니다. 임시 이메일 가입에서는 이를 수집하지 않습니다. 광고·홍보가 가입으로 이어졌는지 측정하기 위해 가입 경로 정보(유입 출처·매체·캠페인·광고 소재 표시값, 첫 방문 페이지·시각)를 회원 정보와 함께 저장합니다(개인정보 보호법 제15조제1항제6호). 계정 제공에 필요한 처리는 개인정보 보호법 제15조제1항제4호에 따라 검토하며, 개인정보처리방침의 확인을 별도 마케팅 동의로 사용하지 않습니다.'},
+  {title:'보유기간과 권리',body:'계정 정보는 서비스 제공 목적이 끝나면 법정 보존 대상과 구분하여 파기해야 합니다. 탈퇴하면 30일 뒤 계정 정보(휴대폰 번호와 가입 경로 정보 포함)를 파기하고, 거래 기록은 법정 기간 동안 회원 번호로만 보존합니다. 전체 항목·수탁자·국외이전·권리행사 방법은 개인정보처리방침에서 확인할 수 있습니다.'},
+ ]};
+const generic2Catalog:LegalCatalog={...genericCatalog,documents:{...genericCatalog.documents,privacy:GENERIC2_PRIVACY},collection:SIGNUP_COLLECTION};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)

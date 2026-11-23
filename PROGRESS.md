@@ -1,3 +1,10 @@
+## 2026-11-23 처리방침 generic.2·가입 수집 안내 collection.1 (/pilot-work 문서·문구 동기화) — dev까지
+
+- 사용자 합의(/pilot-work 2026-11-23): 처리방침 2조 필수 항목에 '휴대폰 번호(가입 때 번호 소유 확인용, 암호화 보관)', 가입 화면 수집 안내에 휴대폰 번호와 가입 경로 정보(유입 출처·매체·캠페인·광고 소재 표시값, 첫 방문 페이지·시각).
+- 판 번호 판단: generic.1은 운영(api a5698a9)에 이미 나가 가입 동의 스냅샷에 기록됨(signup().versions = 판 이름 + 문서·수집안내 해시). 같은 이름으로 내용을 바꾸면 같은 판 이름에 두 본문이 생기므로 같은 날 새 판 `2026-11-23.generic.2`(공개=시행 2026-11-23, 11-16 membership.1/.2·phone.1/.2 관례)와 수집 안내 `2026-11-23.collection.1`을 추가. generic.1 상수는 기록용으로 유지, catalog는 11-23부터 generic.2. 14조 문구(11-23 공개·적용)는 그대로 성립, notice는 generic.1 문구 + 한 문장.
+- 실제 동작 대조(코드): auth.service.ts 가입 트랜잭션에서 휴대폰 확인 켜짐(OCTOMO 키) 시 phone-verification.ts attachSignup 필수(PHONE_VERIFICATION_REQUIRED), memberPhone에 암호화 사본(DATA_ENCRYPTION_KEY 있을 때)·대조값 저장, recordMemberEntrySource로 utm·첫 페이지·시각 저장. 4조(휴대폰 번호 확인)·7조(탈퇴 30일 뒤 휴대폰 번호·가입 경로 정보 파기)는 이미 기재.
+- 검증(맥, 2026-11-23 15:2x KST, node_modules는 같은 lock의 본 저장소 링크): npm run build 0, CREFANS_E2E=true platform-legal 45/45(새 2건: 2조·수집안내 문구, generic.1 대비 2조 외 동일, 가입 동의 스냅샷에 새 수집안내 / 대조: generic.1·2026-10-30.3 안내와 '해시' 넣은 사본을 검사기가 잡음). 관련 9파일(auth·member-entry-source·signup-mode/invites/welcome·beta-policy·marketing-reward·phone 3종) 98건 중 94 통과, 실패 4건은 signup-welcome — 공유 e2e DB(3307)에 auth_rate_buckets.quota_generation 열 없음(스키마 미반영, 이번 변경과 무관).
+
 ## 2026-11-21 랜딩 방문 알림 하루 상한 콘솔 설정 (feat/landing-alert-cap-setting) — 개발
 
 - 사용자 지시(02:2x KST): 랜딩 방문 텔레그램 알림 하루 상한을 운영 콘솔에서 숫자로 설정, 입력란과 함께 100·200·…·1000 프리셋 버튼.
