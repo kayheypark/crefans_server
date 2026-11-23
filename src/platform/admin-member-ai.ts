@@ -77,7 +77,7 @@ export async function memberAiLibrary(db:any,admin:any,id:string){
  const member=await memberOf(db,id);
  const rows=await db.media.findMany({where:{user_sub:id,type:'IMAGE',OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],take:MEMBER_LIBRARY_LIMIT+1,select:{id:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
  const items=rows.slice(0,MEMBER_LIBRARY_LIMIT).map((m:any)=>{const saved=(m.metadata as any)?.aiLibrary||{},active=saved.active===true;
-  return{id:m.id,category:typeof saved.category==='string'?saved.category:null,title:typeof saved.title==='string'?saved.title:null,status:active?'active':'deleted',
+  return{id:m.id,category:typeof saved.category==='string'?(saved.category==='rear_camera'?'back_view':saved.category):null,title:typeof saved.title==='string'?saved.title:null,status:active?'active':'deleted',
    uploadedAt:m.created_at,savedAt:iso(saved.savedAt),deletedAt:active?null:iso(saved.deletedAt),
    // Removed before 2026-11-24 (no deleted flag) or after a withdrawal: the daily cleanup may have removed the file.
    fileDeleted:m.is_deleted,fileDeletedAt:m.deleted_at??null,aiGenerated:(m.metadata as any)?.aiGenerated===true,ready:m.processing_status==='COMPLETED'};});

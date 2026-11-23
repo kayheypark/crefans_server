@@ -969,17 +969,23 @@ test('own background photo: attached as a personal background reference, checked
  assert.equal(calls.filter(x=>x.kind==='edit').length,0);
 });
 
-// 2026-11-24 user request: any signed-in member (not only creators) uses the library; new categories 거울샷·셀카·카메라 뒷면·뒷모습
+// 2026-11-24 user request: any signed-in member (not only creators) uses the library; new categories 거울샷·셀카·뒷모습
 // map to the shooting-concept (lens) and pose edit kinds, one photo per kind, up to 6; outfit references keep design and coverage.
+// Same day: 카메라 뒷면(rear_camera) meant the model's back view, merged into 뒷모습(back_view); older rear_camera rows read as back_view.
 test('2026-11-24 fan library: new categories, kind mapping, outfit coverage rule, 6-photo limit, soft-deleted photos unusable',async()=>{
  reset();const fan=crypto.randomUUID();members.push(fan);await db.member.create({data:{id:fan,email:fan+'@ai-photo-edit.test.invalid',name:'팬 QA',nickname:'팬 QA',preferred_username:'fan_'+tag,password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
  assert.equal(await db.creator.count({where:{user_id:fan}}),0);assert.equal(await db.aiPhotoGrant.count({where:{creator_user_id:fan}}),0);
- const ids={};for(const c of ['face','pose','background','outfit','rear_camera','mirror','selfie','back_view','camera'])ids[c]=await media(fan,500,700);const original=await media(fan);
+ const ids={};for(const c of ['face','pose','background','outfit','mirror','selfie','back_view','camera'])ids[c]=await media(fan,500,700);const original=await media(fan);
  for(const c of Object.keys(ids))assert.equal((await photos.saveLibrary(fan,{id:ids[c],title:c+' 사진',category:c})).category,c);
- assert.equal((await photos.library(fan,{})).total,9);assert.equal((await photos.library(fan,{category:'mirror'})).items[0].id,ids.mirror);
+ assert.equal((await photos.library(fan,{})).total,8);
+ const rearRow=await media(fan,500,700);await assert.rejects(photos.saveLibrary(fan,{id:rearRow,title:'카메라 뒷면',category:'rear_camera'}),code('INVALID_LIBRARY_ASSET'),'rear_camera can no longer be saved');
+ await assert.rejects(photos.library(fan,{category:'rear_camera'}),code('INVALID_LIBRARY_FILTER'),'nor filtered');
+ const row=await db.media.findUnique({where:{id:rearRow}});await db.media.update({where:{id:rearRow},data:{metadata:{...row.metadata,aiLibrary:{active:true,title:'예전 카메라 뒷면',category:'rear_camera',savedAt:new Date().toISOString()}}}});
+ assert.deepEqual((await photos.library(fan,{category:'back_view'})).items.map(i=>[i.id,i.category]).sort(),[[ids.back_view,'back_view'],[rearRow,'back_view']].sort(),'a saved rear_camera photo is listed and read as back_view');assert.equal((await photos.library(fan,{category:'mirror'})).items[0].id,ids.mirror);
  await photos.edit(fan,base({sourceId:original,kind:'combined',editKinds:['lens','pose'],prompt:'거울 앞 뒷모습',libraryIds:[ids.mirror,ids.back_view]}));
- let p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/Image 2 is a personal mirror reference\. Use this reference only for the mirror-selfie setup/);assert.match(p,/Image 3 is a personal back view reference\. Use this reference only for the back view/);
- reset();await photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.rear_camera]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal rear camera reference\. .*rear \(main\) camera by another person/);
+ let p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/Image 2 is a personal mirror reference\. Use this reference only for the mirror-selfie setup/);assert.match(p,/Image 3 is a personal back view reference\. Use this reference only for the back view of the model: show the person of image 1 from behind, with their back turned toward the camera/);
+ reset();await photos.edit(fan,base({sourceId:original,kind:'pose',libraryIds:[rearRow]}));p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/personal back view reference\. Use this reference only for the back view of the model/);assert.doesNotMatch(p,/rear camera|rear \(main\)/,'the old rear-camera instruction is gone');
+ reset();await assert.rejects(photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[rearRow]})),code('INVALID_LIBRARY_REFERENCES'),'a rearRow rear_camera photo is a pose (back view) reference, not lens');
  reset();await photos.edit(fan,base({sourceId:original,kind:'lens',libraryIds:[ids.selfie]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal selfie reference\. .*front-camera selfie/);
  reset();await photos.edit(fan,base({sourceId:original,kind:'outfit',libraryIds:[ids.outfit]}),await mask());p=calls.find(x=>x.kind==='edit').fields.prompt;assert.match(p,/personal outfit reference\. .*same coverage, meaning exactly the same skin areas covered and exposed/);assert.match(p,/Do not make the outfit more revealing or more covering/);
  // one photo per edit kind: two shooting-method photos, or pose + back view, are refused before any provider call
