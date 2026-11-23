@@ -1,0 +1,27 @@
+-- 2026-11-24 user request: AI guide advisor questions and answers for the console (no expiry; removed with the account).
+CREATE TABLE `guide_advisor_logs` (
+  `id` VARCHAR(191) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `source` VARCHAR(16) NOT NULL,
+  `result` VARCHAR(16) NOT NULL,
+  `error_code` VARCHAR(64) NULL,
+  `question` TEXT NOT NULL,
+  `answer` TEXT NULL,
+  `model_answer` TEXT NULL,
+  `sources` JSON NULL,
+  `member_id` VARCHAR(191) NULL,
+  `guest_id` VARCHAR(64) NULL,
+  `client_key` VARCHAR(64) NULL,
+  `replay_session_id` VARCHAR(36) NULL,
+  `replay_visitor_id` VARCHAR(36) NULL,
+  `ip_hash` VARCHAR(64) NULL,
+  `request_id` VARCHAR(36) NULL,
+  `duration_ms` INTEGER NULL,
+  INDEX `guide_advisor_logs_created_at_idx`(`created_at`),
+  INDEX `guide_advisor_logs_member_id_created_at_idx`(`member_id`, `created_at`),
+  INDEX `guide_advisor_logs_guest_id_created_at_idx`(`guest_id`, `created_at`),
+  INDEX `guide_advisor_logs_client_key_created_at_idx`(`client_key`, `created_at`),
+  INDEX `guide_advisor_logs_replay_session_id_idx`(`replay_session_id`),
+  INDEX `guide_advisor_logs_replay_visitor_id_idx`(`replay_visitor_id`),
+  PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

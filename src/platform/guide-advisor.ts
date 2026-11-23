@@ -1,10 +1,12 @@
-import {Body,Controller,Injectable,Post} from '@nestjs/common';
+import {Body,Controller,Injectable,Optional,Post,Req} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {LocalMemberService} from '../auth/local/local-member.service';
 import {LegalDocumentsService} from './legal-documents';
 import {requestContext} from './request-context';
 import {contentDigest} from './audit';
 import {reject} from './http';
+import {PrismaService} from '../prisma/prisma.service';
+import {guestFromRequest,guestIpHash} from './guest-policy';
 
 // Guide AI advisor (guide.crefans.com). The OpenAI key and model stay on the server; responses do not expose model metadata.
 // Without GUIDE_ADVISOR_OPENAI_API_KEY the route answers 503 PROVIDER_NOT_CONFIGURED and the guide keeps its local document search.
@@ -156,12 +158,25 @@ export function legalChunks(service=new LegalDocumentsService()):Chunk[]{
  return (['terms','privacy','policy'] as const).flatMap(kind=>documents[kind].sections.map(s=>({title:documents[kind].title,section:s.title,url:LEGAL_ORIGIN+kind,text:s.body})));
 }
 
+// Question log (2026-11-24): who asked. source comes from the request Origin; member and guest only from this site's own cookies,
+// which reach the server from the service page (same origin). The guide calls without credentials (CORS below), so its rows
+// carry only the hashed browser id (client_key) and ip_hash.
+export type AdvisorAsker={source:'guide'|'service';memberId?:string|null;guestId?:string|null;ipHash?:string|null};
+type AdvisorTrace={question?:string;client?:string;modelAnswer?:string};
+const REFUSED=new Set(['PERSONAL_DATA','OUT_OF_SCOPE','UNSAFE_INPUT']);
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A question refused for personal data is stored with the e-mail addresses and 10+ digit numbers replaced. */
+export function maskPersonalData(value:string){
+ return value.replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi,'[이메일]').replace(/\d[\d\s-]*\d/g,run=>run.replace(/\D/g,'').length>=10?'[번호]':run);
+}
+
 @Injectable()
 export class GuideAdvisorService{
  private cache?:{at:number;chunks:Chunk[]};
  readonly settings:AdvisorConfig;
  fetcher:typeof fetch=fetch;
- constructor(config:ConfigService,private limiter:LocalMemberService){this.settings=advisorConfig(config);}
+ // db is optional so unit tests can build the service without a database; the app always injects it (question log below).
+ constructor(private config:ConfigService,private limiter:LocalMemberService,@Optional() private db?:PrismaService){this.settings=advisorConfig(config);}
  private async guideChunks(){
   if(this.cache&&Date.now()-this.cache.at<10*60*1000)return this.cache.chunks;
   try{
@@ -208,13 +223,45 @@ export class GuideAdvisorService{
    return typeof verdict==='boolean'?verdict:undefined;
   }catch{return undefined;}
  }
- async ask(input:any){
+ // 2026-11-24 user request: every question and its answer (or why there was none) is kept for the console "AI 가이드 질문 기록"
+ // (admin-guide-advisor-logs.ts), linked to the member or guest trial when the request carries one. Best effort: a failed
+ // insert is logged without content and never changes the answer. Kept without a time limit (user decision); member-purge.ts
+ // removes a member's rows with the account.
+ async ask(input:any,asker?:AdvisorAsker){
+  const started=Date.now(),trace:AdvisorTrace={};
+  try{const result=await this.answer(input,trace);await this.record(asker,input,trace,started,result);return result;}
+  catch(error){await this.record(asker,input,trace,started,undefined,error);throw error;}
+ }
+ // Who asked, for the question log only: an invalid or expired session is ignored rather than refused (the advisor needs no account).
+ async asker(req:any):Promise<AdvisorAsker>{
+  const guide=String(this.config.get('GUIDE_ORIGINS')||'https://guide.crefans.com').split(',').map(v=>v.trim()).filter(Boolean);
+  let memberId:string|null=null,ipHash:string|null=null;
+  if(req?.cookies?.access_token){try{memberId=(await this.limiter.validateToken(req.cookies.access_token)).sub;}catch{}}
+  try{ipHash=guestIpHash(this.config,requestContext.getStore()?.ip);}catch{}
+  return{source:guide.includes(req?.get?.('Origin'))?'guide':'service',memberId,guestId:guestFromRequest(req)||null,ipHash};
+ }
+ private async record(asker:AdvisorAsker|undefined,input:any,trace:AdvisorTrace,started:number,result?:{answer:string;sources:Source[];found:boolean},error?:any){
+  if(!this.db||!asker||trace.question===undefined)return;// Not configured or invalid input: nothing meaningful to keep.
+  try{
+   const code=error?.getResponse?.()?.code,status=error?.getStatus?.();
+   const outcome=result?(trace.modelAnswer!==undefined?'blocked':result.found?'answered':'not_found'):REFUSED.has(code)?'refused':status===429?'limited':'error';
+   const uuid=(v:unknown)=>typeof v==='string'&&UUID.test(v)?v.toLowerCase():null;
+   await this.db.guideAdvisorLog.create({data:{source:asker.source,result:outcome,error_code:result?null:String(code||(status===429?'RATE_LIMITED':'ERROR')).slice(0,64),
+    question:code==='PERSONAL_DATA'?maskPersonalData(trace.question):trace.question,answer:result?.answer??null,model_answer:trace.modelAnswer??null,
+    sources:result?.sources.length?result.sources:undefined,member_id:asker.memberId||null,guest_id:asker.guestId||null,
+    client_key:trace.client?.startsWith('id:')?trace.client.slice(3):null,replay_session_id:uuid(input?.replay?.sessionId),replay_visitor_id:uuid(input?.replay?.distinctId),
+    ip_hash:asker.ipHash||null,request_id:requestContext.getStore()?.requestId?.slice(0,36)||null,duration_ms:Math.min(2147483647,Date.now()-started)}});
+  }catch(e:any){console.error(JSON.stringify({event:'guide_advisor_log_failed',errorType:e?.name||'Error',requestId:requestContext.getStore()?.requestId}));}
+ }
+ private async answer(input:any,trace:AdvisorTrace){
   if(!this.settings.apiKey)reject(503,'PROVIDER_NOT_CONFIGURED','AI 어드바이저를 지금 사용할 수 없습니다.');
   const question=typeof input?.question==='string'?input.question.trim():'';
   if(!question||question.length>QUESTION_MAX)reject(400,'INVALID_INPUT',`질문은 1~${QUESTION_MAX}자로 입력해주세요.`);
+  trace.question=question;
   if(containsPersonalData(question))reject(400,'PERSONAL_DATA','이메일·전화번호·카드·계좌번호 같은 개인정보는 빼고 질문해주세요.');
   if(looksLikeInjection(question))reject(400,'OUT_OF_SCOPE',OFF_TOPIC);
   const ip=contentDigest(requestContext.getStore()?.ip||'unknown'),visitor=clientKey(input?.client,ip);
+  trace.client=visitor;
   await this.limiter.limit('guide-advisor:minute:'+ip,this.settings.perMinute,60);
   await this.limiter.limit('guide-advisor:day:'+ip,this.settings.perDay,86400);// Backstop for browsers that reset their id.
   // Daily per-visitor quota. Windows are UTC days, so the count resets at 09:00 KST.
@@ -242,7 +289,7 @@ export class GuideAdvisorService{
   const answer=oneHighlight(outputText(await res.json().catch(()=>null)));
   if(!answer)reject(502,'ADVISOR_UNAVAILABLE','답변을 만들지 못했습니다. 잠시 후 다시 시도하거나 고객센터로 문의해주세요.');
   // Output guardrails: rule check, then moderation; anything doubtful becomes the fixed safe answer.
-  if(unsafeAnswer(answer)||await this.flagged(answer)!==false)return{answer:SAFE_ANSWER,sources,found:true};
+  if(unsafeAnswer(answer)||await this.flagged(answer)!==false){trace.modelAnswer=answer;return{answer:SAFE_ANSWER,sources,found:true};}
   if(NOT_FOUND.test(answer.replace(/\*\*|==/g,'').trim()))return{answer:answer.replace(/==/g,''),sources:[],found:false};// Not found or unrelated: do not list guides.
   return{answer,sources,found:true};
  }
@@ -251,5 +298,5 @@ export class GuideAdvisorService{
 @Controller('guide')
 export class GuideAdvisorController{
  constructor(private advisor:GuideAdvisorService){}
- @Post('advisor') ask(@Body() body:any){return this.advisor.ask(body);}
+ @Post('advisor') async ask(@Body() body:any,@Req() req:any){return this.advisor.ask(body,await this.advisor.asker(req));}
 }

@@ -1,3 +1,13 @@
+## 2026-11-24 AI 가이드 질문·답변 저장 + 콘솔 조회 (feat/advisor-log) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시(2026-11-24): 가이드(guide.crefans.com)·서비스 고객센터 AI 가이드의 질문·답변을 서버에 저장하고 운영 콘솔에서 본다. 기간 제한 없이 보관(자동 삭제 배치 없음, 사용자 결정).
+- 테이블 `guide_advisor_logs`(migration `20261124150000_guide_advisor_logs`): source(guide/service, Origin 기준)·result(answered/not_found/blocked/refused/limited/error)·error_code·question·answer·model_answer(출력 검사로 교체된 원 출력만)·sources·member_id·guest_id·client_key(익명 ID SHA-256)·replay_session_id/visitor_id·ip_hash(guestIpHash HMAC, IP 원문 없음)·request_id·duration_ms.
+- `guide-advisor.ts`: `ask(input,asker)`가 내부 `answer()`를 감싸 best-effort 저장(실패는 내용 없는 `guide_advisor_log_failed` 로그만). 빈 질문·500자 초과·키 미설정은 저장 안 함. PERSONAL_DATA 거절 질문은 이메일·10자리+ 숫자를 가려 저장. 회원은 같은 출처 access_token(유효할 때만, 실패는 무시), 비회원은 cf_guest 체험 ID, 선택 `replay{sessionId,distinctId}` UUID.
+- 가이드 출처: CORS가 자격증명 없음(기존 보안 경계, 테스트로 고정)이고 가이드 fetch도 credentials omit → 회원·체험 연결 불가, 익명 ID 해시와 IP HMAC만. 연결하려면 advisor 경로 CORS credentials 허용+가이드 credentials include가 필요(보안 경계 변경이라 미적용, 사용자 결정 사항). 가이드에는 PostHog 없음.
+- 콘솔 `admin-guide-advisor-logs.ts`: GET `admin/guide-advisor-logs`(목록·검색: 질문 텍스트, 회원 ID/PostHog UUID, guest:…, 64자리 브라우저 해시; 출처·결과 필터) / `:id`(전문·연결). members.view+logs.view(AI 요청 문장과 같은 기준), 목록·상세 열람마다 admin.guide_advisor_logs_listed / admin.guide_advisor_log_viewed 감사.
+- `member-purge.ts`: 회원 파기 때 그 회원과 연결된 체험(guest.claimed)의 질문도 삭제(AI 요청 기록·리뷰와 같은 관례). 시간 기준 삭제는 없음.
+- 처리방침·안내 문구는 수정 안 함(사용자 수기 개정 예정). 어긋나는 곳: legal-documents.ts 637(15조 '계정과 연결되지 않은 무작위 익명 ID'), 639('질문·답변 원문을 서버에 저장하지 않습니다'·'브라우저 저장소에만'), 620(브라우저 저장소 항목), 600·616(위탁·국외 이전 목록에는 이미 어드바이저 있음, 보관 기술 없음). 프론트 AdvisorChat.tsx 166·가이드 AdvisorChat.astro 47('대화는 이 브라우저에 남아요').
+- 검증(맥, 2026-11-24, worktree npm build 0, e2e DB 3307): 새 tests/platform-guide-advisor-log 6/6(저장 코드 제거 대조 6실패, logs.view 검사 제거 대조 1실패, 파기 줄 제거 대조 1실패), platform-guide-advisor 24/24, openapi 15/15(322 operations, console 149), member-ai-history 4/4. admin-console 14/16 실패 2건(매출 집계)은 origin/dev 깨끗한 빌드에서도 같은 2건 실패(공유 DB 데이터).
 ## 2026-11-24 게시글 카테고리(postings.category_id) — 피드 카테고리 필터를 게시글 기준으로 (feat/post-category) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 결정(2026-11-24): 게시글마다 카테고리 저장. 기존 글 전부 '코스프레', 새 글은 작성 화면 선택 없이 서버가 '코스프레'로 고정(회원·크리에이터·비회원 체험 공통), 수정 시 기존 값 유지. 피드 카테고리 필터는 게시글 카테고리 기준.

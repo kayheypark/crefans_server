@@ -2418,3 +2418,39 @@ model LandingLink {
   @@index([created_at])
   @@map("landing_links")
 }
+
+/// 2026-11-24 user request: every AI guide advisor question and answer (guide.crefans.com and the service support page) for the
+/// console "AI 가이드 질문 기록". Kept without a time limit (user decision, no expiry job); removed with the account (member-purge.ts).
+/// No IP: ip_hash is the HMAC used for guest trials (guestIpHash). client_key is the SHA-256 of the browser's random advisor id.
+model GuideAdvisorLog {
+  id                String   @id @default(uuid())
+  created_at        DateTime @default(now())
+  /// 'guide' (guide.crefans.com) or 'service' (crefans.com support page), from the request Origin.
+  source            String   @db.VarChar(16)
+  /// answered | not_found | blocked (output guard replaced the answer) | refused (input refused) | limited | error
+  result            String   @db.VarChar(16)
+  /// Error code sent to the browser for refused/limited/error (e.g. UNSAFE_INPUT, PERSONAL_DATA, DAILY_LIMIT).
+  error_code        String?  @db.VarChar(64)
+  /// Question as asked; e-mail addresses and long digit runs are masked when the question was refused for personal data.
+  question          String   @db.Text
+  /// Answer shown to the visitor (NULL when no answer was given).
+  answer            String?  @db.Text
+  /// Model output that the output guard replaced (result=blocked) only.
+  model_answer      String?  @db.Text
+  sources           Json?
+  member_id         String?  @db.VarChar(191)
+  guest_id          String?  @db.VarChar(64)
+  client_key        String?  @db.VarChar(64)
+  replay_session_id String?  @db.VarChar(36)
+  replay_visitor_id String?  @db.VarChar(36)
+  ip_hash           String?  @db.VarChar(64)
+  request_id        String?  @db.VarChar(36)
+  duration_ms       Int?
+  @@index([created_at])
+  @@index([member_id, created_at])
+  @@index([guest_id, created_at])
+  @@index([client_key, created_at])
+  @@index([replay_session_id])
+  @@index([replay_visitor_id])
+  @@map("guide_advisor_logs")
+}

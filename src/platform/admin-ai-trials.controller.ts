@@ -12,6 +12,7 @@ import {aiTrialDetail,aiTrialMedia,listAiTrials,setTrialFavorite} from './admin-
 import {listReviews} from './ai-photo-reviews';
 import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-trial-comments';
 import {memberAiHistory,memberAiMedia} from './admin-member-ai';
+import {advisorLogDetail,listAdvisorLogs} from './admin-guide-advisor-logs';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
 @Controller('admin') @UseGuards(PlatformAdminGuard)
@@ -34,6 +35,9 @@ export class AiTrialsAdminController {
  @Get('members/:id/ai-history') @Header('Cache-Control','private, no-store') @Permit(['members','view']) memberHistory(@Param('id') id:string,@Req() req:any){return memberAiHistory(this.service.db,req.admin,id,this.config);}
  @Get('members/:id/ai-history/media/:mediaId') @Permit(['members','view'])
  async memberMedia(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){return this.stream(await memberAiMedia(this.service.db,req.admin,id,mediaId),res);}
+ // 2026-11-24 user request: AI guide questions and answers (admin-guide-advisor-logs.ts; members.view + logs.view checked inside).
+ @Get('guide-advisor-logs') @Header('Cache-Control','private, no-store') @Permit(['members','view']) advisorLogs(@Query() query:any,@Req() req:any){return listAdvisorLogs(this.service.db,req.admin,query);}
+ @Get('guide-advisor-logs/:id') @Header('Cache-Control','private, no-store') @Permit(['members','view']) advisorLog(@Param('id') id:string,@Req() req:any){return advisorLogDetail(this.service.db,req.admin,id);}
  private async stream(m:any,res:any){
   res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type',m.mime_type);res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
