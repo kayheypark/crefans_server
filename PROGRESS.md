@@ -1,3 +1,11 @@
+## 2026-11-24 회원도 'AI로 내용 작성' — POST /studio/content/caption (feat/member-ai-caption) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 지시(2026-11-24): 로그인 회원도 게시글 작성에서 비회원 체험과 같은 'AI로 내용 작성'. 프론트 짝 커밋 있음.
+- `studio.controller.ts` POST `studio/content/caption`(PlatformAuthGuard) → `guest-caption.ts` `memberCaption(userId,raw)`. 비회원 `caption()`과 같은 내부 `write()`(입력 정리·유해성 검사·실패 시 정해진 문장).
+- 한도: `member-caption:<id>` 하루 30, `member-caption-total` 하루 1,000. 비회원 버킷과 분리, IP 한도 없음(계정이 식별자, 가입은 이미 IP 제한, 같은 네트워크 회원끼리 막지 않게). 퍼널 `caption_written`은 비회원만.
+- 처리방침 판단(수정 안 함, 사용자 수기 개정 대상): 현행 generic.4의 8조 OpenAI 위탁 업무는 '비회원 체험의 제목·본문 작성'만, 16항(회원 AI 사진)은 유해성 검사·리뷰 한마디만 적어 회원 제목·본문 작성 목적이 빠져 있음.
+- 검증(맥, 2026-11-24, worktree npm build 0, e2e DB 3307): platform-guest-caption 8/8(새 1, 키 접두어 바꾼 대조에서 실패 확인), openapi 15/15(320 operations, studio 76), platform-guest 18/20(새 1 통과, 실패 2건은 origin/dev도 같은 실패).
+
 ## 2026-11-24 일반 팬과도 메시지 — 대화 상대 표시 정보 (fix/fan-messages) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 지시(2026-11-24): 일반 팬에게도 메시지. 서버는 원래 차단만 아니면 누구에게나 전송 허용, 문제는 프론트 목록·진입점.

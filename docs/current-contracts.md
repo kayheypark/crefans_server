@@ -291,6 +291,7 @@
 | POST | `/api/v1/studio/content` | `src/platform/studio.controller.ts::saveContent` |
 | POST | `/api/v1/studio/content/:id/delete` | `src/platform/studio.controller.ts::deleteContent` |
 | PUT | `/api/v1/studio/content/:id/visibility` | `src/platform/studio.controller.ts::contentVisibility` |
+| POST | `/api/v1/studio/content/caption` | `src/platform/studio.controller.ts::caption` |
 | GET | `/api/v1/studio/finance` | `src/platform/finance.controller.ts::financeData` |
 | POST | `/api/v1/studio/memberships` | `src/platform/studio.controller.ts::membership` |
 | PUT | `/api/v1/studio/memberships/:id` | `src/platform/studio.controller.ts::state` |

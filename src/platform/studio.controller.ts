@@ -7,9 +7,10 @@ import {LocalMemberService} from '../auth/local/local-member.service';
 import {requestPartnerContract} from './partner-policy';
 import {recordFunnelStep} from './funnel-stats';
 import {recordMemberReplaySession} from './member-replay';
+import {GuestCaptionService} from './guest-caption';
 @Controller('studio') @UseGuards(PlatformAuthGuard)
 export class PlatformStudioController {
- constructor(private studio:PlatformStudioService,private operations:PlatformOperationsService,private limiter:LocalMemberService){}
+ constructor(private studio:PlatformStudioService,private operations:PlatformOperationsService,private limiter:LocalMemberService,private captions:GuestCaptionService){}
  // 2026-11-24: the signed-in browser reports its PostHog session/visitor number for the console member AI record (member-replay.ts).
  @Post('replay-session') replaySession(@Body() b:any,@Req() r:any){return recordMemberReplaySession(this.studio.db,this.limiter,r.user.sub,b?.sessionId,b?.distinctId);}
  @Post('partner-request') partnerRequest(@Req() r:any){return requestPartnerContract(this.studio.db,this.operations,this.limiter,r.user.sub);}
@@ -21,6 +22,8 @@ export class PlatformStudioController {
  @Put('comments-setting') async comments(@Body('enabled') enabled:boolean,@Req() r:any){if(typeof enabled!=='boolean')reject(400,'INVALID_INPUT','댓글 상태를 확인해주세요.');const c=await this.studio.db.creator.updateMany({where:{user_id:r.user.sub},data:{comments_enabled:enabled}});if(!c.count)reject(403,'CREATOR_REQUIRED','크리에이터 등록이 필요합니다.');return{message:'댓글 설정을 저장했습니다.'};}
  // 2026-11-18 funnel: a new post published right away is counted; edits, drafts and schedules are not.
  @Post('content') async saveContent(@Body() b:any,@Req() r:any){const saved=await this.studio.saveContent(r.user.sub,b);if(b?.status==='published'&&!b?.id)await recordFunnelStep(this.studio.db,'post_published_member');return saved;}
+ // 2026-11-24: the guest trial's 'AI로 내용 작성' for signed-in members (guest-caption.ts memberCaption). Not a trial funnel step.
+ @Post('content/caption') caption(@Body() b:any,@Req() r:any){return this.captions.memberCaption(r.user.sub,b);}
  @Put('content/:id/visibility') contentVisibility(@Param('id') id:string,@Body() body:any,@Req() r:any){return this.studio.setContentVisibility(r.user.sub,id,body);}
  @Post('content/:id/delete') deleteContent(@Param('id') id:string,@Body() body:any,@Req() r:any){return this.studio.deleteContent(r.user.sub,id,body);}
  @Post('memberships') membership(@Body() b:any,@Req() r:any){return this.studio.saveMembership(r.user.sub,b);}

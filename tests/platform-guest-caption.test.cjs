@@ -87,3 +87,16 @@ test('2026-11-16: a new cookie does not escape the caps — the IP cap and the s
   assert.equal(r.source,'template',capped);assert.equal(p.calls.length,0,'no OpenAI call over '+capped);assert.ok(s.limiter.calls.includes(capped));
  }
 });
+
+test('2026-11-24: members use the same caption flow with their own per-account and member-wide caps, no IP cap',async()=>{
+ const p=provider(),s=service(p);
+ const out=await s.memberCaption('member-1',{items:['판타지 마법사'],prompt:'신비로운 분위기로'});
+ assert.equal(out.source,'ai');assert.deepEqual(s.limiter.calls,[['member-caption:member-1',CAPTION_LIMITS.memberPerDay,86400],['member-caption-total',CAPTION_LIMITS.memberTotalDay,86400]]);
+ assert.doesNotMatch(JSON.stringify(p.calls.map(c=>c.body)),/member-1/);
+ for(const capped of ['member-caption:member-2','member-caption-total']){
+  const q=provider(),m=service(q);m.limiter={calls:[],async limit(key){this.calls.push(key);if(key===capped){const e=new Error('limit');e.getStatus=()=>429;throw e;}}};
+  const r=await m.memberCaption('member-2',{items:['메이드복']});assert.equal(r.source,'template',capped);assert.equal(q.calls.length,0);
+  assert.ok(m.limiter.calls.every(key=>key.startsWith('member-caption')),'guest buckets are not touched');
+ }
+ assert.throws(()=>captionInput({items:'x'}));await assert.rejects(service(provider()).memberCaption('member-1',{items:'x'}),e=>e.getResponse?.().code==='INVALID_CAPTION_INPUT');
+});

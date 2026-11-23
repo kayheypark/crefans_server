@@ -458,3 +458,18 @@ test('official account comments on a trial post from the service page; others st
   await db.memberNotification.deleteMany({where:{actor_id:official}});await db.comment.deleteMany({where:{posting_id:{in:posts}}});
  }
 });
+
+// 2026-11-24: signed-in members get the trial's 'AI로 내용 작성' at POST /studio/content/caption (login guard, own rate buckets, no trial funnel step).
+test('member caption route: login guard, per-account bucket separate from guests, no caption_written funnel step',async()=>{
+ const {PlatformStudioController}=require('../dist/src/platform/studio.controller'),{PlatformAuthGuard}=require('../dist/src/platform/platform-auth.guard'),{GuestCaptionService}=require('../dist/src/platform/guest-caption'),{digest}=require('../dist/src/auth/local/credentials');
+ assert.ok((Reflect.getMetadata('__guards__',PlatformStudioController)||[]).includes(PlatformAuthGuard));
+ const captions=app.get(GuestCaptionService),fetcher=captions.fetcher;captions.fetcher=async url=>url.endsWith('/moderations')?new Response(JSON.stringify({results:[{flagged:false}]})):new Response(JSON.stringify({output:[{type:'message',content:[{type:'output_text',text:'{"title":"메이드 데이","body":"메이드복으로 AI 사진을 만들어 봤어요."}'}]}]}));
+ const funnel=async()=>Number((await db.$queryRaw`SELECT COALESCE(SUM(count),0) AS n FROM funnel_step_daily WHERE step='caption_written'`)[0].n);
+ const bucket=async key=>(await db.authRateBucket.findUnique({where:{id:digest(`${key}:${Math.floor(Date.now()/86400000)}`)}}))?.count||0;
+ const before=await funnel(),mine=await bucket('member-caption:'+member);
+ try{
+  const out=await app.get(PlatformStudioController).caption({items:['메이드복']},{user:{sub:member}});
+  assert.equal(typeof out.title,'string');assert.equal(typeof out.body,'string');assert.ok(['ai','template'].includes(out.source));
+  assert.equal(await bucket('member-caption:'+member),mine+1);assert.equal(await funnel(),before,'member calls are not a trial funnel step');
+ }finally{captions.fetcher=fetcher;}
+});

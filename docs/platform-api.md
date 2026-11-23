@@ -121,6 +121,7 @@ HTTP 상태는 보존한다. 400 입력, 401 세션, 403 권한, 404 없음, 409
 | POST | /studio/content | id?, title/body/media/commentsEnabled/accessPlanId/status/scheduledAt |
 | POST | /studio/content/:id/delete | `confirmation`에 현재 제목 정확 입력 필수. 게시물 잠금·소유권 검사 후 soft delete·운영 이벤트를 같은 트랜잭션으로 처리 |
 | PUT | /studio/content/:id/visibility | `{public:boolean}`. 본인 게시물 공개·미공개 전환(사유 없음, 2026-11-07). 아래 '게시물 미공개' 절 참고 |
+| POST | /studio/content/caption | 로그인 회원의 'AI로 내용 작성'(2026-11-24). `{items?,prompt?}` → `{title,body,source:'ai'|'template'}`. 비회원 `/guest/content/caption`과 같은 처리(고른 항목 이름·요청 문장만 OpenAI 전송, 입력·결과 유해성 검사, 실패·한도 초과 시 정해진 문장). 한도: 회원당 하루 30회, 회원 전체 하루 1,000회(비회원 버킷과 별도, IP 한도 없음). 퍼널 `caption_written`에 세지 않음 |
 | POST | /studio/memberships | id?, name/price/benefits/image; price는 1~1,100,000원(2026-11-06 토스 신고 단건 최고가, finance.service createOrder도 같은 상한), immutable version 생성 새로 만들기(id 없음)는 인증 배지 크리에이터만(MEMBERSHIP_PARTNER_REQUIRED, 2026-11-16). |
 | PUT | /studio/memberships/:id | active 또는 deleted; 삭제는 confirmation에 현재 멤버십 이름 정확히 입력 필수, 잠금 후 이름·소유자·삭제 여부·유효 구독 재확인 중지된 멤버십 다시 켜기는 인증 배지 크리에이터만(MEMBERSHIP_PARTNER_REQUIRED). |
 | PUT | /studio/comments/:id | hidden, 본인 게시물만 |
@@ -791,7 +792,7 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 ## AI 사진 체험 유입 단계 집계 (2026-11-18)
 
 - 사용자 결정 "방법 1 서버 집계": 표 `funnel_step_daily`(day KST DATE, step, count)에 단계별 일 합계만 더한다. 회원 ID·비회원 ID·IP·쿠키·브라우저 정보는 저장하지 않는다. 구현 `src/platform/funnel-stats.ts`, 마이그레이션 `20261118010000_funnel_step_daily`(추가만).
-- 서버가 직접 세는 단계: 체험 동의 완료(`POST /guest/session` 성공), AI 생성 시작·성공(비회원/회원, `ai-photo.ts` edit), 글 자동 작성(`POST /guest/content/caption` 응답), 게시(비회원 `POST /guest/content`, 회원 `POST /studio/content`의 새 글 바로 게시만), 회원가입 완료(`POST /auth/signup` 트랜잭션 후).
+- 서버가 직접 세는 단계: 체험 동의 완료(`POST /guest/session` 성공), AI 생성 시작·성공(비회원/회원, `ai-photo.ts` edit), 글 자동 작성(`POST /guest/content/caption` 응답, 회원 `/studio/content/caption`은 세지 않음), 게시(비회원 `POST /guest/content`, 회원 `POST /studio/content`의 새 글 바로 게시만), 회원가입 완료(`POST /auth/signup` 트랜잭션 후).
 - 브라우저가 보내는 단계: 랜딩 방문(`/service/landing-ai-image-generation`), 체험 동의 화면, 회원가입 화면. 탭(sessionStorage)당 한 번만 보내므로 대략값이다. 개인을 구분하지 않아 같은 사람이 여러 번 셀 수 있고, 전환율은 단계 합계 비율일 뿐 같은 사람의 이동을 뜻하지 않는다.
 - 집계 실패는 원래 요청을 바꾸지 않는다(로그 `funnel.record_failed`만). 콘솔은 대시보드(overview.view)에서 최근 14일 표를 읽기 전용으로 본다.
 
