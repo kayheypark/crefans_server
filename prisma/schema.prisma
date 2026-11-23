@@ -2291,6 +2291,21 @@ model MemberPhone {
   @@map("member_phones")
 }
 
+/// 2026-11-23 user decision (가입 시 첫 유입 utm 저장): where a member's signup visit first came from, sent with the signup
+/// (the tab's first page and its utm_* values). utm values are ASCII-validated; '' means absent. Deleted with the member's purge.
+model MemberEntrySource {
+  member_id     String    @id @db.VarChar(191)
+  utm_source    String    @default("") @db.VarChar(40)
+  utm_medium    String    @default("") @db.VarChar(40)
+  utm_campaign  String    @default("") @db.VarChar(40)
+  utm_content   String    @default("") @db.VarChar(40)
+  landing_path  String    @default("") @db.VarChar(121)
+  first_seen_at DateTime?
+  created_at    DateTime  @default(now())
+  @@index([utm_source, utm_campaign])
+  @@map("member_entry_sources")
+}
+
 model PhoneVerification {
   id         String   @id @default(uuid())
   member_id  String   @db.VarChar(191)
