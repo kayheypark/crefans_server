@@ -3656,3 +3656,14 @@
 
 ### 2026-11-20 16:5x 콘솔 히스토리 화면 오류 수정 운영 배포 (api editkinds-20261120)
 - 사용자 제보: 운영 콘솔 히스토리에서 "화면을 불러오지 못했어요". 감사로그상 상세 API는 정상(admin.ai_trial_viewed 7회), 운영 요청 기록 options 형식을 값 없이 집계해 보니 editKinds가 문자열(JSON) → 콘솔 .join 오류. 서버에서 배열로 변환(list()). 테스트에 문자열 editKinds 추가, 되돌리면 실패 확인. dev c9dcc51, prod 1e334bb. 점검 health·try 200, replay-session 무쿠키 401, 복구본 /Users/ethan/crefans-recovery/20261120/editkinds-20261120-api 검증 OK. 콘솔 화면 재확인은 사용자 몫.
+
+## 2026-11-24 회원 보관함 원본 동영상 운영자 열람
+- 2026-11-24 04:02:14 KST, macOS 15.2 / Node 22.7.0, origin/dev 82978ec 기반 feat/library-source-video, 미커밋. 새 보관 사진 저장 때 본인의 업로드 영상에만 양방향 연결. 사진 재저장 시 원본 연결 유지. 회원 보관함 삭제 후에도 기존 콘솔 사진 보관 규칙에 따라 연결 영상 유지, 계정 정보 파기 시 보호 표시 제거 후 기존 미디어 정리 대상으로 복귀. 스키마 변경 없음.
+- 콘솔의 원본 영상은 `admin/members/:id/ai-library/:photoId/source-video`에서 members.view 및 회원·사진·영상 연결을 매 요청 검사. 비공개 no-store, 감사 admin.member_ai_media_viewed, Range 전송. OpenAPI에 저장·목록·미디어 계약 반영. 권한 근거 2026-11-24 [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- npm run build 및 git diff --check 종료 0. `CREFANS_E2E=true node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-jobs.test.cjs tests/platform-openapi.test.cjs` 종료 0, 27/27. 본인 연결·재시도, 비로그인 401·권한 없음 403·다른 회원/미연결 404, 로컬 파일 Range 206, 관리 스토리지 대역 Range 206·잘못된 다중 Range 416, 감사·소프트 삭제·파기 후 정리 확인. 초기 개발 DB에는 guide_advisor_logs가 없었고 공유 생성 클라이언트에 released_email이 없어 테스트 후크가 실패했으며, 격리 E2E DB 및 동일 스키마에서 생성한 클라이언트로 다시 실행해 통과. 로그 .local/library-source-video-tests.log. 실제 S3·변환 워커·운영 배포 미실행.
+
+## 2026-11-24 단독 동영상 보관 지원
+- 2026-11-24 04:08 KST, 기준 82978ec, feat/library-source-video의 기존 원본 연동에 미커밋 추가. ai-photo-library.ts에서 category=video에 본인 업로드 영상 저장·검색·제목 수정·보관 해제. 사진 목록 및 AI 합성 참조는 이미지 전용. admin-member-ai.ts에서 기존 members.view 및 감사가 적용되는 영상 경로로 단독 영상도 재생. 사진 파생 원본과 단독 보관은 별도 유형이며 기존 미디어 보존·파기 규칙 사용. 스키마 변경 없음.
+- macOS 15.2 / Node 22.7.0. npm run build와 git diff --check 종료 0. CREFANS_E2E=true node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-jobs.test.cjs tests/platform-openapi.test.cjs 종료 0, 격리 루프백 DB 28/28. 단독 영상 저장/회원별 제한/별도 목록/AI 사진 참조 거부/운영자 403/소프트 삭제 후 열람 확인. .local/library-upload-options-tests.log. 실제 S3·운영 미배포.
+
+- 2026-11-24 08:28 KST, 최신 origin/dev 기준 통합. 서버 빌드 및 격리 DB·OpenAPI 테스트 28개 통과. git diff --cached --check 통과.

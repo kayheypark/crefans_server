@@ -5,10 +5,13 @@ const mediaRoot=fs.mkdtempSync(path.join(os.tmpdir(),'member-ai-'));
 Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64),DATA_ENCRYPTION_KEY:'a'.repeat(64),TELEGRAM_OPERATIONS_BOT_TOKEN:'',TELEGRAM_OPERATIONS_CHAT_ID:'',SMTP_HOST:'',BEAN_LEDGER_ENABLED:'false',AUTH_PROVIDER:'local',MEDIA_STORAGE:'local',MEDIA_ROOT:mediaRoot});
 const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactory}=require('@nestjs/core'),{ConfigService}=require('@nestjs/config'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser,originGuard}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
 const {recordAiRequest}=require('../dist/src/platform/ai-photo-failures');
+const {listPhotoLibrary,photoLibraryReferences,savePhotoLibrary}=require('../dist/src/platform/ai-photo-library');
+const {PlatformMediaStorage}=require('../dist/src/platform/media-storage');
+const {Readable}=require('node:stream');
 // 2026-11-24 user request: a console view of one member's AI photos (uploads, AI results, generation successes/failures) like the
 // trial history, for any member (members.view; request text also needs logs.view). Every view and photo opened is audit-logged.
 const members=[],admins=[],media=[],requests=[],cookies={},ui='http://127.0.0.1:3003';let app,base,release,member,other,ids;
-async function get(p,user){const r=await fetch(base+'/api/v1'+p,{headers:{Origin:ui,...(cookies[user]?{Cookie:cookies[user]}:{})}});const type=r.headers.get('content-type')||'';return{status:r.status,headers:r.headers,...(type.includes('json')?await r.json():{bytes:Buffer.from(await r.arrayBuffer())})};}
+async function get(p,user,headers={}){const r=await fetch(base+'/api/v1'+p,{headers:{Origin:ui,...(cookies[user]?{Cookie:cookies[user]}:{}),...headers}});const type=r.headers.get('content-type')||'';return{status:r.status,headers:r.headers,...(type.includes('json')?await r.json():{bytes:Buffer.from(await r.arrayBuffer())})};}
 async function makeMember(){const id=crypto.randomUUID();members.push(id);await db.member.create({data:{id,email:id+'@member-ai.test.invalid',name:'AI 기록 QA',nickname:'AI기록'+id.slice(0,4),preferred_username:'ma_'+id.slice(0,8),password_hash:'unused',email_verified:true,status:'CONFIRMED',enabled:true}});return id;}
 async function makeMedia(owner,{type='IMAGE',metadata,deleted=false,at}={}){const id=crypto.randomUUID();media.push(id);fs.writeFileSync(path.join(mediaRoot,id),'photo-'+id);
  await db.media.create({data:{id,user_sub:owner,type,original_name:'a.webp',file_name:id,file_size:10,mime_type:type==='IMAGE'?'image/webp':'video/mp4',original_url:`/api/v1/media/${id}/file`,s3_upload_key:`local/${id}`,processing_status:'COMPLETED',is_deleted:deleted,...(metadata?{metadata}:{}),...(at?{created_at:at}:{})}});return id;}
@@ -102,4 +105,76 @@ test('library: kept and deleted library photos with times, audited; deleted ones
  assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_library_viewed',entity_id:member}}),before+1);
  const r=await get('/admin/members/'+member+'/ai-history/media/'+removed,'viewer');assert.equal(r.status,200);assert.equal(r.bytes.toString(),'photo-'+removed,'a soft-deleted library photo still opens');
  assert.equal((await get('/admin/members/'+crypto.randomUUID()+'/ai-library','viewer')).errorCode,'MEMBER_NOT_FOUND');
+});
+
+test('library source video: links only the member’s own video, streams ranges with members.view and survives soft deletion',async()=>{
+ const image=await makeMedia(member),video=await makeMedia(member,{type:'VIDEO'}),foreign=await makeMedia(other,{type:'VIDEO'});
+ const input={id:image,title:'동영상에서 선택한 장면',category:'pose'};
+ const library='/admin/members/'+member+'/ai-library',route=library+'/'+image+'/source-video';
+ await assert.rejects(savePhotoLibrary(db,member,{...input,sourceVideoId:foreign}),{status:400});
+ await assert.rejects(savePhotoLibrary(db,member,{...input,sourceVideoId:ids.upload}),{status:400});
+ assert.equal((await get(route,'viewer')).status,404);
+ const result=await savePhotoLibrary(db,member,{...input,sourceVideoId:video});
+ assert.equal(result.type,'image');assert.equal(result.sourceVideoId,undefined);
+ await savePhotoLibrary(db,member,{...input,sourceVideoId:video});
+ await savePhotoLibrary(db,member,{...input,title:'새 사진 이름'});
+ assert.equal((await get(route,'anonymous')).status,401);
+ assert.equal((await get(route,'none')).status,403);
+ assert.equal((await get('/admin/members/'+other+'/ai-library/'+image+'/source-video','viewer')).status,404);
+ assert.equal((await get(library+'/'+ids.upload+'/source-video','viewer')).status,404);
+ const before=await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}});
+ const stream=await get(route,'viewer',{Range:'bytes=0-4'});
+ assert.equal(stream.status,206);
+ assert.equal(stream.bytes.toString(),'photo');
+ assert.match(stream.headers.get('content-range'),/^bytes 0-4\//);
+ assert.equal(stream.headers.get('content-type'),'video/mp4');
+ assert.equal(stream.headers.get('cache-control'),'private, no-store');
+ assert.equal(await db.platformAuditLog.count({where:{action:'admin.member_ai_media_viewed',entity_id:member}}),before+1);
+ await savePhotoLibrary(db,member,{id:image,remove:true});
+ const linked=(await get(library,'viewer')).data.items.find(item=>item.id===image);
+ assert.equal(linked.status,'deleted');
+ assert.equal(linked.sourceVideo,'ready');
+ const full=await get(route,'viewer');
+ assert.equal(full.status,200);assert.equal(full.bytes.toString(),'photo-'+video);
+ const storage=app.get(PlatformMediaStorage),read=storage.read;
+ await db.media.update({where:{id:video},data:{s3_upload_key:'platform/'+video}});
+ try{
+  storage.read=async(key,options)=>{
+   assert.equal(key,'platform/'+video);
+   assert.equal(options.range,'bytes=5-8');
+   return {ContentLength:4,ContentRange:'bytes 5-8/42',Body:Readable.from([Buffer.from('test')])};
+  };
+  const remote=await get(route,'viewer',{Range:'bytes=5-8'});
+  assert.equal(remote.status,206);
+  assert.equal(remote.headers.get('content-range'),'bytes 5-8/42');
+  assert.equal(remote.bytes.toString(),'test');
+  assert.equal((await get(route,'viewer',{Range:'bytes=0-3,5-8'})).status,416);
+ }finally{
+  storage.read=read;
+  await db.media.update({where:{id:video},data:{s3_upload_key:'local/'+video}});
+ }
+ await db.media.update({where:{id:video},data:{processing_status:'PROCESSING'}});
+ assert.equal((await get(library,'viewer')).data.items.find(item=>item.id===image).sourceVideo,'processing');
+ assert.equal((await get(route,'viewer')).status,404);
+ await db.media.update({where:{id:video},data:{is_deleted:true}});
+ assert.equal((await get(library,'viewer')).data.items.find(item=>item.id===image).sourceVideo,'unavailable');
+});
+
+test('standalone library video is playable, listed separately and cannot be used as a photo',async()=>{
+ const video=await makeMedia(member,{type:'VIDEO'}),foreign=await makeMedia(other,{type:'VIDEO'});
+ const input={id:video,title:'전체 동영상',category:'video'};
+ await assert.rejects(savePhotoLibrary(db,member,{...input,id:foreign}),{status:404});
+ await assert.rejects(savePhotoLibrary(db,member,{...input,id:ids.upload}),{status:404});
+ const saved=await savePhotoLibrary(db,member,input);
+ assert.equal(saved.type,'video');
+ assert.deepEqual((await listPhotoLibrary(db,member,{category:'video'})).items.map(asset=>asset.id),[video]);
+ assert.ok(!(await listPhotoLibrary(db,member,{})).items.some(asset=>asset.id===video));
+ await assert.rejects(photoLibraryReferences(db,member,[video],['pose']),{status:404});
+ const library='/admin/members/'+member+'/ai-library',route=library+'/'+video+'/source-video';
+ assert.equal((await get(library,'viewer')).data.items.find(item=>item.id===video).sourceVideo,'ready');
+ assert.equal((await get(route,'viewer')).bytes.toString(),'photo-'+video);
+ assert.equal((await get(route,'none')).status,403);
+ await savePhotoLibrary(db,member,{id:video,remove:true});
+ assert.deepEqual((await listPhotoLibrary(db,member,{category:'video'})).items,[]);
+ assert.equal((await get(route,'viewer')).status,200);
 });

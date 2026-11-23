@@ -36,6 +36,10 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
   // marker makes them ordinary unused photos, so the same daily cleanup deletes them (privacy policy §7). Unsaved AI results
   // were never exempt and already go through that cleanup. 2026-11-24: photos the member soft-deleted from the library are cleared too.
   for(const m of await tx.media.findMany({where:{user_sub:id,OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.deleted',equals:true}}]},select:{id:true,metadata:true}}))await tx.media.update({where:{id:m.id},data:{metadata:{...m.metadata,aiLibrary:{active:false}}}});
+  for(const m of await tx.media.findMany({where:{user_sub:id,type:'VIDEO',metadata:{path:'$.aiLibraryVideo.retained',equals:true}},select:{id:true,metadata:true}})){
+   const metadata={...m.metadata};delete metadata.aiLibraryVideo;
+   await tx.media.update({where:{id:m.id},data:{metadata}});
+  }
   await tx.platformSetting.deleteMany({where:{key:`ai-photo-source:${id}`}}); // 2026-11-22: remembered edit-target library photo
   // 2026-11-23 user decision: AI request records (prompt + options) and AI photo reviews are kept 10 years but go with the account
   // (privacy policy 7조), together with those of guest trials this member linked by signing in (guest.claimed).
