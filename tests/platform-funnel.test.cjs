@@ -129,7 +129,7 @@ test('landing alert: a failing outbox or database never fails the telemetry requ
 });
 
 // 2026-11-18 user decision: 접속 IP in the landing alert, ' (집)' for OWNER_HOME_IPS; utm_source deploy_test* = 배포 후 테스트 (alerted with a
-// first 사유 line, not counted in funnel_step_daily, not counted toward the daily alert cap).
+// first 사유 line, not counted in funnel_step_daily; since 2026-11-23 counted toward the daily alert cap).
 test('landing alert text: client IP shown, owner home IP marked (집) only when listed, other alerts unchanged',()=>{
  const row={type:'funnel.landing_view',ip:'121.140.82.62',peer_ip:'172.30.90.2',created_at:new Date(),id:'e1',request_id:'r1',data:{'유입':'직접 방문 또는 알 수 없음'}};
  const lines=homes=>operationsAlertText(row,'test','k'.repeat(32),homes).split('\n');
@@ -141,7 +141,7 @@ test('landing alert text: client IP shown, owner home IP marked (집) only when 
  assert.ok(other.includes('접속 IP: 121.140.82.62')&&other.includes('연결 IP: 172.30.90.2'),'non-landing alerts keep the old format, no (집)');
  assert.ok(operationsAlertText({...row,type:'funnel.landing_cap',data:{limit:100}},'test','k','121.140.82.62').includes('접속 IP: 보내지 않음'));
 });
-test('deploy_test visit: alerted with 사유 first line and the client IP, not counted in the funnel table or toward the cap; real visits unchanged',async()=>{
+test('deploy_test visit: alerted with 사유 first line and the client IP, not counted in the funnel table but capped like real visits; real visits unchanged',async()=>{
  assert.equal(funnel.isDeployTest({utmSource:'deploy_test_ip'}),true);assert.equal(funnel.isDeployTest({utmSource:'DEPLOY_TEST'}),true);
  for(const u of ['deploytest','x_deploy_test','insta_bio',undefined])assert.equal(funnel.isDeployTest({utmSource:u}),false,String(u));
  const since=new Date(),post=body=>fetch(base+'/api/v1/telemetry/funnel',{method:'POST',headers:{'content-type':'application/json','user-agent':IPHONE,'x-crefans-client-ip':'121.140.82.62'},body:JSON.stringify(body)});
@@ -153,10 +153,12 @@ test('deploy_test visit: alerted with 사유 first line and the client IP, not c
  assert.equal(text[0],'사유: 배포 후 테스트');assert.equal(text[1],'[crefans] 랜딩 방문');assert.ok(text.includes('접속 IP: 121.140.82.62 (집)'));assert.equal(text.filter(l=>l.startsWith('사유')).length,1);
  const real=await post({step:'landing_view',utmSource:'insta_bio'});assert.deepEqual(await real.json(),{recorded:true});assert.equal(await count('landing_view'),prior+1,'a real visit still counts');
  const rows=await settle(since,2);assert.equal(rows[1].type,'funnel.landing_view');assert.equal(rows[1].data['사유'],undefined);
- // Cap: 500 real alerts today → a real visit is capped, a deploy_test visit is still alerted; the cap query counts only funnel.landing_view.
- let ops=fakeOps(),where;const capDb={platformOperationalEvent:{count:async q=>{where=q.where;return 500;}},funnelStepDaily:{findUnique:async()=>({count:7})}};
- assert.equal(await funnel.landingVisitAlert(capDb,ops,{utmSource:'insta_bio'},IPHONE),'capped');assert.equal(where.type,'funnel.landing_view');
- ops=fakeOps();assert.equal(await funnel.landingVisitAlert(capDb,ops,{utmSource:'deploy_test_ip'},IPHONE),'queued');assert.equal(ops.calls[0][0],'funnel.landing_test');assert.equal(ops.calls[0][1]['사유'],'배포 후 테스트');
+ // 2026-11-23 user decision: deploy_test shares the daily cap. 500 alerts today (real + test) → both a real and a deploy_test visit are capped;
+ // the cap query counts both alert types. Control: below the cap a deploy_test visit is still alerted with its 사유 line.
+ let ops=fakeOps(),where;const capDb=sent=>({platformOperationalEvent:{count:async q=>{where=q.where;return sent;}},funnelStepDaily:{findUnique:async()=>({count:7})}});
+ assert.equal(await funnel.landingVisitAlert(capDb(500),ops,{utmSource:'insta_bio'},IPHONE),'capped');assert.deepEqual(where.type,{in:['funnel.landing_view','funnel.landing_test']});
+ ops=fakeOps();assert.equal(await funnel.landingVisitAlert(capDb(500),ops,{utmSource:'deploy_test_ip'},IPHONE),'capped');assert.equal(ops.calls[0][0],'funnel.landing_cap');assert.deepEqual(where.type,{in:['funnel.landing_view','funnel.landing_test']});
+ ops=fakeOps();assert.equal(await funnel.landingVisitAlert(capDb(499),ops,{utmSource:'deploy_test_ip'},IPHONE),'queued');assert.equal(ops.calls[0][0],'funnel.landing_test');assert.equal(ops.calls[0][1]['사유'],'배포 후 테스트');
 });
 
 // 2026-11-21 user decision: the daily landing alert cap is set in the operations console (presets 100…1000 plus free input).

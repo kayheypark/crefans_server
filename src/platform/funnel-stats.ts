@@ -78,7 +78,8 @@ const device=(ua:string)=>/Mobi|Android|iPhone|iPad|iPod/i.test(ua)?'모바일':
 const kstTime=(d:Date)=>new Date(+d+9*3600000).toISOString().slice(0,16).replace('T',' ');
 
 // 2026-11-18 user decision: utm_source starting with deploy_test marks the operator's post-deploy check. It is alerted with a 사유 line
-// but is not a real visitor: not counted in funnel_step_daily and not counted toward the daily alert cap (own event type).
+// but is not a real visitor: not counted in funnel_step_daily (own event type).
+// 2026-11-23 user decision (랜딩 감시 + 긴급 알림 우선): deploy_test alerts are no longer exempt; they share the daily alert cap with real visits.
 export const isDeployTest=(source:{utmSource?:string})=>/^deploy_test/i.test(source.utmSource||'');
 
 /** Queues the immediate 랜딩 방문 alert. Never throws; the caller does not await it.
@@ -87,9 +88,9 @@ export async function landingVisitAlert(db:any,operations:{record:Function},sour
  try{
   if(isBotAgent(userAgent))return'skipped';
   const day=kstDay(now),start=new Date(+day-9*3600000),test=isDeployTest(source);
-  const sent=await db.platformOperationalEvent.count({where:{type:'funnel.landing_view',created_at:{gte:start}}});
-  const cap=test?0:await landingAlertCap(db);
-  if(!test&&sent>=cap){await operations.record('funnel.landing_cap',{'하루 상한':`${cap}건`},`funnel.landing_cap:${day.toISOString().slice(0,10)}`,{omitIp:true});return'capped';}
+  const sent=await db.platformOperationalEvent.count({where:{type:{in:['funnel.landing_view','funnel.landing_test']},created_at:{gte:start}}});
+  const cap=await landingAlertCap(db);
+  if(sent>=cap){await operations.record('funnel.landing_cap',{'하루 상한':`${cap}건`},`funnel.landing_cap:${day.toISOString().slice(0,10)}`,{omitIp:true});return'capped';}
   const today=(await db.funnelStepDaily.findUnique({where:{day_step:{day,step:'landing_view'}}}))?.count||0;
   const from=landingFrom(source);
   await operations.record(test?'funnel.landing_test':'funnel.landing_view',{...(test?{'사유':'배포 후 테스트'}:{}),'방문 시각(KST)':kstTime(now),'랜딩':'AI 사진 랜딩','유입':from,'기기':device(String(userAgent)),'오늘 랜딩 방문':today});

@@ -5,7 +5,7 @@ const source=process.env.DATABASE_URL,url=new URL(source);
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,'3307');assert.equal(url.pathname,'/crefans_platform_dev');
 url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
-const {PlatformOperationsService,operationsAlertText}=require('../dist/src/platform/operations.service');
+const {PlatformOperationsService,operationsAlertText,URGENT_ALERT_TYPES}=require('../dist/src/platform/operations.service');
 const {enqueueOperation}=require('../dist/src/platform/operations-events');
 const policy=require('../dist/src/platform/operations-alert-policy');
 const db=new PrismaClient(),scope=randomUUID(),ids=new Set(),all=new Set(),jobs=new Set(),gate='gate-'+scope;
@@ -136,4 +136,17 @@ test('every alert type raised in src has a Korean label (no raw English type nam
  assert.ok(types.size>=55,`scanner found ${types.size} types`);
  const raw=[...types].filter(type=>operationsAlertText({id:'x',type,ip:null,peer_ip:null,request_id:null,created_at:new Date(),data:{}},'synthetic').split('\n')[0]===`[crefans] ${type}`);
  assert.deepEqual(raw,[]);
+});
+
+// 2026-11-23 user decision (랜딩 감시 + 긴급 알림 우선): urgent alerts are sent before older routine ones (landing, share, AI success).
+test('urgent alerts (payment, worker, disk, backlog) go out before older landing/share alerts; each group oldest first',async()=>{
+ for(const id of[...ids])ids.delete(id);
+ const at=minutes=>new Date(Date.now()-minutes*60000),make=(type,minutes)=>db.platformOperationalEvent.create({data:{type,data:{count:1},created_at:at(minutes)}}).then(track);
+ const routine=[await make('funnel.landing_view',30),await make('share.clicked',29),await make('funnel.landing_test',28)];
+ const urgent=[await make('payment.stuck',5),await make('disk.critical',4),await make('alerts.backlog',3)];
+ assert.ok(['payment.stuck','disk.critical','alerts.backlog','worker.stalled','process.error'].every(t=>URGENT_ALERT_TYPES.includes(t)));
+ assert.ok(!['funnel.landing_view','funnel.landing_test','share.clicked','ai-photo.succeeded'].some(t=>URGENT_ALERT_TYPES.includes(t)),'routine alerts are not urgent');
+ const sent=await drain();assert.equal(sent.length,6);
+ assert.deepEqual(sent.map(t=>t.split('\n')[0]),['[crefans] 결제 승인 처리 30분 넘게 멈춤','[crefans] 디스크 사용률 위험','[crefans] 운영 알림 15분 넘게 미전송','[crefans] 랜딩 방문','[crefans] 공유 버튼','[crefans] 랜딩 방문']);
+ for(const r of[...routine,...urgent])assert.ok((await db.platformOperationalEvent.findUnique({where:{id:r.id}})).delivered_at);
 });

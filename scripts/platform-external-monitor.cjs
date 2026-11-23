@@ -1,6 +1,7 @@
 // Run on an independent host, once per minute (Node >=20). No application DB access.
+// 2026-11-23 user decision (랜딩 감시 + 긴급 알림 우선): the AI photo ad landing is watched too (ads point there).
 const fs=require('node:fs/promises'),path=require('node:path');
-function targets(env){return [['api',env.MONITOR_SERVICE_ORIGIN,'/api/v1/health'],['service',env.MONITOR_SERVICE_ORIGIN,'/service/feed'],['console',env.MONITOR_ADMIN_ORIGIN,'/login']].map(([name,value,route])=>{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('Invalid monitor origin');return{name,url:u.origin+route};});}
+function targets(env){return [['api',env.MONITOR_SERVICE_ORIGIN,'/api/v1/health'],['service',env.MONITOR_SERVICE_ORIGIN,'/service/feed'],['landing',env.MONITOR_SERVICE_ORIGIN,'/service/landing-ai-image-generation'],['console',env.MONITOR_ADMIN_ORIGIN,'/login']].map(([name,value,route])=>{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('Invalid monitor origin');return{name,url:u.origin+route};});}
 async function check(target,fetchImpl=fetch){try{const r=await fetchImpl(target.url,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:target.name==='api'?'application/json':'text/html'}});if(!r.ok)return false;if(target.name==='api'){const b=await r.json();return b.success===true&&b.data?.status==='ready';}await r.body?.cancel();return true;}catch{return false;}}
 async function send(env,text,fetchImpl=fetch){
  if(!env.TELEGRAM_OPERATIONS_BOT_TOKEN||!env.TELEGRAM_OPERATIONS_CHAT_ID)throw Error('Monitor destination missing');

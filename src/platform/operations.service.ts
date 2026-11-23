@@ -49,6 +49,9 @@ const NO_IP_TYPES=new Set(['share.cap','ai-photo.provider_cap','ai-photo.cost_wa
 // 2026-11-21 user request: ai-photo.succeeded shows the client IP the same way as failures.
 // 2026-11-19: 공유 버튼 알림도 랜딩 알림처럼 접속 IP만 표시한다(같은 방문자를 랜딩 알림과 맞춰 보기 위해).
 const CLIENT_IP_TYPES=new Set(['funnel.landing_view','funnel.landing_test','ai-photo.failed','ai-photo.succeeded','share.clicked']);
+// 2026-11-23 user decision (랜딩 감시 + 긴급 알림 우선): these go out before any older routine alert (landing, share, AI success...).
+// Payment, worker, disk, AI provider cap/cost, security and the outbox backlog itself. Within each group the oldest goes first.
+export const URGENT_ALERT_TYPES=['payment.stuck','refund.stuck','beans.charge_stuck','payment.reconciliation_required','beans.charge_disputed','beans.ledger_mismatch','ai_subscription.charge_uncertain','worker.stale','worker.stalled','worker.error','process.error','disk.warning','disk.critical','ai-photo.provider_cap','ai-photo.cost_critical','security.injection_detected','security.ip_blocked','alerts.backlog'];
 const KIND_LABELS:Record<string,string>={bean:'콩 충전','ai-shop':'AI 이용권',ad:'광고상품'};
 function photoAlertData(data:Record<string,unknown>):Record<string,unknown>{
  const {costumeIds,presets,...rest}=data;
@@ -127,7 +130,8 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
  async flush(now=new Date(),fetchImpl:typeof fetch=fetch,eventId?:string){
   const token=this.config.get<string>('TELEGRAM_OPERATIONS_BOT_TOKEN'),chat=this.config.get<string>('TELEGRAM_OPERATIONS_CHAT_ID');
   if(!token||!chat)return;
-  const row=await this.db.platformOperationalEvent.findFirst({where:{...(eventId?{id:eventId}:{}),delivered_at:null,available_at:{lte:now},OR:[{locked_until:null},{locked_until:{lt:now}}]},orderBy:{created_at:'asc'}});if(!row)return;
+  const due={...(eventId?{id:eventId}:{}),delivered_at:null,available_at:{lte:now},OR:[{locked_until:null},{locked_until:{lt:now}}]};
+  const row=await this.db.platformOperationalEvent.findFirst({where:{...due,type:{in:URGENT_ALERT_TYPES}},orderBy:{created_at:'asc'}})||await this.db.platformOperationalEvent.findFirst({where:due,orderBy:{created_at:'asc'}});if(!row)return;
   const gateId='operations-telegram';
   await this.db.platformJob.createMany({data:[{id:gateId,locked_until:new Date(0)}],skipDuplicates:true});
   const gate=await this.db.platformJob.updateMany({where:{id:gateId,locked_until:{lte:now}},data:{locked_until:new Date(now.getTime()+1200)}});if(!gate.count)return;
