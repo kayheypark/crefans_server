@@ -27,7 +27,8 @@ import {enqueueOperation} from './operations-events';
 import {dateOnly} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {grantDueReferralRewards} from './referrals';
-import {GUEST_PREFIX,GUEST_RETENTION_DAYS} from './guest-policy';
+import {GUEST_PREFIX} from './guest-policy';
+import {aiRecordCutoff,expireGuestPosts,pruneAiReviews} from './ai-record-retention';
 // Card cancellations and chargebacks are normally raised within months; older orders need manual review.
 const PAID_RECHECK_DAYS=120;
 @Injectable()
@@ -43,6 +44,7 @@ export class PlatformJobsService {
   const run=async(name:string,work:()=>Promise<unknown>)=>{try{const count=await work();if(typeof count==='number'&&count>0)activity[name]=(activity[name]||0)+count;}catch(error){failures[name]=(failures[name]||0)+1;await this.operations?.error('worker.error',error,{job:name});}};
   await run('scheduled-publication',async()=>{let count=0;const active=await this.db.creator.findMany({where:{is_active:true},select:{user_id:true}});const posts=await this.db.posting.findMany({where:{user_sub:{in:active.map(c=>c.user_id)},status:'DRAFT',is_deleted:false,...(adultContentBlocked(this.config)?{is_sensitive:false}:{}),scheduled_at:{lte:now}},select:{id:true}});for(const p of posts){await this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM postings WHERE id=${p.id} FOR UPDATE`;const current=await tx.posting.findUniqueOrThrow({where:{id:p.id}});if(current.status!=='DRAFT'||current.is_deleted||!current.scheduled_at||current.scheduled_at>now)return;const published=await tx.posting.update({where:{id:p.id},data:{status:'PUBLISHED',published_at:now,scheduled_at:null}});await announcePost(tx,published);await enqueueOperation(tx,'content.updated',{memberId:current.user_sub,creatorId:current.user_sub,postId:p.id,status:'PUBLISHED',previousStatus:'DRAFT'},`content.published:${p.id}`);count++;});}return count;});
   await run('ai-photo-failure-retention',()=>pruneAiFailureDetails(this.db,now));
+  await run('ai-review-retention',()=>pruneAiReviews(this.db,now));
   await run('audit-retention',()=>pruneAuditLogs(this.db,now));
   await run('moderation-retention',()=>pruneModerationRecords(this.db,now));
   await run('post-view-retention',async()=> (await this.db.postViewWindow.deleteMany({where:{expires_at:{lte:now}}})).count);
@@ -75,9 +77,8 @@ export class PlatformJobsService {
   if((this.config.get('BANK_PAYOUTS_ENABLED')==='true'&&!isBeta(this.config))||manualPayouts(this.config)){const payouts=await this.db.withdrawalRequest.findMany({where:payoutQueue(now),select:{id:true},orderBy:{updated_at:'asc'},take:20});for(const p of payouts)await run('payout',async()=>{try{await this.finance.payout(p.id,now);return 1;}finally{await this.db.withdrawalRequest.updateMany({where:{id:p.id,status:{in:['requested','processing']}},data:{updated_at:now}});}});}
   const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'}).format(now));
   if(hour>=19)await run('media-cleanup',()=>this.cleanup(now));
-  // Guest trial posts not linked to an account are deleted 30 days after posting (privacy policy, 2026-11-15); their photos then
-  // become unused and the media cleanup above removes them after the orphan grace period.
-  await run('guest-expiry',async()=>{const posts=await this.db.posting.findMany({where:{user_sub:{startsWith:GUEST_PREFIX},is_deleted:false,created_at:{lt:new Date(now.getTime()-GUEST_RETENTION_DAYS*86400000)}},select:{id:true},take:500});if(!posts.length)return;const ids=posts.map(p=>p.id);await this.db.$transaction([this.db.postingMedia.updateMany({where:{posting_id:{in:ids},is_deleted:false},data:{is_deleted:true,deleted_at:now}}),this.db.posting.updateMany({where:{id:{in:ids}},data:{is_deleted:true,deleted_at:now}})]);activity['guest-expired']=ids.length;});
+  // Guest trial posts not linked to an account are deleted 10 years after posting (ai-record-retention.ts; was 30 days).
+  await run('guest-expiry',async()=>{const n=await expireGuestPosts(this.db,now);if(n)activity['guest-expired']=n;});
   const expired=await this.db.subscription.updateMany({where:{auto_renew:false,status:'CANCELLED',ended_at:{lte:now}},data:{status:'EXPIRED'}});if(expired.count)activity['subscription-expired']=expired.count;
   const note=JSON.stringify({failures}),id='worker-health';await this.db.platformJob.upsert({where:{id},create:{id,locked_until:now,completed_at:now,note},update:{completed_at:now,note}});return{failures};
  }
@@ -98,7 +99,8 @@ export class PlatformJobsService {
   const claim=await this.db.platformJob.updateMany({where:{id,completed_at:null,locked_until:{lt:now}},data:{locked_until:new Date(now.getTime()+3600000)}});if(!claim.count)return;
   let candidates=0,deleted=0,cursor:string|undefined;const grace=Number(this.config.get('MEDIA_ORPHAN_GRACE_DAYS')),enabled=this.config.get('MEDIA_DELETE_ENABLED')==='true';
   if(Number.isInteger(grace)&&grace>=7){while(true){
-   const medias=await this.db.media.findMany({where:{OR:[{s3_upload_key:{startsWith:'local/'}},{s3_upload_key:{startsWith:'platform/'}}],created_at:{lt:new Date(now.getTime()-grace*86400000)}},orderBy:{id:'asc'},...(cursor?{cursor:{id:cursor},skip:1}:{}),take:500});if(!medias.length)break;cursor=medias[medias.length-1].id;
+   // 2026-11-23 user decision: guest trial photos (unused, or of a deleted trial post) are kept 10 years from upload, not the grace period.
+   const medias=await this.db.media.findMany({where:{OR:[{s3_upload_key:{startsWith:'local/'}},{s3_upload_key:{startsWith:'platform/'}}],created_at:{lt:new Date(now.getTime()-grace*86400000)},NOT:{user_sub:{startsWith:GUEST_PREFIX},created_at:{gte:aiRecordCutoff(now)}}},orderBy:{id:'asc'},...(cursor?{cursor:{id:cursor},skip:1}:{}),take:500});if(!medias.length)break;cursor=medias[medias.length-1].id;
    for(const media of medias){const removable=await this.db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT id FROM medias WHERE id=${media.id} FOR UPDATE`;const current=await tx.media.findUniqueOrThrow({where:{id:media.id}});if(current.is_deleted)return true;
     // 2026-11-17 user decision: photos kept in the AI photo library (내 보관함) are in use, never orphan-cleaned.

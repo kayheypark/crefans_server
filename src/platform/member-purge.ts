@@ -31,6 +31,11 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
   // were never exempt and already go through that cleanup.
   for(const m of await tx.media.findMany({where:{user_sub:id,metadata:{path:'$.aiLibrary.active',equals:true}},select:{id:true,metadata:true}}))await tx.media.update({where:{id:m.id},data:{metadata:{...m.metadata,aiLibrary:{active:false}}}});
   await tx.platformSetting.deleteMany({where:{key:`ai-photo-source:${id}`}}); // 2026-11-22: remembered edit-target library photo
+  // 2026-11-23 user decision: AI request records (prompt + options) and AI photo reviews are kept 10 years but go with the account
+  // (privacy policy 7조), together with those of guest trials this member linked by signing in (guest.claimed).
+  const guests=(await tx.platformAuditLog.findMany({where:{action:'guest.claimed',entity_id:id},select:{metadata:true}})).map((r:any)=>r.metadata?.guest).filter((g:unknown):g is string=>typeof g==='string');
+  await tx.aiPhotoFailureDetail.deleteMany({where:{actor_id:{in:[id,...guests]}}});
+  await tx.aiPhotoReview.deleteMany({where:{user_id:{in:[id,...guests]}}});
   await tx.creator.updateMany({where:{user_id:id},data:{display_name:WITHDRAWN_NAME,handle:null,about:null,links:Prisma.DbNull,avatar:null,cover:null}});
   await tx.userProfile.deleteMany({where:{user_id:id}});
   await tx.settlementAccount.updateMany({where:{creator_id:id},data:{account_encrypted:null,holder_alias:'',verified:false}});

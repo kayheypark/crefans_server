@@ -704,12 +704,28 @@ export const GENERIC3_PRIVACY:LegalDocument={...GENERIC2_PRIVACY,version:'2026-1
  notice:GENERIC2_PRIVACY.notice+' 같은 날 AI 사진 리뷰의 한마디를 알아볼 수 있는 의견인지 확인하려고 OpenAI에 보내는 처리를 8조, 16·17항에 적었습니다.',
  sections:GENERIC2_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC3_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
 const generic3Catalog:LegalCatalog={...generic2Catalog,documents:{...generic2Catalog.documents,privacy:GENERIC3_PRIVACY}};
+// 2026-11-23 user decision ("10년 보관으로 하자"): AI request records (prompt + options), guest trial photos/posts and AI photo
+// reviews are kept 10 years (ai-record-retention.ts) instead of 30/7 days, and deleted earlier with a member's withdrawal or on a
+// deletion request → same-day generic.4 changing 7조, 16항 and 17항 (generic.3 stays as the record). Generic wording, no internal detail.
+export const GENERIC4_PRIVACY_DATE=GENERIC_PRIVACY_DATE;
+const GENERIC4_EDITS:Record<string,[string,string][]>={
+ '7. ':[['AI 사진 편집 요청 문구와 선택 옵션은 부적절한 요청 확인, 실패 원인 확인과 문의 대응을 위해 암호화해 30일 보관하며 권한 있는 운영자만 조회하고 조회 이력을 남깁니다.',
+  'AI 사진 편집·체험의 요청 문구와 선택 옵션, 비회원 체험 기록(올린 사진·만든 사진·게시물)과 AI 사진 리뷰는 서비스 운영·품질 개선·부정 이용 대응·문의 대응을 위해 10년 보관하고, 회원은 탈퇴(위 회원 정보 기준)나 삭제 요청 시, 비회원은 삭제 요청(12조) 시 그보다 먼저 파기합니다. 요청 문구와 선택 옵션은 암호화해 보관하며 권한 있는 운영자만 조회하고 조회 이력을 남깁니다.']],
+ '16. ':[['요청 문구와 이용 횟수 기록의 보관은 7조를 따릅니다.','요청 문구와 선택 옵션, 리뷰, 이용 횟수 기록의 보관은 7조를 따릅니다.']],
+ '17. ':[['보유 기간: 계정에 연결되지 않은 체험 게시물은 게시 후 30일이 지나면 삭제하고, 게시물에 쓰이지 않았거나 삭제된 게시물의 사진은 7일 이내 삭제합니다.',
+  '보유 기간: 계정에 연결되지 않은 체험의 사진·게시물, 요청 문구와 선택 옵션, 리뷰는 7조에 따라 10년 보관하고, 삭제를 요청하면(12조) 그보다 먼저 파기합니다.'],
+  ['AI 사진 편집 요청 문구와 선택 옵션은 7항에 따라 암호화해 30일 보관합니다.','AI 사진 편집 요청 문구와 선택 옵션은 7항에 따라 암호화해 보관합니다.']],
+};
+export const GENERIC4_PRIVACY:LegalDocument={...GENERIC3_PRIVACY,version:'2026-11-23.generic.4',
+ notice:GENERIC3_PRIVACY.notice+' 같은 날 AI 사진 요청 기록, 비회원 체험 기록과 리뷰의 보유기간을 10년(탈퇴·삭제 요청 시 먼저 파기)으로 바꿔 7조, 16·17항에 적었습니다.',
+ sections:GENERIC3_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC4_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
+const generic4Catalog:LegalCatalog={...generic3Catalog,documents:{...generic3Catalog.documents,privacy:GENERIC4_PRIVACY}};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)

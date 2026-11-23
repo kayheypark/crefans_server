@@ -5,14 +5,14 @@ const {test,before,after}=require('node:test'),assert=require('node:assert/stric
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
 const {PaymentProvider}=require('../dist/src/platform/payment-provider');
-const low=require('../dist/src/platform/ai-costume-low-success');
+const low=require('../dist/src/platform/ai-costume-low-success'),{aiRecordExpiry}=require('../dist/src/platform/ai-record-retention');
 const {PlatformOperationsService,operationsAlertText}=require('../dist/src/platform/operations.service');
 const db=new PrismaClient(),key=randomBytes(32).toString('hex'),config=new ConfigService({DATA_ENCRYPTION_KEY:key}),crypto=new PaymentProvider(config);
 delete process.env.DATA_ENCRYPTION_KEY;// ConfigService falls back to process.env; only the test key below may exist.
 const DAY=86400000,{LOW_SUCCESS_SETTING}=low,rows=[],jobs=[];let saved;
 // 2099-01-10 20:00Z = 2099-01-11 05:00 KST.
 const runAt=new Date('2099-01-10T20:00:00Z');
-const record=async(payload,createdAt,encrypt=v=>crypto.encrypt(v))=>{const id=randomUUID();rows.push(id);await db.aiPhotoFailureDetail.create({data:{request_id:id,payload_encrypted:encrypt(JSON.stringify(payload)),expires_at:new Date(+createdAt+30*DAY)}});};
+const record=async(payload,createdAt,encrypt=v=>crypto.encrypt(v))=>{const id=randomUUID();rows.push(id);await db.aiPhotoFailureDetail.create({data:{request_id:id,payload_encrypted:encrypt(JSON.stringify(payload)),expires_at:aiRecordExpiry(createdAt)}});};
 const ok=ids=>({outcome:'succeeded',costumeIds:ids,prompt:'synthetic'}),blocked=(ids,errorCode='PROVIDER_OUTPUT_BLOCKED')=>({outcome:'failed',errorCode,costumeIds:ids});
 
 before(async()=>{saved=await db.platformSetting.findUnique({where:{key:LOW_SUCCESS_SETTING}});await db.platformSetting.deleteMany({where:{key:LOW_SUCCESS_SETTING}});});

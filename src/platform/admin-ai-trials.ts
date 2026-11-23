@@ -11,7 +11,7 @@ import {landingFrom} from './funnel-stats';
 // built-in sample shows as the sample), every generation with the presets used and its result, and whether a post followed.
 // User decision (same day): no privacy-policy revision; trials from before this view are shown too. Every detail view and
 // every photo opened is written to the admin audit log (2 years), and nothing is copied: data disappears with the trial's
-// own retention (unused photos 7 days, posts 30 days, request records 30 days).
+// own retention (10 years since 2026-11-23, ai-record-retention.ts; earlier on a deletion request).
 export const SAMPLE_PHOTO_NAME='crefans-sample-virtual-person.webp';
 const PAGE=30;
 // PostHog redirects a project-less replay path to the operator's current project (US cloud, same as the service's ui_host).

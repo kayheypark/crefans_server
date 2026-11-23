@@ -187,8 +187,9 @@ test('privacy 2026-11-15.guest.1 discloses the signed-out AI photo trial: cookie
  const guest=p.sections.find(s=>s.title==='17. 대표 기능: 비회원 AI 사진 체험');assert.ok(guest);
  for(const phrase of ['cf_guest','최대 30일','서버 보안키로 변환','감사 기록 기준(2년)','AI로 만든 사진만','브라우저당 하루 체험 이용권 3장','매일 오전 9시','그날 첫 게시글을 올리거나 체험 결과 사진을 처음 공유하면','빠르게 0.5장·표준 1장·정밀하게 2장','적용되는 수량은 체험 화면에 표시','하루 10회','하루 200회','24시간','비공개','같은 브라우저','게시 후 30일','16항과 같습니다','동의'])assert.ok(guest.body.includes(phrase),phrase);
  assert.match(p.sections.find(s=>s.title==='10. 쿠키와 자동 수집').body,/cf_guest를 최대 30일/);
- const {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHARE_REWARD,GUEST_IP_DAILY,GUEST_DAILY_TOTAL,GUEST_POST_HOURS,GUEST_RETENTION_DAYS}=require('../dist/src/platform/guest');
- assert.deepEqual([GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHARE_REWARD,GUEST_IP_DAILY,GUEST_DAILY_TOTAL,GUEST_POST_HOURS,GUEST_RETENTION_DAYS],[3,3,3,10,200,24,30],'policy numbers match the code');
+ // The 30-day guest post retention of this (historical) text became 10 years in generic.4 (2026-11-23), so it is no longer a code constant.
+ const {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHARE_REWARD,GUEST_IP_DAILY,GUEST_DAILY_TOTAL,GUEST_POST_HOURS}=require('../dist/src/platform/guest');
+ assert.deepEqual([GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHARE_REWARD,GUEST_IP_DAILY,GUEST_DAILY_TOTAL,GUEST_POST_HOURS],[3,3,3,10,200,24],'policy numbers match the code');
 });
 
 // 2026-11-15 user decisions (/ask-me after night-work): article 2 states open signup, article 6 states selling before the
@@ -282,7 +283,7 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.3','later revisions follow (separate test)');
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.4','later revisions follow (separate test)');
  const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
@@ -453,9 +454,9 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  assert.equal(p.version,'2026-11-23.generic.1');assert.equal(p.publishedAt,GENERIC_PRIVACY_DATE);assert.equal(GENERIC_PRIVACY_EFFECTIVE,GENERIC_PRIVACY_DATE,'2026-11-23 user decision: same-day effect');assert.equal(p.effectiveAt,GENERIC_PRIVACY_EFFECTIVE);assert.equal(p.status,'published');
  // switches on the effective KST day; the day before keeps x-ads.1; later days keep generic.1
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
- assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC3_PRIVACY,'generic.2 and generic.3 (same day) supersede generic.1 in the catalog');
+ assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC4_PRIVACY,'generic.2, .3 and .4 (same day) supersede generic.1 in the catalog');
  assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
- assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.3');
+ assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.4');
  // only the privacy policy and (generic.2) the signup collection notice change
  const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
  for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
@@ -470,7 +471,7 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  for(const pending of ['시행 전','개방 전','확정하지 않았','아직 자동 삭제'])assert.ok(!JSON.stringify(p).includes(pending),pending);
  // signup on the effective day records generic.2 (signupReady also needs the real KST day to reach effectiveAt, so it is not asserted here)
  legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||day);
- assert.match(legal.signup().versions.privacy,/^2026-11-23\.generic\.3:[0-9a-f]{64}$/);
+ assert.match(legal.signup().versions.privacy,/^2026-11-23\.generic\.4:[0-9a-f]{64}$/);
 });
 test('2026-11-23 generic.1 control: the checker flags the detailed x-ads.1 text and a generic copy with a recipient or feature removed',()=>{
  const {GENERIC_PRIVACY:p,X_ADS_PRIVACY:prev}=require('../dist/src/platform/legal-documents');
@@ -508,10 +509,10 @@ test('2026-11-23 generic.2 + collection: phone in article 2 required items and t
  assert.match(p.sections.find(s=>s.title.startsWith('4. ')).body,/휴대폰 번호 확인: 회원가입 때/);
  assert.match(p.sections.find(s=>s.title.startsWith('7. ')).body,/휴대폰 번호·가입 경로 정보/);
  assert.match(p.sections.find(s=>s.title.startsWith('14. ')).body,/2026년 11월 23일부터 적용/);
- const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,m.GENERIC3_PRIVACY,'generic.3 (same day, review comment check) follows');assert.deepEqual(day.collection,c);
+ const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,m.GENERIC4_PRIVACY,'generic.3 and .4 (same day) follow');assert.deepEqual(day.collection,c);
  // the signup privacy acknowledgement hash covers the new collection notice
  legal.catalog=now=>LegalDocumentsService.prototype.catalog.call(legal,now||new Date('2026-11-23T12:00:00+09:00'));
- const v=legal.signup().versions.privacy;assert.match(v,/^2026-11-23\.generic\.3:[0-9a-f]{64}$/);
+ const v=legal.signup().versions.privacy;assert.match(v,/^2026-11-23\.generic\.4:[0-9a-f]{64}$/);
  assert.deepEqual(legal.consents({policyVersions:legal.signup().versions,marketing:false})[1].document_snapshot.collection,c);
 });
 test('2026-11-23 generic.2 control: the checker flags the generic.1 text and the 2026-10-30.3 collection notice',()=>{
@@ -537,10 +538,38 @@ test('2026-11-23 generic.3: the review comment check (OpenAI) is named in 8, 16 
  assert.deepEqual(p.sections.map(s=>s.title),g2.sections.map(s=>s.title));
  p.sections.forEach((s,i)=>{if(!['8. ','16. ','17. '].some(n=>s.title.startsWith(n)))assert.deepEqual(s,g2.sections[i],s.title);});
  assert.ok(p.notice.startsWith(g2.notice)&&p.notice.includes('리뷰의 한마디'));
- const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,p);
+ const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,m.GENERIC4_PRIVACY,'same-day generic.4 follows');
  for(const k of ['terms','policy'])assert.deepEqual(day.documents[k],legal.catalog(new Date('2026-11-22T12:00:00+09:00')).documents[k],k+' unchanged');
 });
 test('2026-11-23 generic.3 control: the checker flags generic.2',()=>{
  const {GENERIC2_PRIVACY:g2}=require('../dist/src/platform/legal-documents');
  assert.deepEqual(reviewProblems(g2),['8 openai purpose','16 review items','16 transfer purpose','17 guest']);
+});
+
+// 2026-11-23 user decision ("10년 보관으로 하자"): AI request records, guest trial records and reviews are kept 10 years and deleted
+// earlier on withdrawal (members) or a deletion request → same-day generic.4 changing only 7, 16 and 17.
+const tenYearProblems=doc=>{const body=t=>doc.sections.find(s=>s.title.startsWith(t)).body,problems=[];
+ if(!body('7. ').includes('AI 사진 편집·체험의 요청 문구와 선택 옵션, 비회원 체험 기록(올린 사진·만든 사진·게시물)과 AI 사진 리뷰는 서비스 운영·품질 개선·부정 이용 대응·문의 대응을 위해 10년 보관하고, 회원은 탈퇴(위 회원 정보 기준)나 삭제 요청 시, 비회원은 삭제 요청(12조) 시 그보다 먼저 파기합니다.'))problems.push('7 ten years');
+ if(/암호화해 30일 보관/.test(body('7. '))||/암호화해 30일 보관/.test(body('17. ')))problems.push('30-day prompt retention');
+ if(!body('16. ').includes('요청 문구와 선택 옵션, 리뷰, 이용 횟수 기록의 보관은 7조를 따릅니다.'))problems.push('16 review retention');
+ if(/게시 후 30일이 지나면 삭제|7일 이내 삭제/.test(body('17. '))||!body('17. ').includes('7조에 따라 10년 보관하고, 삭제를 요청하면(12조) 그보다 먼저 파기합니다.'))problems.push('17 guest retention');
+ return problems;};
+test('2026-11-23 generic.4: 10-year retention of AI request/trial/review records in 7, 16 and 17; nothing else changes',()=>{
+ const m=require('../dist/src/platform/legal-documents'),{GENERIC3_PRIVACY:g3,GENERIC4_PRIVACY:p}=m,legal=new LegalDocumentsService();
+ assert.equal(p.version,'2026-11-23.generic.4');for(const k of ['status','publishedAt','effectiveAt','updatedAt'])assert.equal(p[k],g3[k],k);
+ assert.deepEqual(tenYearProblems(p),[]);assert.deepEqual(genericProblems(p),[]);assert.deepEqual(reviewProblems(p),[]);
+ assert.deepEqual(p.sections.map(s=>[s.title,s.links]),g3.sections.map(s=>[s.title,s.links]));
+ p.sections.forEach((s,i)=>{if(!['7. ','16. ','17. '].some(n=>s.title.startsWith(n)))assert.deepEqual(s,g3.sections[i],s.title);else assert.notEqual(s.body,g3.sections[i].body,s.title);});
+ // 12 (where a guest asks for deletion) names the privacy officer's email/phone for people who cannot sign in
+ assert.match(p.sections.find(s=>s.title.startsWith('12. ')).body,/로그인이 어려운 경우에는 개인정보 보호책임자/);
+ assert.ok(p.notice.startsWith(g3.notice)&&p.notice.includes('10년'));
+ assert.match(p.sections.find(s=>s.title.startsWith('14. ')).body,/2026년 11월 23일부터 적용/);
+ const day=legal.catalog(new Date('2026-11-23T00:00:00+09:00'));assert.deepEqual(day.documents.privacy,p);
+ assert.equal(legal.catalog(new Date('2026-11-22T23:59:00+09:00')).documents.privacy.version,'2026-11-22.x-ads.1');
+ for(const k of ['terms','policy'])assert.deepEqual(day.documents[k],legal.catalog(new Date('2026-11-22T12:00:00+09:00')).documents[k],k+' unchanged');
+ assert.deepEqual(day.collection,m.SIGNUP_COLLECTION);
+});
+test('2026-11-23 generic.4 control: the checker flags generic.3',()=>{
+ const {GENERIC3_PRIVACY:g3}=require('../dist/src/platform/legal-documents');
+ assert.deepEqual(tenYearProblems(g3),['7 ten years','30-day prompt retention','16 review retention','17 guest retention']);
 });

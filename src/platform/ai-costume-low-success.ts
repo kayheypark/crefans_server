@@ -7,6 +7,7 @@ import {ConfigService} from '@nestjs/config';
 import {PaymentProvider} from './payment-provider';
 import {canonicalCostumeId} from './ai-photo-costume-references';
 import {dateOnly} from './http';
+import {aiRecordExpiry} from './ai-record-retention';
 
 export const LOW_SUCCESS_SETTING='ai-costume-low-success';
 export const LOW_SUCCESS_RULE={windowDays:14,minAttempts:5,thresholds:{tag:0.3,untag:0.5}} as const;
@@ -14,7 +15,7 @@ export const LOW_SUCCESS_RULE={windowDays:14,minAttempts:5,thresholds:{tag:0.3,u
 export const LOW_SUCCESS_INITIAL_IDS:readonly string[]=['4298dc','b516a6','752866','9e6184','6ee320','313a28','105dc8'];
 /** Same codes the costume fit review counts as policy failures (ai-costume-review.ts). */
 export const POLICY_BLOCK_CODES=new Set(['PROVIDER_OUTPUT_BLOCKED','OUTPUT_MATERIAL_BLOCKED','OUTPUT_BLOCKED_LIMIT','UNSAFE_OUTPUT']);
-const RECORD_DAYS=30,DAY=86400000,RUN_HOUR_KST=5;
+const DAY=86400000,RUN_HOUR_KST=5;
 type Stats=Record<string,{attempts:number;succeeded:number}>;
 
 function idList(value:unknown):string[]|undefined{
@@ -37,10 +38,10 @@ export function lowSuccessIds(previous:readonly string[],stats:Stats){
  }
  return [...ids].sort();
 }
-/** Records created in the last windowDays: every record expires RECORD_DAYS after it was written. */
+/** Records created in the last windowDays: every record expires a fixed retention after it was written (aiRecordExpiry). */
 export async function costumeStats(db:any,decrypt:(value:string)=>string,now:Date){
  const stats:Stats={};let unreadable=0,cursor:string|undefined;
- const where={expires_at:{gt:new Date(+now+(RECORD_DAYS-LOW_SUCCESS_RULE.windowDays)*DAY)}};
+ const where={expires_at:{gt:aiRecordExpiry(+now-LOW_SUCCESS_RULE.windowDays*DAY)}};
  for(;;){
   const rows=await db.aiPhotoFailureDetail.findMany({where,select:{request_id:true,payload_encrypted:true},orderBy:{request_id:'asc'},...(cursor?{cursor:{request_id:cursor},skip:1}:{}),take:500});
   if(!rows.length)break;cursor=rows[rows.length-1].request_id;

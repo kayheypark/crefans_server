@@ -6,6 +6,7 @@ import {PaymentProvider} from './payment-provider';
 import {can} from './admin-permissions';
 import {presetUsageKeys} from './ai-preset-usage';
 import {CostumeReviewTarget,queueCostumeFailure} from './ai-costume-review';
+import {aiRecordExpiry} from './ai-record-retention';
 
 export type AiFailureTrace={requestId:string;actorId?:string;selectedModel?:string;selectedUnits?:0.5|1|2;selectedProvider?:string;sequence?:number;stage:string;provider:string;providerCode?:string;providerRequestId?:string;providerStatus?:number;referenceImages?:number;costumeIds?:string[];estimatedMilliUsd?:number;costumeReview?:CostumeReviewTarget;approvedCostumeSha256?:string};
 export const aiFailureTrace=new AsyncLocalStorage<AiFailureTrace>();
@@ -17,11 +18,12 @@ export function diagnosticPrompt(value:unknown){
 }
 /** The chosen options of one AI photo request, masked like the prompt (shared by failure and success records). */
 function requestOptions(input:any){const options:Record<string,unknown>={};for(const k of ['mode','style','kind','editKinds','targetGender','costumeIds','libraryIds','backgroundId','aspectRatio','generationMethod']){const v=input?.[k];if(typeof v==='string')options[k]=diagnosticPrompt(v).slice(0,300);else if(Array.isArray(v))options[k]=v.filter(x=>typeof x==='string').map(x=>diagnosticPrompt(x).slice(0,80)).slice(0,14);}const presets=presetUsageKeys(input);if(presets.length)options.presets=presets;return options;}
-/** 2026-11-16 user decision: successful requests are kept too (prompt + options, encrypted, 30 days, same table and console view as
- * failures) so operators can review what members and guests asked for. Never blocks or changes the successful response. */
+/** 2026-11-16 user decision: successful requests are kept too (prompt + options, encrypted, same table and console view as
+ * failures) so operators can review what members and guests asked for. Never blocks or changes the successful response.
+ * 2026-11-23: kept 10 years (ai-record-retention.ts), deleted earlier with the member's account (member-purge.ts). */
 export async function recordAiRequest(db:any,config:ConfigService,input:any,trace:AiFailureTrace,result:{count:number;targetId?:string}){
  try{const payload={...trace,outcome:'succeeded',count:result.count,targetId:result.targetId,prompt:diagnosticPrompt(input?.prompt),options:requestOptions(input)};
-  await db.aiPhotoFailureDetail.create({data:{request_id:trace.requestId,payload_encrypted:new PaymentProvider(config).encrypt(JSON.stringify(payload)),expires_at:new Date(Date.now()+30*86400000)}});}
+  await db.aiPhotoFailureDetail.create({data:{request_id:trace.requestId,payload_encrypted:new PaymentProvider(config).encrypt(JSON.stringify(payload)),expires_at:aiRecordExpiry(),actor_id:trace.actorId??null}});}
  catch{console.error(JSON.stringify({event:'ai-photo.request_persist_failed',requestId:trace.requestId}));}
 }
 export async function recordAiFailure(db:any,config:ConfigService,sub:string,input:any,error:any,trace:AiFailureTrace,started:number){
@@ -34,7 +36,7 @@ export async function recordAiFailure(db:any,config:ConfigService,sub:string,inp
  try{
   const payload={...trace,outcome:'failed',errorCode:code,prompt:diagnosticPrompt(input?.prompt),options:requestOptions(input)};
   const encrypted=new PaymentProvider(config).encrypt(JSON.stringify(payload));
-  await db.$transaction(async(tx:any)=>{await tx.platformAuditLog.create({data:row});await tx.aiPhotoFailureDetail.create({data:{request_id:trace.requestId,payload_encrypted:encrypted,expires_at:new Date(Date.now()+30*86400000)}});});
+  await db.$transaction(async(tx:any)=>{await tx.platformAuditLog.create({data:row});await tx.aiPhotoFailureDetail.create({data:{request_id:trace.requestId,payload_encrypted:encrypted,expires_at:aiRecordExpiry(),actor_id:sub}});});
  }catch{
   // Failure logging must not replace the original error or change quota/refund behavior.
   console.error(JSON.stringify({event:'ai-photo.failure_persist_failed',requestId:trace.requestId}));

@@ -2059,7 +2059,10 @@ model AiPhotoFailureDetail {
  request_id String @id @db.VarChar(36)
  payload_encrypted String @db.LongText
  expires_at DateTime @db.DateTime(3)
+ // Member or guest id that made the request (member purge deletes by it). NULL = older rows with no matching audit event.
+ actor_id String? @db.VarChar(191)
  @@index([expires_at])
+ @@index([actor_id])
  @@map("ai_photo_failure_details")
 }
 

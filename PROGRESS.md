@@ -1,3 +1,13 @@
+## 2026-11-23 AI 요청 기록·비회원 체험 기록·리뷰 10년 보관 + 처리방침 generic.4 (feat/retain-ai-trial-records) — dev까지, 운영·devbox 배포 안 함
+
+- 사용자 결정(2026-11-23): "AI 체험 기록과 리뷰는 무제한으로 보관. 운영 콘솔에서 쓰이니까 무제한 가질 수 있음. 처리방침은 범용 문구로." → 같은 날 변경 "10년 보관으로 하자".
+- 코드(`ai-record-retention.ts`, 만든 날부터 달력 10년): ai_photo_failure_details 새 행 expires_at=+10년·actor_id 저장(정리 작업 pruneAiFailureDetails는 그대로 돎), 비회원 체험 게시물 30일→10년(expireGuestPosts), 미사용·삭제 게시물의 비회원 사진은 미디어 정리에서 10년 동안 제외(jobs cleanup NOT 조건), 리뷰 10년 정리 신설(pruneAiReviews). 성공률 낮음 배치는 expires_at으로 생성 시각을 역산하므로 aiRecordExpiry 기준으로 맞춤(14일 창 그대로).
+- 마이그레이션 20261124010000: actor_id 컬럼+인덱스, 같은 request_id의 ai-photo.succeeded/failed 감사 이벤트로 actor_id 채움, 기존 행 expires_at을 (expires−30일)+10년으로(2030 이전 행만, 재실행 무변화). 배포 순서: 마이그레이션 적용 후 새 이미지까지 사이에 옛 코드가 쓴 행은 30일 만기로 남음(짧게).
+- 회원 파기(purgeMember, 탈퇴 30일·운영자 즉시 삭제 공통): 본인 actor_id 요청 기록과 본인 리뷰, guest.claimed로 연결한 체험의 요청 기록·리뷰도 삭제. 발견: 감사 메타데이터 허용 목록에 guest 키가 없어 guest.claimed에 체험 id가 저장되지 않았음(콘솔 체험 '연결됨' 표시도 동작 안 함) → audit.ts에 'guest' 추가. 이전 연결 건은 찾을 수 없음.
+- 처리방침 generic.4(같은 날 공개·시행): 7조 운영 기록 문장, 16항 보관 문장, 17항 보유 기간·요청 문구 보관 문장만 교체, notice 한 문장 추가. 비회원 삭제 요청 경로 = 12조 개인정보 보호책임자 이메일·전화(비회원은 문의하기 불가, 운영 콘솔 체험 삭제 기능 없음 → 수동 처리).
+- 검증(맥, 2026-11-23 17:xx KST, worktree npm ci+prisma generate, npm run build 0, e2e DB 3307): 신규 platform-ai-record-retention 7/7(10년 직전 유지·직후 파기, 31일 비회원 게시물·사진 유지, 회원 고아 사진은 유예 후 정리 대조, 회원 파기), dist 변이(30일 규칙·NOT 제거·파기 삭제 제거) 시 5건 실패 확인 후 복구 7/7. platform-legal 49/49(generic.4 + generic.3 대조), ai-costume-low-success 6, jobs 4, ai-photo 60, guest 16, member-erase 4, member-entry-source 2, ai-photo-review 10, franchise-costume 6 통과. platform-audit 8/10 — 실패 2건(API watchdog)은 origin/dev 기준선에서도 같은 2건. 마이그레이션 UPDATE는 표본 2행으로 확인(감사 일치 actor 채움, expires 2036-11-20, 2회 실행 동일).
+- 미결정·확인 필요: 이미 30일 안내로 받은 기존 비회원 기록에도 10년을 적용하는 점과 체험 동의 판(GUEST_CONSENT_VERSION, 동의 문구가 '17항에 동의')을 올릴지 — 사용자 결정. 감사 기록(체험 시작·생성 이벤트)은 감사 기록 기준(2년, AUDIT_RETENTION_DAYS)을 따르므로 2년 뒤 콘솔 체험 목록에서 빠질 수 있음.
+
 ## 2026-11-23 AI 사진 리뷰 개편: 노출 2회·보상 차등·한마디 품질 검사·기본값 기록 (feat/review-reward-tiers) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 결정(2026-11-23): 노출은 실제 AI 생성 성공 2회 이후 하루 1회(회원·비회원 동일). 성공 근거 = medias.metadata의 aiGenerated + aiModel 있음 + croppedFrom·watermark 없음(ai-photo.ts edit 저장 메타; 자르기는 메타를 복사하고 croppedFrom 추가, 워터마크 사본은 aiModel 없음, 업로드는 aiGenerated 없음). 삭제된 사진도 성공으로 셈.
