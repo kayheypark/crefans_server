@@ -24,6 +24,7 @@ import {assertReferralCode,linkReferralSignup,referralCodeInput,referralOn,REFER
 import {recordFunnelStep} from './funnel-stats';
 import {sendXConversion,X_EVENT_SIGNUP} from './x-conversions';
 import {recordMemberEntrySource} from './member-entry-source';
+import {linkRejoinedMember} from './member-rejoin';
 // Sign-in accepts any value a past contract could have stored (reset allowed up to 256 characters).
 const signInPassword=(value:unknown)=>{if(typeof value!=='string'||!value||value.length>256)reject(400,'INVALID_INPUT','입력값을 확인해주세요.');return value as string;};
 @Injectable()
@@ -89,6 +90,8 @@ export class PlatformAuthService {
        if(proof.adult_verified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 가입할 수 있습니다.');
        const consumed=await tx.identityProof.updateMany({where:{id:proof.id,consumed_at:null},data:{consumed_at:new Date()}});if(consumed.count!==1)reject(409,'PROOF_USED','사용된 본인인증입니다.');
        identity_hash=proof.identity_hash;verifiedName=text(proof.verified_name,80);
+       // Only accounts that have not withdrawn hold a CI (withdrawal releases it, member-rejoin.ts); one account per person.
+       if(await tx.member.findUnique({where:{identity_hash},select:{id:true}}))reject(409,'IDENTITY_IN_USE','이미 가입한 본인인증 정보입니다.');
      }
      const consents=this.legal.consents(input);const member=await tx.member.create({data:{id:randomUUID(),email,password_hash,name:verifiedName,nickname,preferred_username:await availableSignupHandle(tx),email_verified:true,status:'CONFIRMED',identity_hash}});memberId=member.id;
      // A console invite revoked after the check above must not still let this email in.
@@ -96,6 +99,8 @@ export class PlatformAuthService {
      if(referred&&!await linkReferralSignup(tx,input.referralCode,member.id))reject(400,'INVALID_REFERRAL','초대 링크를 확인해주세요.');
      if(referred)await tx.memberConsent.create({data:{member_id:member.id,kind:REFERRAL_DISCLOSURE_KIND,document_id:`code:referral-disclosure:${REFERRAL_DISCLOSURE.version}`,document_snapshot:{...REFERRAL_DISCLOSURE}}});
      if(this.phones?.enabled())await this.phones.attachSignup(tx,email,input,member.id);
+     // 2026-11-24 user decision: a withdrawn person signing up again gets a new account, linked for one-time rewards.
+     await linkRejoinedMember(tx,member.id);
      if(this.config.get('BEAN_LEDGER_ENABLED')==='true')await ensureBeanWallet(tx,member.id);
      // 2026-11-23 user decision (가입 시 첫 유입 utm 저장): the tab's first visit, validated; invalid values are dropped.
      await recordMemberEntrySource(tx,member.id,input.source);
@@ -103,6 +108,10 @@ export class PlatformAuthService {
      await tx.memberConsent.createMany({data:consents.filter(c=>c.kind!=='marketing').map(c=>({...c,member_id:member.id}))});if(input.marketing===true)await recordMarketingChoice(tx,member.id,true,'signup',this.legal.signup().documents.marketing,new Date(),marketingRewardOn(this.config));await tx.signupChallenge.delete({where:{email}});await enqueueOperation(tx,'member.signup',{memberId:member.id},`member.signup:${member.id}`);
      // 2026-11-18: informational welcome mail, queued once per member and sent later by the member-notices job.
      if(welcomeMailEnabled(this.config))await enqueueWelcome(tx,member.id);
+   }).catch((error:any)=>{
+     // Two signups racing for the same value: the unique constraint decides, the loser gets the usual answer instead of a 500.
+     if(error?.code==='P2002'){const target=String(error?.meta?.target||'');if(target.includes('email'))reject(409,'EMAIL_IN_USE','이미 가입한 이메일입니다.');if(target.includes('identity'))reject(409,'IDENTITY_IN_USE','이미 가입한 본인인증 정보입니다.');if(target.includes('phone'))reject(409,'PHONE_IN_USE','이미 다른 계정에서 확인한 번호예요.');}
+     throw error;
    });await recordFunnelStep(this.db,'signup_completed');
    // 2026-11-21 user request: X Conversion API sign-up (hashed email only; skipped without X_PIXEL_TOKEN).
    void sendXConversion({eventId:X_EVENT_SIGNUP,conversionId:'signup-'+memberId,email,eventSourceUrl:'https://crefans.com/signup'});
