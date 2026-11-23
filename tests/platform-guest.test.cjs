@@ -490,7 +490,7 @@ test('caption polish over the routes: shares the daily buckets, harmful or faile
   await assert.rejects(controller.caption({title:'내 제목',body:'나쁜말 본문'},{user:{sub:member}}),code('CAPTION_TEXT_BLOCKED'));
   const before=await funnel();
   await assert.rejects(guestController.caption(g.req,{title:'나쁜말 제목'}),code('CAPTION_TEXT_BLOCKED'));assert.equal(await funnel(),before,'a refused polish is not counted');
-  await assert.rejects(controller.caption({body:'가'.repeat(301)},{user:{sub:member}}),code('CAPTION_TEXT_TOO_LONG'));
+  await assert.rejects(controller.caption({body:'가'.repeat(2001)},{user:{sub:member}}),code('CAPTION_TEXT_TOO_LONG'));
   captions.fetcher=async()=>{throw new Error('down');};
   await assert.rejects(controller.caption({title:'내 제목'},{user:{sub:member}}),code('CAPTION_UNAVAILABLE'));
  }finally{captions.fetcher=fetcher;}
