@@ -4,6 +4,27 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "d6a3c9": "chainsaw-denji",
+ "1f03a5": "chainsaw-makima",
+ "f02eb4": "chainsaw-aki",
+ "3e1ea0": "chainsaw-power",
+ "4a4659": "chainsaw-kobeni",
+ "c5f000": "chainsaw-himeno",
+ "112a97": "chainsaw-reze",
+ "32f5cf": "chainsaw-kishibe",
+ "9a35b3": "chainsaw-arai",
+ "34885b": "chainsaw-angel",
+ "b3c2aa": "chainsaw-akane",
+ "41ac7a": "chainsaw-pochita",
+ "ea4443": "chainsaw-beam",
+ "180a30": "chainsaw-violence",
+ "a2fc74": "chainsaw-spider",
+ "ebbaf6": "chainsaw-samurai",
+ "79c0cb": "chainsaw-transformed-denji",
+ "ae7cc0": "chainsaw-vice",
+ "ee6939": "chainsaw-nomo",
+ "6e0c03": "chainsaw-mystery",
+ "36cae9": "chainsaw-typhoon",
  "773106": "maid",
  "80974e": "sailor",
  "ffb58f": "gothic",
@@ -373,6 +394,18 @@ export const HIDDEN_COSTUME_IDS=new Set<string>();
 // Most asset names use the English character name after the franchise prefix.
 // These entries restore localized names, punctuation, and names of original outfits.
 const COSTUME_ENGLISH_NAMES:Record<string,string>={
+ 'chainsaw-aki':'Aki Hayakawa',
+ 'chainsaw-kobeni':'Kobeni Higashiyama',
+ 'chainsaw-angel':'Angel Devil',
+ 'chainsaw-arai':'Hirokazu Arai',
+ 'chainsaw-akane':'Akane Sawatari',
+ 'chainsaw-violence':'Violence Fiend',
+ 'chainsaw-spider':'Spider Devil',
+ 'chainsaw-samurai':'Samurai Sword',
+ 'chainsaw-transformed-denji':'Chainsaw Man',
+ 'chainsaw-vice':'Public Safety Division 2 Vice Captain',
+ 'chainsaw-mystery':'Mysterious Man',
+ 'chainsaw-typhoon':'Typhoon Devil',
  maid:'Ribbon Maid',
  sailor:'Sailor Costume',
  gothic:'Gothic Off-Shoulder Dress',
@@ -463,7 +496,7 @@ export function costumeReferenceIds(value:unknown,kinds:string[],style:string):s
 // so photos made with them cannot be used commercially — posts with them take no bean tips and stay fully public.
 // Categories follow the front catalog (lib/crefans/ai-photo-costumes.ts); the asset file prefix identifies the work.
 const GENERAL_COSTUME_ASSETS=new Set(['maid','sailor','gothic','mage','cyber','idol','cheer','beach']);
-const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',genshin:'genshin',blue:'bluearchive'};
+const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
 /** Catalog category of a costume ID; an asset with an unknown prefix counts as a franchise costume (never as 'general'). */
 export function costumeCategory(id:string):string|undefined{
  const canonical=canonicalId(id);if(!canonical)return undefined;const asset=COSTUME_ASSETS[canonical];

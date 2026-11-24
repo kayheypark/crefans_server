@@ -149,7 +149,7 @@ test('cosplay complete look sends original plus guide and allows explicitly requ
 
 test('catalog reference images: real selected bytes reach both moderation and edit in order; other edits stay intact',async()=>{
  const {AI_PHOTO_COSTUME_IDS,readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
- assert.equal(AI_PHOTO_COSTUME_IDS.length,353);
+ assert.equal(AI_PHOTO_COSTUME_IDS.length,374);
  for(const id of AI_PHOTO_COSTUME_IDS){const bytes=await readCostumeReference(id),m=await sharp(bytes).metadata();assert.equal(m.format,'webp');assert.equal(m.width,512);assert.equal(m.height,512);}
  const user=await makeCreator('airef_'+tag);await db.aiPhotoGrant.create({data:{creator_user_id:user,reason:'테스트 허용'}});const id=await media(user);
  reset();const ids=['80bdd0','29581e'],prompt='의상 참조 사진 1의 코디를 적용해줘. 흰 스튜디오';
@@ -315,7 +315,7 @@ test('attempt start is persisted while provider is pending; incomplete old attem
 
 test('six-character costume IDs map to identical assets and normalize legacy aliases before duplicates',async()=>{
  const {AI_PHOTO_COSTUME_IDS,costumeReferenceIds,readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
- assert.equal(AI_PHOTO_COSTUME_IDS.length,353);assert.equal(new Set(AI_PHOTO_COSTUME_IDS).size,353);for(const id of AI_PHOTO_COSTUME_IDS)assert.match(id,/^[a-f0-9]{6}$/);
+ assert.equal(AI_PHOTO_COSTUME_IDS.length,374);assert.equal(new Set(AI_PHOTO_COSTUME_IDS).size,374);for(const id of AI_PHOTO_COSTUME_IDS)assert.match(id,/^[a-f0-9]{6}$/);
  const mapping={"maid": "773106", "sailor": "80974e", "gothic": "ffb58f", "mage": "666147", "cyber": "b4bf5d", "idol": "e614f6", "cheer": "190513", "beach": "ab36e8", "nikke-rapi": "313a28", "nikke-anis": "1947f3", "nikke-helm": "173f1e", "nikke-noir": "ce1f18", "overwatch-dva": "70219a", "overwatch-mercy": "7281fe", "overwatch-widow": "8971c9", "overwatch-ashe": "9a01b2", "diablo-sorcerer": "da6901", "diablo-necromancer": "87ad51", "diablo-rogue": "72db9a", "diablo-barbarian": "b3bfdd", "aot-scout": "1a73b4", "aot-captain": "3e20e3", "aot-police": "556b2b", "aot-final": "8f1113", "demon-giyu": "c65204", "demon-shinobu": "9e6184", "demon-rengoku": "8d3d3e", "demon-mitsuri": "6ee320", "jjk-gojo": "07c722", "jjk-nanami": "edf3b8", "jjk-geto": "6c9ecb", "jjk-toji": "a77dd5", "genshin-raiden": "b516a6", "genshin-jean": "752866", "genshin-zhongli": "2056e8", "genshin-diluc": "d69be9", "blue-shiroko": "80bdd0", "blue-hoshino": "4298dc", "blue-yuuka": "c7289e", "blue-aris": "29581e"};
  const {HIDDEN_COSTUME_IDS}=require('../dist/src/platform/ai-photo-costume-references');
  for(const [old,id] of Object.entries(mapping)){if(HIDDEN_COSTUME_IDS.has(id)){assert.throws(()=>costumeReferenceIds([old],['outfit'],'cosplay'),code('COSTUME_UNAVAILABLE'));continue;}assert.deepEqual(costumeReferenceIds([old],['outfit'],'cosplay'),[id]);assert.deepEqual(costumeReferenceIds([id],['outfit'],'cosplay'),[id]);assert.deepEqual(await readCostumeReference(id),await readCostumeReference(old));assert.throws(()=>costumeReferenceIds([old,id],['outfit'],'cosplay'),code('INVALID_COSTUME_REFERENCES'));}
@@ -487,6 +487,24 @@ test('approved composite uses the member or guest original, then shared base, th
  reset();
  await assert.rejects(photos.edit(visitor,compositeRequest(ownId),undefined,{ipHash:'composite-'+tag}),code('MEDIA_NOT_FOUND'));
  assert.equal(calls.length,0);
+});
+
+test('approved Beam wear reference reaches the provider as the second image',async()=>{
+ const id='ea4443';
+ const {readCostumeCompositeBase}=require('../dist/src/platform/ai-photo-composite-bases');
+ const {readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
+ const owner=await makeCreator('beam_ref_'+tag),source=await media(owner);
+ const request={...compositeRequest(source),kind:'outfit',editKinds:undefined,costumeIds:[id],prompt:'의상 참조 사진 1의 코디를 적용해줘.'};
+ const shared=await readCostumeCompositeBase(id,request.prompt,false);
+ assert.ok(shared);
+ assert.notDeepEqual(shared,await readCostumeReference(id));
+ assert.equal(await readCostumeCompositeBase(id,floorPose,true),null);
+ reset();
+ await photos.edit(owner,request);
+ const edit=calls.find(entry=>entry.kind==='edit');
+ const original=await sharp(fs.readFileSync(path.join(mediaRoot,source))).rotate().png().toBuffer();
+ assert.deepEqual(edit.images.map(item=>item.bytes),[original,shared]);
+ assert.match(edit.fields.prompt,/Keep the pose and framing from image 1/);
 });
 
 test('outfit-only composite explicitly keeps the original pose and framing',async t=>{
