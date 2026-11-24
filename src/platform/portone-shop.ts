@@ -1,0 +1,37 @@
+import {reject} from './http';
+
+const storeId = 'store-28da80c7-42d0-431b-aed4-6a84483ede0e';
+const channelKey = 'channel-key-f8aa24a4-473f-410e-ae42-4a6d88690759';
+const productId = 'a3e3752b-e807-4278-9a0a-df225d82ed52';
+export const portOneShopProduct = (p:{id:string;quantity:number;amount:number}) =>
+  Boolean(process.env.PORTONE_API_SECRET) && p.id === productId && p.quantity === 10 && p.amount === 2200;
+
+async function request(id:string, suffix='', body?:Record<string,unknown>) {
+  const secret=process.env.PORTONE_API_SECRET;
+  if (!secret) reject(503,'PAYMENT_CONFIGURATION_ERROR','결제 서버 설정을 확인해주세요.');
+  const url=new URL('/payments/'+encodeURIComponent(id)+suffix,'https://api.portone.io');
+  if (!body) url.searchParams.set('storeId',storeId);
+  const res=await fetch(url,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(10000),
+    headers:{Authorization:'PortOne '+secret,'Content-Type':'application/json'},
+    ...(body?{body:JSON.stringify({storeId,...body})}:{})});
+  if (!res.ok) reject(503,'PAYMENT_UNCERTAIN','결제 결과를 확인 중입니다. 같은 주문으로 다시 확인해주세요.');
+  return res;
+}
+export async function portOneWindow(o:{id:string;name:string;amount:number}){
+  await request(o.id,'/pre-register',{totalAmount:o.amount,currency:'KRW'});
+  return {provider:'portone',storeId,channelKey,orderId:o.id,orderName:o.name,amount:o.amount};
+}
+export async function portOneLookup(o:{id:string;amount:number}){
+  const p=await (await request(o.id)).json();
+  if(p.id!==o.id||p.storeId!==storeId||p.channel?.key!==channelKey||p.channel?.pgProvider!=='INICIS_V2'||
+    p.channel?.pgMerchantId!=='MOI9447864'||p.currency!=='KRW'||p.amount?.total!==o.amount||
+    p.method?.type!=='PaymentMethodCard'||!Number.isSafeInteger(p.amount.cancelled)||p.amount.cancelled<0||p.amount.cancelled>o.amount)
+    reject(503,'PAYMENT_UNCERTAIN','주문과 결제 정보를 확인 중입니다.');
+  const status=({PAID:'DONE',CANCELLED:'CANCELED',PARTIAL_CANCELLED:'PARTIAL_CANCELED',FAILED:'ABORTED'} as Record<string,string>)[p.status];
+  return {status,orderId:p.id,paymentKey:p.id,approvedAt:p.paidAt,currency:p.currency,
+    totalAmount:o.amount,balanceAmount:o.amount-p.amount.cancelled,method:'카드'};
+}
+export async function portOneRefund(o:{id:string;amount:number;refund_amount:number}){
+  await request(o.id,'/cancel',{reason:'AI 이용권 잔여 횟수 환불',amount:o.refund_amount,currentCancellableAmount:o.amount});
+  return portOneLookup(o);
+}
