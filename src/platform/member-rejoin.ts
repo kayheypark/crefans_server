@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 import {createHash,randomUUID} from 'crypto';
 import {appendAudit} from './audit';
 import {digest} from '../auth/local/credentials';
@@ -55,6 +56,7 @@ export async function linkRejoinedMember(tx:any,id:string){
  const prior=await previousAccounts(tx,id),now=Date.now();
  const used=(await tx.authRateBucket.findMany({where:{id:{in:prior.map(p=>aiPhotoUsageId(p,now))}},select:{count:true}})).reduce((n:number,b:any)=>n+b.count,0);
  if(used>0){const day=Math.floor(now/86400000);await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at,quota_generation) VALUES (${aiPhotoUsageId(id,now)},${used},${new Date((day+1)*86400000)},${randomUUID()}) ON DUPLICATE KEY UPDATE count=GREATEST(count,${used})`;}
+ if(used>0)await refreshMemberBalance(tx,id,['daily'],new Date(now));
  await appendAudit(tx,{category:'auth',action:'member.rejoined',entityId:id,data:{memberId:id,targetId:root}});
  await inheritSuspension(tx,id,prior);
  return root;

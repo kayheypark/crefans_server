@@ -115,7 +115,12 @@ export class PlatformAdminController{
  @Get('members/:id/ai-credits') @Permit(['members','view']) aiCredits(@Param('id') id:string,@Req() req:any){return listAiCreditGrants(this.service.db,req.admin,id);}
  @Post('members/:id/ai-credits') @Permit(['members','update']) grantAiCredits(@Param('id') id:string,@Body() body:any,@Req() req:any){return grantAiCredits(this.service.db,req.admin,id,body);}
  @Post('members/:id/ai-credits/:grantId/revoke') @Permit(['members','update']) revokeAiCredits(@Param('id') id:string,@Param('grantId') grantId:string,@Body() body:any,@Req() req:any){return revokeAiCredits(this.service.db,req.admin,id,grantId,body);}
- @Get('members') @Permit(['members','view']) members(@Query() query:any){return adminMembers(this.service.db,query,phone=>memberPhoneHash(this.config,phone));}
+ @Get('members') @Permit(['members','view']) members(@Query() query:any){
+  return adminMembers(this.service.db,query,phone=>memberPhoneHash(this.config,phone),aiPhotoConfig(this.config).perDay);
+ }
+ @Post('members/:id/ai-photo-quota-reset') @Permit(['members','update']) resetFanAiPhotoQuota(@Param('id') id:string,@Body() body:any,@Req() req:any){
+  return resetAiPhotoQuota(this.service.db,req.admin,id,body,'fan');
+ }
  // 2026-11-18 user decision (별도 권한 + 사유 + 감사): SUPER_ADMIN only, a 5-200 char reason in the POST body (never in the URL),
  // never cached, 20 reveals/hour per operator, each reveal audited (who, whose, reason hash) without the number itself.
  @Post('members/:id/phone') @HttpCode(200) @Permit('super') @Header('Cache-Control','private, no-store') async memberPhone(@Param('id') id:string,@Body() body:any,@Req() req:any){const reason=typeof body?.reason==='string'?body.reason.trim():'';if(reason.length<5||reason.length>200)reject(400,'REVEAL_REASON_REQUIRED','열람 사유를 5자 이상 200자 이하로 입력해주세요.');await this.limiter.limit('admin-phone-reveal:'+req.admin.id,20,3600);const row=await this.service.db.memberPhone.findUnique({where:{member_id:id}});if(!row?.phone_encrypted)reject(404,'PHONE_NOT_KEPT','보관된 휴대폰 번호가 없습니다.');const phone=new PaymentProvider(this.config).decrypt(row.phone_encrypted);await appendAudit(this.service.db,{category:'admin',action:'admin.member_phone_revealed',entityId:id,data:{changedBy:req.admin.id,after:{status:'revealed',contentHash:contentDigest(reason)}}});return{phone:`${phone.slice(0,3)}-${phone.slice(3,7)}-${phone.slice(7)}`};}

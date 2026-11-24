@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 // Storable AI photo reset tickets (2026-11-13 user decisions): operators grant N tickets to an allow-listed creator with a reason;
 // each batch expires 30 days after granting. The creator spends one at any time (no daily cap) to clear today's usage, as long as
 // something was used today. The oldest-expiring batch is used first. The service-wide daily cap (ai-photo:total) still applies.
@@ -74,6 +75,7 @@ export async function useAiPhotoTicket(db:PrismaClient,creatorId:string){
   if(!t)reject(409,'NO_TICKET','사용할 수 있는 리셋권이 없어요.');
   await tx.aiPhotoResetTicket.update({where:{id:t.id},data:{remaining:{decrement:1}}});
   await tx.authRateBucket.deleteMany({where:{id:aiPhotoUsageId(creatorId)}});
+  await refreshMemberBalance(tx,creatorId,['daily']);
   await tx.aiPhotoResetTicketUse.create({data:{id:randomUUID(),ticket_id:t.id,creator_user_id:creatorId,used_before:used}});
   await tx.aiPhotoGrantChange.create({data:{creator_user_id:creatorId,action:'ticket_used',reason:`크리에이터가 리셋권 1장 사용(오늘 ${used}회 사용분 초기화)`,changed_by:null}});
   await appendAudit(tx,{category:'business',action:'studio.ai_photo_ticket_used',entityId:creatorId,data:{count:used,targetId:t.id}});

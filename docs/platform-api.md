@@ -188,7 +188,7 @@ HTTP 상태는 보존한다. 400 입력, 401 세션, 403 권한, 404 없음, 409
 | --- | --- | --- |
 | GET | /admin/me | 활성 관리자 본인 이름/역할, totp:{enabled,graceUntil,recoveryCodesLeft} |
 | GET | /admin/overview | 최소 운영 카운트·배치 최근 확인 |
-| GET | /admin/members | search/page 회원·크리에이터20개 조회, 비밀번호/본인인증 키 제외 |
+| GET | /admin/members | search/page 회원·크리에이터20개 조회, 비밀번호/본인인증 키 제외 회원별 보유콩과 AI 이용권 잔액 포함 |
 | GET | /admin/posts | search/page 게시물 메타데이터20개 조회, 보호 콘텐츠 본문/미디어 제외 |
 | GET | /admin/dashboard | ADMIN/SUPER_ADMIN; date=KST 기준일·days=7/30/90; 신규구독/갱신포함결제/총액/환불차감액, 전일비교, 빈날짜0추이, 현재잔여구독 |
 | GET | /admin/revenue | 매출·정산 조회 권한; from/to 한국 날짜 최대366일, 승인일 원장 합계·일별·크리에이터20명 page |
@@ -707,6 +707,7 @@ AI 이용권 구독형/횟수형 (2026-11-16 사용자 결정)
 | GET | /admin/ai-photo-grants/:creatorId/tickets | members.view: 기존 무료 리셋권 조회 |
 | POST | /admin/ai-photo-grants/:creatorId/tickets | members.update: 기존 무료 리셋권 지급 |
 | POST | /admin/ai-photo-grants/:creatorId/tickets/:ticketId/revoke | members.update: 기존 무료 리셋권 회수 |
+| POST | /admin/members/:id/ai-photo-quota-reset | members.update: 활성 일반 회원 한 명의 오늘 무료 횟수 초기화 |
 | POST | /admin/ai-photo-grants/:creatorId/quota-reset | members.update: 대상 무료 일일 횟수 초기화 |
 | POST | /admin/ai-photo-grants/quota-reset | members.update: 허용 대상 무료 일일 횟수 초기화 |
 | GET | /admin/funnel-stats | overview.view: 최근 14일(KST) AI 사진 체험 유입 단계별 횟수·합계. 개인 식별 정보 없는 집계(2026-11-18) |

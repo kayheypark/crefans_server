@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 // Studio AI photo editor allow-list (2026-11-08). Operators grant or revoke per creator with a reason;
 // the current list is ai_photo_grants, the full history ai_photo_grant_changes, and each change is audited in the same transaction.
 import {PrismaClient,Prisma} from '@prisma/client';
@@ -20,8 +21,8 @@ const nameOf=(actors:{id:string;name:string}[],id:string|null)=>id?(actors.find(
 // cap (ai-photo:total) is a cost guard and is not reset here.
 export const AI_PHOTO_RESET_ALL_PHRASE='전체 초기화';
 export const aiPhotoUsageId=(creatorId:string,now=Date.now())=>digest(`ai-photo:creator-day:${creatorId}:${Math.floor(now/86400000)}`);
-export async function usedToday(db:PrismaClient|Prisma.TransactionClient,creatorIds:string[]){
- const ids=new Map(creatorIds.map(id=>[aiPhotoUsageId(id),id]));if(!ids.size)return new Map<string,number>();
+export async function usedToday(db:PrismaClient|Prisma.TransactionClient,creatorIds:string[],now=Date.now()){
+ const ids=new Map(creatorIds.map(id=>[aiPhotoUsageId(id,now),id]));if(!ids.size)return new Map<string,number>();
  const rows=await db.authRateBucket.findMany({where:{id:{in:[...ids.keys()]}},select:{id:true,count:true}});
  return new Map(rows.map(r=>[ids.get(r.id)!,r.count]));
 }
@@ -83,19 +84,31 @@ export async function revokeAiPhoto(db:PrismaClient,admin:any,creatorId:string,i
  return{message:'AI 사진 편집 허용을 해제했습니다.'};
 }
 
-export async function resetAiPhotoQuota(db:PrismaClient,admin:any,creatorId:string,input:any){
+export async function resetAiPhotoQuota(db:PrismaClient,admin:any,memberId:string,input:any,scope:'grant'|'fan'='grant'){
  requirePermission(admin,'members','update');const reason=reasonOf(input?.reason);
- const handle=await db.$transaction(async tx=>{
-  await tx.$queryRaw`SELECT id FROM members WHERE id=${creatorId} FOR UPDATE`;
-  if(!await tx.aiPhotoGrant.findUnique({where:{creator_user_id:creatorId}}))reject(404,'GRANT_NOT_FOUND','허용 목록에 없는 크리에이터입니다. 목록을 새로 불러와주세요.');
-  const used=(await usedToday(tx,[creatorId])).get(creatorId)??0;
+ const name=await db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT id FROM members WHERE id=${memberId} FOR UPDATE`;
+  const creator=await tx.creator.findUnique({where:{user_id:memberId},select:{handle:true}});
+  let name=creator?'@'+creator.handle:'크리에이터';
+  if(scope==='fan'){
+   const member=await tx.member.findUnique({where:{id:memberId},select:{enabled:true,nickname:true}});
+   if(!member)reject(404,'MEMBER_NOT_FOUND','회원을 찾을 수 없습니다.');
+   if(!member.enabled)reject(409,'MEMBER_DISABLED','활성 회원의 횟수만 초기화할 수 있습니다.');
+   if(creator)reject(409,'FAN_REQUIRED','일반 회원의 횟수만 이 목록에서 초기화할 수 있습니다.');
+   name=member.nickname||'회원';
+  }else if(!await tx.aiPhotoGrant.findUnique({where:{creator_user_id:memberId}})){
+   reject(404,'GRANT_NOT_FOUND','허용 목록에 없는 크리에이터입니다. 목록을 새로 불러와주세요.');
+  }
+  const usageId=aiPhotoUsageId(memberId);
+  const used=(await tx.authRateBucket.findUnique({where:{id:usageId},select:{count:true}}))?.count??0;
   if(used<=0)reject(409,'NOTHING_TO_RESET','오늘 사용한 횟수가 없어 초기화할 것이 없습니다.');
-  await tx.authRateBucket.deleteMany({where:{id:aiPhotoUsageId(creatorId)}});
-  await tx.aiPhotoGrantChange.create({data:{creator_user_id:creatorId,action:'quota_reset',reason,changed_by:admin.id}});
-  await appendAudit(tx,{category:'admin',action:'admin.ai_photo_quota_reset',entityId:creatorId,data:{changedBy:admin.id,count:used,after:{status:'quota_reset',contentHash:contentDigest(reason)}}});
-  return (await tx.creator.findUnique({where:{user_id:creatorId},select:{handle:true}}))?.handle;
+  await tx.authRateBucket.deleteMany({where:{id:usageId}});
+  await refreshMemberBalance(tx,memberId,['daily']);
+  await tx.aiPhotoGrantChange.create({data:{creator_user_id:memberId,action:'quota_reset',reason,changed_by:admin.id}});
+  await appendAudit(tx,{category:'admin',action:'admin.ai_photo_quota_reset',entityId:memberId,data:{changedBy:admin.id,count:used,after:{status:'quota_reset',contentHash:contentDigest(reason)}}});
+  return name;
  });
- return{message:`${handle?'@'+handle:'크리에이터'}의 오늘 사용 횟수를 초기화했습니다.`};
+ return{message:`${name}의 오늘 사용 횟수를 초기화했습니다.`};
 }
 
 export async function resetAllAiPhotoQuota(db:PrismaClient,admin:any,input:any){
@@ -106,6 +119,7 @@ export async function resetAllAiPhotoQuota(db:PrismaClient,admin:any,input:any){
   const reset=[...(await usedToday(tx,ids)).entries()].filter(([,used])=>used>0).map(([id])=>id);
   if(!reset.length)return 0;
   await tx.authRateBucket.deleteMany({where:{id:{in:reset.map(id=>aiPhotoUsageId(id))}}});
+  for(const id of reset)await refreshMemberBalance(tx,id,['daily']);
   await tx.aiPhotoGrantChange.createMany({data:reset.map(id=>({id:randomUUID(),creator_user_id:id,action:'quota_reset_all',reason,changed_by:admin.id}))});
   await appendAudit(tx,{category:'admin',action:'admin.ai_photo_quota_reset_all',data:{changedBy:admin.id,count:reset.length,after:{status:'quota_reset_all',contentHash:contentDigest(reason)}}});
   return reset.length;

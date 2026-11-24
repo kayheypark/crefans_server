@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 import {randomUUID} from 'crypto';
 import {reject,text} from './http';
 import {ensureBeanWallet,postBeanMovement} from './bean-ledger';
@@ -76,6 +77,7 @@ export async function grantDueReferralRewards(db:any,config:{get:(key:string)=>a
   const grant=await tx.beanPromotion.create({data:{request_key:rewardKey(id),member_id:signup.referrer_id,quantity:q,reason:'친구 초대 첫 결제 보상',actor_id:'system:referral'}});
   await move(tx,rewardKey(id),'referral.reward','친구 초대 첫 결제 보상',id,[{member:'company',bucket:'stock',delta:-q},{member:signup.referrer_id,bucket:'promotion',delta:q}]);
   await tx.beanLot.create({data:{member_id:signup.referrer_id,bucket:'promotion',grant_id:grant.id,available:q,release_at:now,expires_at:validUntil(now)}});
+  await refreshMemberBalance(tx,signup.referrer_id,['beans']);
   await tx.referralSignup.update({where:{id},data:{reward_status:'granted',reward_quantity:q,rewarded_at:now}});
   await tx.memberNotification.create({data:{member_id:signup.referrer_id,type:'settlement',text:`초대한 친구의 첫 결제가 확정되어 후원에 쓸 수 있는 프로모션콩 ${q}개를 받았어요.`,path:'/beans'}});
   await enqueueOperation(tx,'referral.rewarded',{memberId:signup.referrer_id,targetId:id},`referral.rewarded:${id}`,{amount:q});count++;
@@ -99,7 +101,7 @@ async function reclaimReward(tx:any,signup:any,reason:string){
  const lot=grant&&await tx.beanLot.findFirst({where:{member_id:signup.referrer_id,bucket:'promotion',grant_id:grant.id}});
  const back=lot?.available||0;
  if(back)await move(tx,`referral-clawback:${signup.id}`,'referral.clawback',reason,signup.id,[{member:signup.referrer_id,bucket:'promotion',delta:-back},{member:'company',bucket:'stock',delta:back}]);
- if(lot)await tx.beanLot.update({where:{id:lot.id},data:{available:0,frozen:true}});
+ if(lot){await tx.beanLot.update({where:{id:lot.id},data:{available:0,frozen:true}});await refreshMemberBalance(tx,signup.referrer_id,['beans']);}
  const updated=await tx.referralSignup.update({where:{id:signup.id},data:{reward_status:'clawed_back',clawed_back_at:new Date()}});
  await enqueueOperation(tx,'referral.clawed_back',{memberId:signup.referrer_id,targetId:signup.id},`referral.clawed_back:${signup.id}`,{amount:back});
  return updated;

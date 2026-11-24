@@ -113,7 +113,7 @@ export class BankTransferService{
    await handler.confirm(tx,row.order_id,receivedAt);
    await tx.bankTransferPayment.update({where:{id},data:{status:'confirmed',received_at:receivedAt,deposit_reference:reference,confirmed_at:new Date(),confirmed_by:admin.user_sub}});
    await appendAudit(tx,{category:'finance',action:'bank_transfer.confirmed',entityId:id,data:{kind:row.kind,orderId:row.order_id,amount:row.amount,reference}});
-  },{timeout:20000});
+  },{isolationLevel:'ReadCommitted',timeout:20000});
   return this.view(await this.db.bankTransferPayment.findUnique({where:{id}}));}
  /** Cancels an order still waiting for its deposit (operator) or one whose 24 hours passed (tick). */
  async cancel(id:string,reason:string,status:'cancelled'|'expired',admin?:any){const row=await this.db.bankTransferPayment.findUnique({where:{id}});if(!row)reject(404,'BANK_TRANSFER_NOT_FOUND','입금 대기 주문이 없습니다.');if(row.status!=='awaiting')return this.view(row);

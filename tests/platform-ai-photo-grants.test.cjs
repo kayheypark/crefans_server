@@ -130,3 +130,67 @@ test('reset tickets: grant/revoke with reasons, creator use clears today, oldest
   await db.aiPhotoResetTicketUse.deleteMany({where:{creator_user_id:{in:members}}});await db.aiPhotoResetTicket.deleteMany({where:{creator_user_id:{in:members}}});}
  async function ticketCountOf(id){return (await require('../dist/src/platform/ai-photo-tickets').ticketSummary(db,id)).count;}
 });
+
+test('fan reset restores only daily free usage and the member list reports the new credit balance',async t=>{
+ const {aiPhotoUsageId}=require('../dist/src/platform/ai-photo-grants');
+ const {AiPhotoService}=require('../dist/src/platform/ai-photo');
+ const {reserveMemberUsage,finishPhotoUsage}=require('../dist/src/platform/ai-photo-usage');
+ const {refreshMemberBalance,memberBalanceSummaries}=require('../dist/src/platform/member-balance-summary');
+ const fan=crypto.randomUUID();members.push(fan);
+ await db.member.create({data:{id:fan,email:fan+'@ai-photo.test.invalid',name:'일반 회원 QA',nickname:'일반 회원 QA',preferred_username:prefix+'fan',password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
+ const dailyLimit=app.get(AiPhotoService).settings.perDay;
+ const daily={key:'ai-photo:creator-day:'+fan,max:dailyLimit,seconds:86400},total={key:'ai-photo:test-total:'+fan,max:100,seconds:86400};
+ const totalId=digest(total.key+':'+Math.floor(Date.now()/86400000)),usageId=aiPhotoUsageId(fan);
+ t.after(async()=>{await db.memberBalanceSummary.deleteMany({where:{member_id:{in:members}}});await db.beanLot.deleteMany({where:{member_id:fan}});await db.authRateBucket.deleteMany({where:{id:{in:[usageId,totalId]}}});await db.aiShopOrder.deleteMany({where:{creator_id:fan}});await db.aiHeartWallet.deleteMany({where:{user_id:fan}});await db.aiPhotoResetTicket.deleteMany({where:{creator_user_id:fan}});});
+ const reservation=await reserveMemberUsage(db,fan,crypto.randomUUID(),2.5,daily,total);
+ const order={creator_id:fan,product_id:'fixture',name:'QA',amount:100,quantity:5,remaining:4.5,validity_days:30,terms:'QA',environment:'test'};
+ await db.aiShopOrder.createMany({data:[
+  {...order,request_key:crypto.randomUUID(),status:'paid',expires_at:new Date(Date.now()+86400000)},
+  {...order,request_key:crypto.randomUUID(),status:'paid',expires_at:new Date(Date.now()-86400000)},
+  {...order,request_key:crypto.randomUUID(),status:'pending',expires_at:new Date(Date.now()+86400000)},
+ ]});
+ await db.aiHeartWallet.create({data:{user_id:fan,credits:2.5}});
+ await db.aiPhotoResetTicket.create({data:{creator_user_id:fan,quantity:1,remaining:1,reason:'QA',expires_at:new Date(Date.now()+86400000)}});
+ const now=new Date(),future=new Date(+now+2*86400000);
+ const lot={member_id:fan,release_at:now,available:25};
+ await db.beanLot.createMany({data:[
+  {...lot,bucket:'purchased'},
+  {...lot,bucket:'promotion',expires_at:new Date(+now+86400000)},
+  {...lot,bucket:'promotion',expires_at:new Date(+now-86400000)},
+  {...lot,bucket:'purchased',frozen:true},
+  {...lot,bucket:'earned-paid'},
+ ]});
+ const memberRow=async()=>{const response=await api('/admin/members?type=fan&search='+fan,undefined,'viewer');assert.equal(response.status,200);assert.equal(response.data.total,1);return response.data.items[0];};
+ assert.equal((await memberRow()).spendableBeans,null);
+ await db.$transaction(tx=>refreshMemberBalance(tx,fan,['beans','paid','rewards','daily'],now,true));
+ assert.equal((await memberRow()).spendableBeans,50);
+ assert.deepEqual((await memberBalanceSummaries(db,[fan],future)).get(fan),{ready:true,spendableBeans:25,paidRemaining:0,rewardRemaining:2.5,usedToday:0});
+ const list=async()=>(await memberRow()).aiPhotoBalance;
+ assert.deepEqual(await list(),{usedToday:2.5,freeRemaining:dailyLimit-2.5,paidRemaining:4.5,rewardRemaining:2.5,remaining:dailyLimit+4.5});
+ const resetPath=id=>'/admin/members/'+id+'/ai-photo-quota-reset';
+ const body={reason:'일반 회원 요청 QA'};
+ assert.equal((await api(resetPath(fan),body,'anonymous')).status,401);
+ assert.equal((await api(resetPath(fan),body,'viewer')).status,403);
+ assert.equal((await api(resetPath(fan),body,'editor','POST',false)).status,403);
+ assert.equal((await api(resetPath(fan),{reason:' '},'editor')).errorCode,'INVALID_REASON');
+ assert.equal((await api(resetPath(creatorA),body,'editor')).errorCode,'FAN_REQUIRED');
+ assert.equal((await api(resetPath(crypto.randomUUID()),body,'editor')).errorCode,'MEMBER_NOT_FOUND');
+ assert.equal(await db.aiPhotoGrant.findUnique({where:{creator_user_id:fan}}),null);
+ const reset=await api(resetPath(fan),body,'editor');
+ assert.equal(reset.status,201,JSON.stringify(reset));
+ assert.deepEqual(await list(),{usedToday:0,freeRemaining:dailyLimit,paidRemaining:4.5,rewardRemaining:2.5,remaining:dailyLimit+7});
+ assert.equal((await db.authRateBucket.findUnique({where:{id:totalId}})).count,1);
+ assert.equal((await db.aiPhotoResetTicket.findFirst({where:{creator_user_id:fan}})).remaining,1);
+ assert.equal((await api(resetPath(fan),body,'editor')).errorCode,'NOTHING_TO_RESET');
+ await reserveMemberUsage(db,fan,crypto.randomUUID(),0.5,daily,total);
+ await finishPhotoUsage(db,reservation,false,true);
+ assert.equal((await list()).usedToday,0.5,'refund from pre-reset reservation cannot mutate the new daily bucket');
+ const history=await db.aiPhotoGrantChange.findMany({where:{creator_user_id:fan}});
+ assert.deepEqual(history.map(row=>[row.action,row.reason]),[['quota_reset',body.reason]]);
+ const audit=await db.platformAuditLog.findFirst({where:{entity_id:fan,action:'admin.ai_photo_quota_reset'}});
+ assert.ok(audit);
+ assert.ok(!JSON.stringify(audit).includes(body.reason));
+ await db.member.update({where:{id:fan},data:{enabled:false}});
+ assert.equal((await api(resetPath(fan),body,'editor')).errorCode,'MEMBER_DISABLED');
+ assert.equal((await list()).freeRemaining,0);
+});

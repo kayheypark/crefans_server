@@ -2468,3 +2468,17 @@ model GuideAdvisorLog {
   @@index([replay_visitor_id])
   @@map("guide_advisor_logs")
 }
+
+/// Read model for the operator member list. The original ledgers govern all spending.
+model MemberBalanceSummary {
+ member_id String @id @db.VarChar(191)
+ bean_expiries Json?
+ paid_expiries Json?
+ reward_remaining Float @default(0)
+ free_day Int?
+ used_today Float @default(0)
+ reconciled_at DateTime? @db.DateTime(3)
+
+ @@index([reconciled_at], map: "member_balance_summary_reconciled_at_idx")
+ @@map("member_balance_summary")
+}
