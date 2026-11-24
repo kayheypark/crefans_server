@@ -44,7 +44,7 @@ test('linked source video is kept after a library soft delete and released on me
  await assert.rejects(access(join(root,goneVideo)));
 });
 
-test('member star protects an old unreferenced upload until the operator removes the star',async()=>{
+test('member star protects unused uploads for ten calendar years; referenced files remain in use',async()=>{
  const {PlatformAdminController}=require('../dist/src/platform/admin.controller');
  const controller=new PlatformAdminController(new PlatformService(db));
  const req={admin:{id:'favorite-test'}},id=randomUUID();
@@ -58,7 +58,14 @@ test('member star protects an old unreferenced upload until the operator removes
   await db.media.create({data:row(id)});await writeFile(join(root,id),'img');
   await assert.rejects(controller.memberFavorite(member,{favorite:'yes'},req));
   await controller.memberFavorite(member,{favorite:true},req);
-  await cleanup();await access(join(root,id));
+  const anniversary=new Date(now);anniversary.setUTCFullYear(anniversary.getUTCFullYear()-10);
+  const expired=randomUUID(),older=randomUUID();
+  for(const [mediaId,at] of [[id,+anniversary+1000],[expired,+anniversary],[older,+anniversary-1000],[keep,+anniversary-1000]]){
+   if(mediaId===id||mediaId===keep)await db.media.update({where:{id:mediaId},data:{created_at:new Date(at)}});
+   else{await db.media.create({data:{...row(mediaId),created_at:new Date(at)}});await writeFile(join(root,mediaId),'img');}
+  }
+  await cleanup();await access(join(root,id));await access(join(root,keep));
+  for(const expiredId of [expired,older])await assert.rejects(access(join(root,expiredId)),{code:'ENOENT'});
   await controller.memberFavorite(member,{favorite:false},req);
   await cleanup();await assert.rejects(access(join(root,id)),{code:'ENOENT'});
  }finally{await db.member.deleteMany({where:{id:member}});}
