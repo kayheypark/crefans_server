@@ -710,7 +710,7 @@ AI 이용권 구독형/횟수형 (2026-11-16 사용자 결정)
 | POST | /admin/ai-photo-grants/:creatorId/tickets/:ticketId/revoke | members.update: 기존 무료 리셋권 회수 |
 | POST | /admin/members/:id/ai-photo-quota-reset | members.update: 활성 일반 회원 한 명의 오늘 무료 횟수 초기화 |
 | POST | /admin/ai-photo-grants/:creatorId/quota-reset | members.update: 대상 무료 일일 횟수 초기화 |
-| POST | /admin/ai-photo-grants/quota-reset | members.update: 허용 대상 무료 일일 횟수 초기화 |
+| POST | /admin/ai-photo-grants/quota-reset | members.update: 무료 일일 체험 횟수 일괄 초기화. scope는 all(회원+비회원), members(회원 전체), creators(크리에이터), fans(일반 회원), guests(비회원). 생략 시 기존 허용 목록만 적용. |
 | GET | /admin/funnel-stats | overview.view: 최근 14일(KST) AI 사진 체험 유입 단계별 횟수·합계. 개인 식별 정보 없는 집계(2026-11-18) |
 | GET | /admin/ai-photo-guest-quota | members.view: 비회원 AI 체험 횟수 초기화 회차·마지막 초기화 시각(2026-11-17) |
 | POST | /admin/ai-photo-guest-quota/reset | members.update: 모든 비회원 AI 체험 횟수(방문자별·IP별) 초기화. 확인 문구 '전체 초기화'·사유 필요, 비회원 전체 하루 한도는 유지(2026-11-17) |

@@ -17,8 +17,7 @@ async function names(db:PrismaClient,ids:(string|null)[]){const list=[...new Set
 const nameOf=(actors:{id:string;name:string}[],id:string|null)=>id?(actors.find(a=>a.id===id)?.name||'삭제된 운영자'):null;
 
 // Daily usage lives in auth_rate_buckets under the same key AiPhotoService passes to the limiter (UTC day = resets 09:00 KST).
-// Operators may reset today's count per creator or for every granted creator (2026-11-13 user request). The service-wide daily
-// cap (ai-photo:total) is a cost guard and is not reset here.
+// Batch resets also support all members, either member type, and guests. Service-wide daily caps are retained.
 export const AI_PHOTO_RESET_ALL_PHRASE='전체 초기화';
 export const aiPhotoUsageId=(creatorId:string,now=Date.now())=>digest(`ai-photo:creator-day:${creatorId}:${Math.floor(now/86400000)}`);
 export async function usedToday(db:PrismaClient|Prisma.TransactionClient,creatorIds:string[],now=Date.now()){
@@ -111,33 +110,74 @@ export async function resetAiPhotoQuota(db:PrismaClient,admin:any,memberId:strin
  return{message:`${name}의 오늘 사용 횟수를 초기화했습니다.`};
 }
 
-export async function resetAllAiPhotoQuota(db:PrismaClient,admin:any,input:any){
- requirePermission(admin,'members','update');const reason=reasonOf(input?.reason);
+const RESET_SCOPES=['all','members','creators','fans','guests'] as const;
+type ResetScope=typeof RESET_SCOPES[number];
+const SCOPE_LABEL:Record<ResetScope|'granted',string>={all:'회원',members:'회원',creators:'크리에이터',fans:'일반 회원',guests:'비회원',granted:'허용 회원'};
+
+function quotaResetReason(input:any){
+ const reason=reasonOf(input?.reason);
  if(input?.confirm!==AI_PHOTO_RESET_ALL_PHRASE)reject(400,'CONFIRMATION_REQUIRED',`확인 문구 '${AI_PHOTO_RESET_ALL_PHRASE}'를 정확히 입력해주세요.`);
- const count=await db.$transaction(async tx=>{
-  const ids=(await tx.aiPhotoGrant.findMany({select:{creator_user_id:true}})).map(g=>g.creator_user_id);
-  const reset=[...(await usedToday(tx,ids)).entries()].filter(([,used])=>used>0).map(([id])=>id);
-  if(!reset.length)return 0;
-  await tx.authRateBucket.deleteMany({where:{id:{in:reset.map(id=>aiPhotoUsageId(id))}}});
-  for(const id of reset)await refreshMemberBalance(tx,id,['daily']);
-  await tx.aiPhotoGrantChange.createMany({data:reset.map(id=>({id:randomUUID(),creator_user_id:id,action:'quota_reset_all',reason,changed_by:admin.id}))});
-  await appendAudit(tx,{category:'admin',action:'admin.ai_photo_quota_reset_all',data:{changedBy:admin.id,count:reset.length,after:{status:'quota_reset_all',contentHash:contentDigest(reason)}}});
-  return reset.length;
- });
- return{message:count?`크리에이터 ${count}명의 오늘 사용 횟수를 초기화했습니다.`:'오늘 사용한 크리에이터가 없어 초기화할 것이 없습니다.',resetCount:count};
+ return reason;
 }
 
-/** 2026-11-17 user decision: reset every signed-out visitor's AI tries (per visitor and per IP) by bumping the guest quota epoch. */
+export async function resetAllAiPhotoQuota(db:PrismaClient,admin:any,input:any){
+ requirePermission(admin,'members','update');
+ const reason=quotaResetReason(input),requested=input?.scope;
+ if(requested!==undefined&&!RESET_SCOPES.some(scope=>scope===requested))reject(400,'INVALID_SCOPE','초기화 대상을 확인해주세요.');
+ // Preserve the existing request contract for older consoles.
+ const scope:ResetScope|'granted'=requested??'granted';
+ const {resetCount,epoch}=await db.$transaction(async tx=>{
+  const now=Date.now(),day=Math.floor(now/86400000);
+  let resetCount=0;
+  if(scope!=='guests'){
+   const creator=Prisma.sql`EXISTS (SELECT 1 FROM creators c WHERE c.user_id=m.id)`;
+   const filter=scope==='creators'?creator:scope==='fans'?Prisma.sql`NOT ${creator}`:scope==='granted'?Prisma.sql`EXISTS (SELECT 1 FROM ai_photo_grants g WHERE g.creator_user_id=m.id)`:Prisma.sql`TRUE`;
+   const candidates=await tx.$queryRaw<{id:string}[]>`
+    SELECT m.id FROM members m
+    JOIN auth_rate_buckets b ON b.id=SHA2(CONCAT('ai-photo:creator-day:',m.id,':',${day}),256)
+    WHERE m.purged_at IS NULL AND ${filter} AND b.count>0
+    ORDER BY m.id`;
+   for(let offset=0;offset<candidates.length;offset+=500){
+    const ids=candidates.slice(offset,offset+500).map(row=>row.id);
+    // Take the existing member locks before re-reading buckets and updating their balance summaries.
+    const members=await tx.$queryRaw<{id:string}[]>`
+     SELECT m.id FROM members m WHERE m.id IN (${Prisma.join(ids)})
+     AND m.purged_at IS NULL AND ${filter} ORDER BY m.id FOR UPDATE`;
+    const used=await usedToday(tx,members.map(row=>row.id),now);
+    const reset=[...used].filter(([,count])=>count>0).map(([id])=>id);
+    if(!reset.length)continue;
+    await tx.authRateBucket.deleteMany({where:{id:{in:reset.map(id=>aiPhotoUsageId(id,now))}}});
+    await tx.memberBalanceSummary.updateMany({where:{member_id:{in:reset}},data:{free_day:day,used_today:0}});
+    await tx.aiPhotoGrantChange.createMany({data:reset.map(id=>({id:randomUUID(),creator_user_id:id,action:'quota_reset_all',reason,changed_by:admin.id}))});
+    resetCount+=reset.length;
+   }
+   if(resetCount)await appendAudit(tx,{category:'admin',action:'admin.ai_photo_quota_reset_all',data:{changedBy:admin.id,count:resetCount,mode:scope,after:{status:'quota_reset_all',contentHash:contentDigest(reason)}}});
+  }
+  const epoch=scope==='guests'||scope==='all'?await bumpGuestQuota(tx,admin.id,reason):null;
+  return{resetCount,epoch};
+ },{isolationLevel:'ReadCommitted',timeout:30000});
+ const memberMessage=resetCount?`${SCOPE_LABEL[scope]} ${resetCount}명의 오늘 체험 횟수를 초기화했습니다.`:'초기화할 오늘 체험 횟수가 없습니다.';
+ const guestMessage='모든 비회원의 AI 체험 횟수를 초기화했습니다.';
+ const message=scope==='guests'?guestMessage:scope==='all'?`${memberMessage} ${guestMessage}`:memberMessage;
+ return{message,resetCount,...(epoch===null?{}:{epoch})};
+}
+
+/** Reset the visitor and IP quotas by advancing the epoch. Daily service budgets and reward records use separate keys. */
 export async function guestAiQuotaStatus(db:any,admin:any){requirePermission(admin,'members','view');const row=await db.platformSetting.findUnique({where:{key:GUEST_QUOTA_EPOCH_SETTING}});return{epoch:await guestQuotaEpoch(db),resetAt:row?.updated_at??null};}
-export async function resetGuestAiQuota(db:any,admin:any,input:any){
- requirePermission(admin,'members','update');const reason=reasonOf(input?.reason);
- if(input?.confirm!==AI_PHOTO_RESET_ALL_PHRASE)reject(400,'CONFIRMATION_REQUIRED',`확인 문구 '${AI_PHOTO_RESET_ALL_PHRASE}'를 정확히 입력해주세요.`);
- return db.$transaction(async(tx:any)=>{
-  await tx.$executeRaw`INSERT IGNORE INTO platform_settings (\`key\`,value,updated_by,updated_at) VALUES (${GUEST_QUOTA_EPOCH_SETTING},${JSON.stringify({epoch:0})},${admin.id},NOW(3))`;
-  await tx.$queryRaw`SELECT \`key\` FROM platform_settings WHERE \`key\`=${GUEST_QUOTA_EPOCH_SETTING} FOR UPDATE`;
-  const epoch=await guestQuotaEpoch(tx)+1;
-  await tx.platformSetting.update({where:{key:GUEST_QUOTA_EPOCH_SETTING},data:{value:{epoch},updated_by:admin.id}});
-  await appendAudit(tx,{category:'admin',action:'admin.guest_ai_quota_reset',data:{changedBy:admin.id,epoch,reasonDigest:contentDigest(reason)}});
-  return{epoch,message:'모든 비회원의 AI 체험 횟수를 초기화했어요. 하루 전체 체험 한도는 그대로예요.'};
- });
+
+async function bumpGuestQuota(tx:Prisma.TransactionClient,adminId:string,reason:string){
+ await tx.$executeRaw`INSERT INTO platform_settings (\`key\`,value,updated_by,updated_at)
+  VALUES (${GUEST_QUOTA_EPOCH_SETTING},${JSON.stringify({epoch:0})},${adminId},NOW(3))
+  ON DUPLICATE KEY UPDATE \`key\`=\`key\``;
+ const epoch=await guestQuotaEpoch(tx)+1;
+ await tx.platformSetting.update({where:{key:GUEST_QUOTA_EPOCH_SETTING},data:{value:{epoch},updated_by:adminId}});
+ await appendAudit(tx,{category:'admin',action:'admin.guest_ai_quota_reset',data:{changedBy:adminId,version:epoch,after:{contentHash:contentDigest(reason)}}});
+ return epoch;
+}
+
+export async function resetGuestAiQuota(db:PrismaClient,admin:any,input:any){
+ requirePermission(admin,'members','update');
+ const reason=quotaResetReason(input);
+ const epoch=await db.$transaction(tx=>bumpGuestQuota(tx,admin.id,reason));
+ return{epoch,message:'모든 비회원의 AI 체험 횟수를 초기화했어요. 하루 전체 체험 한도는 그대로예요.'};
 }

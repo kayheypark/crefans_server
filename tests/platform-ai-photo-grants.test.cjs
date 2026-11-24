@@ -82,6 +82,58 @@ test('quota reset: list shows today usage, per-creator and all reset need a reas
  }finally{await db.authRateBucket.deleteMany({where:{id:{in:[creatorA,creatorB].map(id=>aiPhotoUsageId(id))}}});await db.$executeRaw`UPDATE auth_rate_buckets SET count=GREATEST(count-1,0) WHERE id=${totalId}`;}
 });
 
+test('five bulk reset scopes isolate creators, fans, guests and keep the service budgets',async()=>{
+ const {aiPhotoUsageId}=require('../dist/src/platform/ai-photo-grants');
+ const {guestQuotaEpoch,GUEST_QUOTA_EPOCH_SETTING}=require('../dist/src/platform/guest-policy');
+ const {refreshMemberBalance}=require('../dist/src/platform/member-balance-summary');
+ const fan=crypto.randomUUID();members.push(fan);
+ await db.member.create({data:{id:fan,email:fan+'@ai-photo.test.invalid',name:'팬 초기화 QA',nickname:'팬 초기화 QA',preferred_username:prefix+'bulk',email_verified:true}});
+ const now=Date.now(),day=Math.floor(now/86400000),expires_at=new Date((day+1)*86400000);
+ // Use a creator outside the allow-list and a fan with a grant to exercise role selection.
+ const creator=inactive,creatorBucket=aiPhotoUsageId(creator,now),fanBucket=aiPhotoUsageId(fan,now);
+ const oldBucket=aiPhotoUsageId(fan,now-86400000);
+ const total=digest('ai-photo:total:'+day),guestTotal=digest('ai-photo:guest-total:'+day);
+ const quotaKeys=[creatorBucket,fanBucket,oldBucket];
+ const baseline=await db.platformSetting.findUnique({where:{key:GUEST_QUOTA_EPOCH_SETTING}});
+ const read=id=>db.authRateBucket.findUnique({where:{id}}).then(row=>row?.count??0);
+ const balances=()=>Promise.all([read(creatorBucket),read(fanBucket),guestQuotaEpoch(db)]);
+ const reset=(scope,user='editor',confirm='전체 초기화')=>api('/admin/ai-photo-grants/quota-reset',{scope,reason:'일괄 초기화 검증',confirm},user);
+ const seed=async()=>{for(const id of [creatorBucket,fanBucket])await db.authRateBucket.upsert({where:{id},create:{id,expires_at,count:2},update:{count:2}});};
+ const budgets=await Promise.all([read(total),read(guestTotal)]);
+ try{
+  await db.aiPhotoGrant.create({data:{creator_user_id:fan,reason:'일반 회원 QA'}});
+  await db.authRateBucket.create({data:{id:oldBucket,expires_at:new Date(day*86400000),count:1}});
+  await seed();
+  await db.aiHeartWallet.create({data:{user_id:fan,credits:3}});
+  await db.$transaction(tx=>refreshMemberBalance(tx,fan,['beans','paid','rewards','daily'],new Date(now),true));
+  const epoch=await guestQuotaEpoch(db);
+  assert.equal((await reset('unknown')).errorCode,'INVALID_SCOPE');
+  assert.equal((await reset('all','viewer')).status,403);
+  assert.equal((await reset('all','editor','틀림')).errorCode,'CONFIRMATION_REQUIRED');
+  assert.deepEqual(await balances(),[2,2,epoch]);
+  for(const [scope,expected] of [['fans',[2,0,epoch]],['creators',[0,2,epoch]],['members',[0,0,epoch]],['guests',[2,2,epoch+1]],['all',[0,0,epoch+2]]]){
+   await seed();
+   const result=await reset(scope);
+   assert.equal(result.status,201,JSON.stringify(result));
+   assert.deepEqual(await balances(),expected,scope);
+  }
+  assert.equal(await read(oldBucket),1);
+  assert.deepEqual(await Promise.all([read(total),read(guestTotal)]),budgets);
+  const summary=await db.memberBalanceSummary.findUniqueOrThrow({where:{member_id:fan}});
+  assert.equal(summary.used_today,0);
+  assert.equal(summary.reward_remaining,3);
+  assert.equal((await db.aiHeartWallet.findUniqueOrThrow({where:{user_id:fan}})).credits,3);
+  const audits=await db.platformAuditLog.findMany({where:{actor_id:admins.find(a=>a.name==='AI 운영 QA editor').user_sub,action:'admin.ai_photo_quota_reset_all'}});
+  for(const mode of ['fans','creators','members','all'])assert.ok(audits.some(row=>row.metadata.mode===mode),mode);
+ }finally{
+  await db.authRateBucket.deleteMany({where:{id:{in:quotaKeys}}});
+  await db.memberBalanceSummary.deleteMany({where:{member_id:fan}});
+  await db.aiHeartWallet.deleteMany({where:{user_id:fan}});
+  if(baseline)await db.platformSetting.update({where:{key:GUEST_QUOTA_EPOCH_SETTING},data:{value:baseline.value,updated_by:baseline.updated_by}});
+  else await db.platformSetting.deleteMany({where:{key:GUEST_QUOTA_EPOCH_SETTING}});
+ }
+});
+
 // 2026-11-13 user decisions: storable reset tickets — console grants N (30-day expiry), creator spends one any time (no daily cap)
 // to clear today's usage; oldest expiry first; expired/revoked batches do not count; total cap untouched.
 test('reset tickets: grant/revoke with reasons, creator use clears today, oldest expiry first, expired and revoked excluded',async()=>{
