@@ -13,6 +13,7 @@ import {listReviews} from './ai-photo-reviews';
 import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-trial-comments';
 import {memberAiHistory,memberAiLibrary,memberAiLibraryVideo,memberAiMedia} from './admin-member-ai';
 import {advisorLogDetail,listAdvisorLogs} from './admin-guide-advisor-logs';
+import {videoThumbnail} from './video-thumbnail';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
 @Controller('admin') @UseGuards(PlatformAdminGuard)
@@ -38,6 +39,12 @@ export class AiTrialsAdminController {
  @Get('members/:id/ai-library/:photoId/source-video') @Permit(['members','view'])
  async memberLibraryVideo(@Param('id') id:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
   return this.stream(await memberAiLibraryVideo(this.service.db,req.admin,id,photoId),res,req);
+ }
+ @Get('members/:id/ai-library/:photoId/source-video/thumbnail') @Permit(['members','view'])
+ async memberLibraryThumbnail(@Param('id') id:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
+  const media=await memberAiLibraryVideo(this.service.db,req.admin,id,photoId);
+  const jpeg=await videoThumbnail(media,this.storage,resolve(this.config.get('MEDIA_ROOT')||'.local/media'));
+  res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type('image/jpeg').send(jpeg);
  }
  @Get('members/:id/ai-history/media/:mediaId') @Permit(['members','view'])
  async memberMedia(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){return this.stream(await memberAiMedia(this.service.db,req.admin,id,mediaId),res);}

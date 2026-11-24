@@ -20,6 +20,7 @@ import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} f
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
 import {profilePhotoInUse} from './profile-photos';
 import {enqueueOperation} from './operations-events';
+import {videoThumbnail} from './video-thumbnail';
 import {ShareImageRenderer,SHARE_FALLBACK} from './share-image';
 // 2026-11-13 user decision: a generous per-photo cap (was 5MB); the front shrinks photos to a 4096px long edge first and
 // every image is re-encoded to WebP below, with sharp's 40MP input limit still guarding memory.
@@ -109,6 +110,13 @@ export class PlatformMediaController {
   res.setHeader('Content-Type','image/jpeg');return res.send(bytes);
  }
  /** The uploader polls this while an iPhone video is being converted (2026-11-01); other members get 404. */
+ @Get(':id/thumbnail') @UseGuards(PlatformAuthGuard)
+ async thumbnail(@Param('id') id:string,@Req() req:any,@Res() res:any){
+   const media=await this.service.db.media.findFirst({where:{id,user_sub:req.user.sub,type:'VIDEO',is_deleted:false,processing_status:'COMPLETED'}});
+   if(!media)reject(404,'MEDIA_NOT_FOUND','동영상을 찾을 수 없습니다.');
+   const jpeg=await videoThumbnail(media,this.storage,resolve(this.config.get('MEDIA_ROOT')||'.local/media'));
+   res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type('image/jpeg').send(jpeg);
+ }
  @Get(':id/status') @UseGuards(PlatformAuthGuard)
  async status(@Param('id') id:string,@Req() req:any){
    const m=await this.service.db.media.findFirst({where:{id,user_sub:req.user.sub,is_deleted:false},select:{processing_status:true}});

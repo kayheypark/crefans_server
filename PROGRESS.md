@@ -3673,3 +3673,9 @@
 ## 2026-11-24 보관함 미디어를 게시물 임시저장에 사용
 - 기준 5d390f4. 보관함 응답에 기존 게시물과 같은 의상 제한 플래그 franchiseCostume을 전달. 미디어 소유권 및 게시물 저장의 서버 검사는 기존 경로 사용.
 - macOS 15.2 / Node 22.7.0. npm run build, git diff --check, CREFANS_E2E=true node --test tests/platform-member-ai-history.test.cjs 종료 0(8/8). 격리 DB에서 본인 사진·동영상 기존 ID와 순서, 의상 플래그, 타 회원 ID 거부 403 확인.
+
+- 2026-11-24 09:06:38 KST 개발 API 5832c2c 및 프론트 c7bf607 적용. devbox deploy-dev.sh all 종료 0, 스모크 실패 0·API health 200·마이그레이션 대기 없음. 로그 deploy-logs/20261124-090401.log. 개발 실계정 게시 및 운영 배포 없음.
+
+## 2026-11-24 사용자·운영자 보관함 서버 생성 JPEG
+- 기준 5832c2c. 완료 영상에서 FFmpeg로 초반 실제 장면 JPEG 생성. 기존에 올라간 로컬·관리 S3 영상에도 생성 요청 시 적용. 회원은 본인 영상만 접근, 콘솔은 members.view와 회원-영상 연결 검증 후 반환. private no-store·기존 운영자 감사. 영상 앞 16MiB·작업 8초·동시 4건·256KiB 결과 한도, 단기 메모리 재사용. DB 스키마·동영상 객체 변경 없음. 공식 근거 2026-11-24 FFmpeg Filters 문서(https://www.ffmpeg.org/ffmpeg-filters.html)와 OWASP Authorization(https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- macOS 15.2 / Node 22.7.0 npm run build와 git diff --check 종료 0. 격리 DB, tests/platform-member-ai-history.test.cjs 및 tests/platform-openapi.test.cjs E2E 24/24 종료 0. 개발 API 이미지 FFmpeg 5.1.9를 표준 입력으로 이용해 기존 저장 MP4에서 360×203 JPEG 추출. 본인·운영자 200과 동일 바이트, 무세션 401·다른 회원 404·권한 없는 운영자 403 확인. 실 S3는 미검증.

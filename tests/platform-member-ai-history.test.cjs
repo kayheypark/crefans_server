@@ -200,3 +200,30 @@ test('a draft can attach the existing IDs of a saved photo and video without reu
   await db.posting.delete({where:{id:saved.id}});
  }
 });
+
+test('thumbnail reads require owner or member-view access and return a private JPEG for a saved video',{skip:!process.env.CREFANS_VIDEO_THUMB_TEST_FIXTURE},async()=>{
+ const video=await makeMedia(member,{type:'VIDEO'});
+ fs.copyFileSync(process.env.CREFANS_VIDEO_THUMB_TEST_FIXTURE,path.join(mediaRoot,video));
+ await savePhotoLibrary(db,member,{id:video,title:'이전에 저장한 동영상',category:'video'});
+ const ownerRoute='/media/'+video+'/thumbnail',adminRoute='/admin/members/'+member+'/ai-library/'+video+'/source-video/thumbnail';
+ const {digest}=require('../dist/src/auth/local/credentials');
+ const cookie=async id=>{
+  const token='la.'+crypto.randomBytes(32).toString('base64url');
+  await db.memberSession.create({data:{member_id:id,access_hash:digest(token),refresh_hash:digest(crypto.randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});
+  return 'access_token='+token;
+ };
+ assert.equal((await get(ownerRoute,'anonymous')).status,401);
+ assert.equal((await get(ownerRoute,'anonymous',{Origin:'http://127.0.0.1:3011',Cookie:await cookie(other)})).status,404);
+ assert.equal((await get(adminRoute,'none')).status,403);
+ const owner=await get(ownerRoute,'anonymous',{Origin:'http://127.0.0.1:3011',Cookie:await cookie(member)});
+ const operator=await get(adminRoute,'viewer');
+ for(const response of [owner,operator]){
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-type'),/image\/jpeg/);
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.equal(response.bytes.subarray(0,2).toString('hex'),'ffd8');
+  assert(response.bytes.length>1024);
+ }
+ assert.deepEqual(owner.bytes,operator.bytes);
+ if(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT)fs.writeFileSync(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT,owner.bytes);
+});
