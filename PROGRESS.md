@@ -1,3 +1,11 @@
+## 2026-11-24 KG이니시스 원스톱 단건결제 연동 준비
+
+- 기준 `crefans_server` 운영 `95e5e56`, 작업 브랜치 `feat/inicis-onestop`. 사용자가 가계약 원스톱 활성 및 새 몰아이디를 전달했다. 공급사 계약 범위와 연동 상품을 확인할 수 있는 최신 메일은 연결된 메일함에서 찾지 못했다. 개발 API 컨테이너에서 이니시스 MID·INIAPI Key·결제 Hash Key·빌링 키 설정이 비어 있음을 값 출력 없이 확인했다.
+- 2026-11-24 확인 공식 자료: [신용카드 등록확인](https://www.inicis.com/check_card)은 카드사 등록 전 원스톱 결제를 설명한다. [INIpay PRO](https://manual.inicis.com/inipaypro/)는 일반결제에 모바일 금액위변조 Hash Key, [PC 웹표준](https://manual.inicis.com/pay/stdpay_pc.html)은 Web Sign Key가 필요하다. [INIAPI 거래조회](https://manual.inicis.com/pay/etc-inquiry.html)는 별도 INIAPI Key가 필요하며 주문번호만으로 조회하려면 중복방지 계약이 필요하다. 정기결제는 기존 `inicis-billing.ts` 계약과 분리한다.
+- `scripts/inicis-inquiry-check.cjs` 추가. 환경변수로 받은 MID·INIAPI Key·서버 IPv4와 기존 TID로 INIAPI v2 거래조회만 실행한다. 상점·거래 일치 및 최종 상태를 확인하고 개인·카드정보나 응답 본문은 출력하지 않는다. 공개 테스트 MID/거래는 [이니시스 TLS 테스트 가이드](https://manual.inicis.com/download/TLS12_test_manual.pdf)의 기취소 거래 예제를 사용했다.
+- 검증(22:06 KST): `node --check scripts/inicis-inquiry-check.cjs` 0, 로컬 및 devbox의 공개 테스트 TID 거래조회 `CANCEL` (0), 설정 누락 및 잘못된 서명 `ER0400` 거절. INIpay PRO JS TLS 검증 성공/HTTP 200. 크레팬스 상점의 실제 승인·환불·결제창, 고객 결제 전환은 미완료.
+- 다음: 가계약 안내 또는 가맹점 관리자에서 카드 일시불 허용 상품과 연동 방식(PRO/웹표준), 해당 키 발급 위치, 허용 판매 범위를 확인한다. 실제 키는 보안 설정에만 넣는다. 이후 결제 승인·확인·환불을 주문 원장과 연결하고 기존 PG 주문의 조회·취소 경로를 보존한다.
+
 ## 2026-11-24 재가입으로 이용 제한 회피 차단 (feat/rejoin-withdrawn) — dev까지, 운영·devbox 배포 안 함
 
 - 사용자 결정: 재가입 계정은 같은 사람(기존 판정: released 이메일·CI·휴대폰 + rejoined_from)의 이전 계정에 걸린 유효한 이용 제한을 이어받음. 만료된 제한은 잇지 않음.
