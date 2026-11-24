@@ -1912,7 +1912,8 @@ model PlatformSetting {
 // Immutable watermarked derivative; original media remains private/reusable for profile images.
 model MediaWatermarkJob {
   id String @id @default(uuid())
-  source_id String @unique
+  source_id String
+ post_scope String @default("") @db.VarChar(191)
   target_id String @unique
   creator_id String
   handle String @db.VarChar(24)
@@ -1924,7 +1925,8 @@ model MediaWatermarkJob {
   error_code String? @db.VarChar(64)
   created_at DateTime @default(now())
   completed_at DateTime?
-  @@index([status, next_attempt_at])
+  @@unique([source_id, post_scope])
+ @@index([status, next_attempt_at])
   @@map("media_watermark_jobs")
 }
 

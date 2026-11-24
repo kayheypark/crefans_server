@@ -2,6 +2,7 @@ import {Injectable,OnModuleDestroy,OnModuleInit} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {S3Client,PutObjectCommand,DeleteObjectCommand,GetObjectCommand,HeadObjectCommand} from '@aws-sdk/client-s3';
 import {createReadStream} from 'fs';
+import type {Media} from '@prisma/client';
 import {reject} from './http';
 
 export const managedMediaKey=(key:string)=>/^platform\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(key);
@@ -39,4 +40,28 @@ export class PlatformMediaStorage implements OnModuleInit,OnModuleDestroy {
   if(options.head)return {...await this.s3().send(new HeadObjectCommand(input),{abortSignal:options.signal}),Body:undefined};
   return this.s3().send(new GetObjectCommand({...input,...(options.range?{Range:options.range}:{})}),{abortSignal:options.signal});
  }
+ /** Historical uploads use the same selected rendition for downloads and library copies. */
+ async readLegacy(media:Media,options:{range?:string;signal?:AbortSignal}={}){
+  let bucket=this.config.get<string>('S3_UPLOAD_BUCKET'),key=media.s3_upload_key,mime=media.mime_type;
+  const versions=media.processed_urls as Record<string,string>|null;
+  const preferred=media.type==='VIDEO'?versions?.['720p']||versions?.['1080p']:versions?.large||versions?.small;
+  const processed=this.config.get<string>('S3_PROCESSED_BUCKET');
+  if(preferred&&processed){
+   try{key=decodeURIComponent(new URL(preferred).pathname.replace(/^\//,''));}
+   catch{reject(503,'STORAGE_MIGRATION_REQUIRED','기존 미디어 경로 확인이 필요합니다.');}
+   bucket=processed;
+   mime=media.type==='VIDEO'?'video/mp4':'image/webp';
+  }else if(!['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm'].includes(mime)){
+   reject(503,'STORAGE_MIGRATION_REQUIRED','지원 형식으로 미디어 이관이 필요합니다.');
+  }
+  const region=this.config.get<string>('AWS_REGION');
+  if(!bucket||!region)reject(503,'STORAGE_NOT_CONFIGURED','기존 미디어 저장소 설정이 필요합니다.');
+  const accessKeyId=this.config.get<string>('AWS_ACCESS_KEY_ID'),secretAccessKey=this.config.get<string>('AWS_SECRET_ACCESS_KEY');
+  const client=new S3Client({region,...(accessKeyId&&secretAccessKey?{credentials:{accessKeyId,secretAccessKey}}:{})});
+  try{
+   const object=await client.send(new GetObjectCommand({Bucket:bucket,Key:key,...(options.range?{Range:options.range}:{})}),{abortSignal:options.signal});
+   return {object,mime,close:()=>client.destroy()};
+  }catch(error){client.destroy();throw error;}
+ }
+
 }

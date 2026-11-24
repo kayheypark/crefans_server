@@ -10,23 +10,37 @@ import {reject} from './http';
 import {noticeMediaFailed} from './post-notices';
 
 import {franchiseFields} from './franchise-costume';
+import {isLibraryOriginal,libraryPostScope} from './media-library-policy';
 export const WATERMARK_PENDING='watermark:v1';
 const LEASE_MS=25*60000,MAX_ATTEMPTS=3;
 /** Caller locks the source media row. The unique source key makes enqueue/repeated saves idempotent. */
-export async function ensureWatermarkedMedia(tx:any,sourceId:string,creatorId:string){
+export async function ensureWatermarkedMedia(tx:any,sourceId:string,creatorId:string,postId?:string){
  const source=await tx.media.findUnique({where:{id:sourceId}});
  if(!source||source.is_deleted||source.user_sub!==creatorId)reject(403,'INVALID_MEDIA','미디어 소유자를 확인해주세요.');
+ const sourceScope=libraryPostScope(source.metadata);
+ if(sourceScope&&sourceScope===postId)return sourceId;
+ const privateOriginal=isLibraryOriginal(source.metadata);
+ if(privateOriginal&&!postId)reject(409,'LIBRARY_POST_REQUIRED','게시물에서 보관함 파일을 첨부해주세요.');
+ const postScope=(privateOriginal||sourceScope)?postId||'':'';
  const ownJob=await tx.mediaWatermarkJob.findUnique({where:{target_id:sourceId}});
- if(ownJob)return sourceId;
- // Only files explicitly marked by the new upload handler are eligible; pre-deployment uploads never change.
- if(source.metadata?.watermarkEligible!==WATERMARK_VERSION)return sourceId;
- const handle=source.metadata.watermarkHandle;watermarkText(handle);
- const existing=await tx.mediaWatermarkJob.findUnique({where:{source_id:sourceId}});
- if(existing)return existing.target_id;
+ if(ownJob&&!postScope)return sourceId;
+ const branded=source.metadata?.watermarkEligible===WATERMARK_VERSION;
+ if(!branded&&!postScope)return sourceId;
+ const handle=branded?source.metadata.watermarkHandle:'';
+ if(branded)watermarkText(handle);
+ const existing=await tx.mediaWatermarkJob.findUnique({where:{source_id_post_scope:{source_id:sourceId,post_scope:postScope}}});
+ if(existing){
+  if(postScope&&existing.status==='failed'){
+   await tx.media.update({where:{id:existing.target_id},data:{processing_status:'PROCESSING'}});
+   await tx.mediaWatermarkJob.update({where:{id:existing.id},data:{status:'pending',attempts:0,next_attempt_at:new Date(),locked_until:null,error_code:null}});
+  }
+  return existing.target_id;
+ }
  const id=randomUUID(),remote=managedMediaKey(source.s3_upload_key);
- if(!remote&&!source.s3_upload_key.startsWith('local/'))reject(409,'MEDIA_MIGRATION_REQUIRED','이 미디어는 다시 업로드해주세요.');
- await tx.media.create({data:{id,user_sub:creatorId,type:source.type,original_name:source.original_name,file_name:id,file_size:0,mime_type:source.type==='IMAGE'?'image/webp':'video/mp4',original_url:`/api/v1/media/${id}/file`,s3_upload_key:`${remote?'platform':'local'}/${id}`,processing_status:'PROCESSING',processing_job_id:WATERMARK_PENDING,metadata:{watermark:{version:WATERMARK_VERSION,handle,sourceId},...(source.metadata?.aiGenerated===true?{aiGenerated:true}:{}),...franchiseFields(source.metadata)}}});
- await tx.mediaWatermarkJob.create({data:{source_id:sourceId,target_id:id,creator_id:creatorId,handle,version:WATERMARK_VERSION}});
+ if(!postScope&&!remote&&!source.s3_upload_key.startsWith('local/'))reject(409,'MEDIA_MIGRATION_REQUIRED','이 미디어는 다시 업로드해주세요.');
+ const mime=branded?(source.type==='IMAGE'?'image/webp':'video/mp4'):source.mime_type;
+ await tx.media.create({data:{id,user_sub:creatorId,type:source.type,original_name:source.original_name,file_name:id,file_size:0,mime_type:mime,original_url:`/api/v1/media/${id}/file`,s3_upload_key:`${remote?'platform':'local'}/${id}`,processing_status:'PROCESSING',processing_job_id:WATERMARK_PENDING,metadata:{...(branded?{watermark:{version:WATERMARK_VERSION,handle,sourceId}}:{}),...(postScope?{libraryPostCopy:{postId:postScope}}:{}),...(source.metadata?.aiGenerated===true?{aiGenerated:true}:{}),...franchiseFields(source.metadata)}}});
+ await tx.mediaWatermarkJob.create({data:{source_id:sourceId,post_scope:postScope,target_id:id,creator_id:creatorId,handle,version:branded?WATERMARK_VERSION:0}});
  return id;
 }
 /** Worker start (2026-11-02 user decision): a killed worker (memory limit, deploy) leaves job folders and partial MP4s behind
@@ -51,15 +65,29 @@ export async function watermarkNextMedia(db:any,storage:PlatformMediaStorage,roo
   if(attempts>MAX_ATTEMPTS||!source||source.is_deleted||!target||target.is_deleted||source.processing_status!=='COMPLETED'||source.user_sub!==job.creator_id||target.user_sub!==job.creator_id)throw new Error('WATERMARK_SOURCE_UNAVAILABLE');
   await mkdir(join(root,'.watermark'),{recursive:true});directory=await mkdtemp(join(root,'.watermark','job-'));
   const input=join(directory,'input'),output=join(directory,'output');
-  if(managedMediaKey(source.s3_upload_key)){
-   const abort=AbortSignal.timeout(120000),object=await storage.read(source.s3_upload_key,{signal:abort});let bytes=0;
-   const limit=new Transform({transform(chunk,_encoding,done){bytes+=chunk.length;done(bytes>300*1024*1024?new Error('WATERMARK_SOURCE_TOO_LARGE'):null,chunk);}});
-   await pipeline(object.Body as any,limit,createWriteStream(input,{mode:0o600}),{signal:abort});
-  }else if(source.s3_upload_key===`local/${source.id}`&&source.file_name===source.id)await copyFile(join(root,source.id),input);
-  else throw new Error('WATERMARK_SOURCE_UNSUPPORTED');
+  let sourceMime=source.mime_type;
+  if(source.s3_upload_key===`local/${source.id}`&&source.file_name===source.id)await copyFile(join(root,source.id),input);
+  else if(managedMediaKey(source.s3_upload_key)||job.post_scope&&!source.s3_upload_key.startsWith('local/')){
+   const abort=AbortSignal.timeout(120000);
+   let object,close:undefined|(()=>void);
+   if(managedMediaKey(source.s3_upload_key))object=await storage.read(source.s3_upload_key,{signal:abort});
+   else{
+    const legacy=await storage.readLegacy(source,{signal:abort});
+    object=legacy.object;
+    sourceMime=legacy.mime;
+    close=legacy.close;
+   }
+   try{
+    let bytes=0;
+    const limit=new Transform({transform(chunk,_encoding,done){bytes+=chunk.length;done(bytes>300*1024*1024?new Error('WATERMARK_SOURCE_TOO_LARGE'):null,chunk);}});
+    await pipeline(object.Body as any,limit,createWriteStream(input,{mode:0o600}),{signal:abort});
+   }finally{close?.();}
+  }else throw new Error('WATERMARK_SOURCE_UNSUPPORTED');
   if((await stat(input)).size>300*1024*1024)throw new Error('WATERMARK_SOURCE_TOO_LARGE');
-  if(source.type==='IMAGE')await render.image(input,output,job.handle);else await render.video(input,output,job.handle,source.mime_type);
-  const size=(await stat(output)).size,mime=source.type==='IMAGE'?'image/webp':'video/mp4';
+  if(job.version===0)await rename(input,output);
+  else if(source.type==='IMAGE')await render.image(input,output,job.handle);
+  else await render.video(input,output,job.handle,sourceMime);
+  const size=(await stat(output)).size,mime=job.version===0?sourceMime:source.type==='IMAGE'?'image/webp':'video/mp4';
   if(managedMediaKey(target.s3_upload_key))await storage.put(target.id,output,mime,size,AbortSignal.timeout(120000));else await rename(output,join(root,target.id));
   await db.$transaction(async(tx:any)=>{
    await tx.$queryRaw`SELECT id FROM medias WHERE id=${source.id} FOR UPDATE`;
@@ -75,4 +103,37 @@ export async function watermarkNextMedia(db:any,storage:PlatformMediaStorage,roo
   throw new Error('WATERMARK_CONVERSION_FAILED');
  }finally{if(directory)await rm(directory,{recursive:true,force:true});}
  return 1;
+}
+
+/** Replace prior posting links without changing their order, visibility or free-preview settings. */
+export async function queueLegacyLibraryPostCopies(db:any){
+ const links=await db.postingMedia.findMany({
+  where:{is_deleted:false,posting:{is_deleted:false},media:{
+   is_deleted:false,processing_status:'COMPLETED',
+   AND:[
+    {OR:[
+     {metadata:{path:'$.aiLibrary.active',equals:true}},
+     {metadata:{path:'$.aiLibrary.active',equals:false}},
+     {metadata:{path:'$.aiLibrary.deleted',equals:true}},
+     {metadata:{path:'$.aiLibraryVideo.retained',equals:true}},
+    ]},
+   ],
+  }},
+  select:{id:true,posting_id:true,media_id:true},orderBy:{id:'asc'},take:20,
+ });
+ for(const link of links)await db.$transaction(async(tx:any)=>{
+  await tx.$queryRaw`SELECT id FROM postings WHERE id=${link.posting_id} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM medias WHERE id=${link.media_id} FOR UPDATE`;
+  const current=await tx.postingMedia.findUnique({where:{id:link.id},include:{posting:true,media:true}});
+  if(!current||current.is_deleted||current.posting.is_deleted||current.media_id!==link.media_id||
+   current.media.is_deleted||!isLibraryOriginal(current.media.metadata)||current.posting.user_sub!==current.media.user_sub)return;
+  const copy=await ensureWatermarkedMedia(tx,link.media_id,current.posting.user_sub,link.posting_id);
+  const existing=await tx.postingMedia.findFirst({where:{posting_id:link.posting_id,media_id:copy}});
+  if(existing&&!existing.is_deleted)await tx.postingMedia.delete({where:{id:link.id}});
+  else{
+   if(existing)await tx.postingMedia.delete({where:{id:existing.id}});
+   await tx.postingMedia.update({where:{id:link.id},data:{media_id:copy}});
+  }
+ });
+ return links.length;
 }

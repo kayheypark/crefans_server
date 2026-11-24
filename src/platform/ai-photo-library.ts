@@ -1,5 +1,6 @@
 import {reject} from './http';
 import {isFranchiseMedia} from './franchise-costume';
+import {libraryPostScope} from './media-library-policy';
 // 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
 // camera·lens·makeup·expression stay valid so saved photos and older clients keep working.
 // Same day (user: "카메라 뒷면은 모델의 뒷모습을 말하는 것"): rear_camera (카메라 뒷면) meant the model's back view, so it is merged
@@ -46,13 +47,14 @@ export async function savePhotoLibrary(db:any,sub:string,input:any){
   // 2026-11-24 user decision: removing is a soft delete. The row and the original file stay (the daily media cleanup skips
   // deleted:true, jobs.service.ts) with the deletion time for the console; the member's list and generation no longer see it.
   if(remove){if(current?.active!==true)return {removed:true};await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{...current,active:false,deleted:true,deletedAt:new Date().toISOString()}}}});return {removed:true};}
+  if(libraryPostScope(metadata))reject(409,'POST_MEDIA_COPY','게시물 첨부 사본은 보관함에 저장할 수 없어요.');
   if(current?.deleted===true)reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
   if(standaloneVideo&&(metadata.aiLibraryVideo?.retained===true||(current?.active!==true&&!['COMPLETED','PROCESSING'].includes(row.processing_status))))reject(400,'INVALID_LIBRARY_VIDEO','보관할 동영상을 확인해 주세요.');
   if(sourceVideoId!==undefined&&sourceVideoId!==current?.sourceVideoId){
    if(current?.active===true)reject(400,'INVALID_LIBRARY_VIDEO','이미 보관한 사진의 원본 동영상은 변경할 수 없어요.');
    await tx.$queryRaw`SELECT id FROM medias WHERE id=${sourceVideoId} AND user_sub=${sub} AND type='VIDEO' FOR UPDATE`;
    const video=await tx.media.findFirst({where:{id:sourceVideoId,user_sub:sub,type:'VIDEO',is_deleted:false,processing_status:{in:['COMPLETED','PROCESSING']}}});
-   if(!video||video.metadata?.aiLibraryVideo?.retained===true||video.metadata?.aiLibrary?.category==='video')reject(400,'INVALID_LIBRARY_VIDEO','내가 올린 원본 동영상을 확인해 주세요.');
+   if(!video||libraryPostScope(video.metadata)||video.metadata?.aiLibraryVideo?.retained===true||video.metadata?.aiLibrary?.category==='video')reject(400,'INVALID_LIBRARY_VIDEO','내가 올린 원본 동영상을 확인해 주세요.');
    await tx.media.update({where:{id:sourceVideoId},data:{metadata:{...video.metadata,aiLibraryVideo:{retained:true,photoId:id}}}});
   }
   const source=sourceVideoId??current?.sourceVideoId;

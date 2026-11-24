@@ -3685,3 +3685,10 @@
 ## 2026-11-24 내 보관함 전용 미디어 접근 권한
 - 서버 기준 bd7689b. 종전 미게시 미디어는 세션/공개 참조 권한 필요, 보관함이 일반 /file과 주소를 공유해 같은 미디어를 공개 게시한 경우 이전 주소가 공개 접근 경로가 됨. 보관함 응답은 소유자 전용 /library-file로 변경. 회원 토큰의 인증된 sub와 DB user_sub, active, 처리 상태 검사. 소프트 삭제 후 전용 주소 차단. 전송은 기존 private no-store 경로 공유. 공개 게시물과 운영 콘솔(운영 세션, members.view, 대상 회원 매칭, 감사)은 각각 기존 접근 규칙. DB 스키마 변경 없음. 근거 2026-11-24 확인 [OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/).
 - macOS 15.2 / Node 22.7.0, npm run build·git diff --check 종료 0. CREFANS_E2E=true, 격리 루프백 DB에서 node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-openapi.test.cjs 25/25 종료 0(동영상 썸네일은 개발 FFmpeg에 합성 샘플 전달). 무세션·다른 사용자·권한 없는 운영자 거부, 소유자 200/206·권한 운영자 200, 공개 게시물 200과 보관함 링크 제한, 소프트 삭제 후 상태 확인. 초기 실패는 공개 게시물 픽스처 필수 필드·OpenAPI 카운트·FFmpeg 경로 보완 후 통과. 프론트 CREFANS_SERVER_DIR 지정 npm run check:docs는 기존 누락·생성 문서 차이로 종료 1, 신규 경로 설명과 추출 목록 행 반영, OpenAPI 검사 통과.
+
+- 2026-11-24 11:00:42 KST 개발 서버 f973342 적용. devbox deploy-dev.sh server 종료 0·스모크 실패 0, deploy-logs/20261124-105945.log. 개발 HTTPS에서 합성 ID로 /library-file 무세션 GET/HEAD 401 확인(종료 0). 소유자·다른 회원·운영자 검사는 격리 HTTP/DB 테스트, 개발 실계정·실 S3 미실행. 운영 미배포.
+
+## 2026-11-24 보관함 원본과 게시글 첨부 파일 분리
+- 기준 f973342. 일반·멤버십 게시글(임시저장 포함)에 보관함 미디어를 넣으면 게시물마다 미디어 ID·스토리지 객체를 따로 생성. 같은 게시물 재저장은 사본 재사용. MediaWatermarkJob의 소스·게시물 복합 키와 기존 대기/재시도 작업자를 사용하고, 워터마크 대상은 사본 생성 중 워터마크 유지. 기존 직결 첨부는 작업자가 20개씩 연결 순서 및 무료 미리보기 설정을 보존해 교체.
+- 원본은 기존 /file, /origin-file 및 공용 엣지 검사에서도 비소유자 차단. 사본에는 해당 게시글 한 곳의 권한만 적용. 소프트 삭제 후 사본과 권한 있는 콘솔 보존. 작업 중 원본 주소에서 일시적으로 이전 첨부까지 차단되며 사본이 준비되면 게시글에서 조회 가능. [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), 2026-11-24 확인.
+- macOS 15.2 / Node 22.7.0, npx --no-install prisma generate·npm run build·git diff --check 종료 0. 격리 루프백 DB에 새 마이그레이션 적용, tests/platform-member-ai-history.test.cjs tests/platform-watermark.test.cjs tests/platform-openapi.test.cjs 순차 33/33 종료 0(.local/library-post-copy.log). 별도 물리 파일·재저장 재사용, 구독자 사본만 200·원본 차단, 공개 사본 200·멤버십 사본 비로그인 차단, 기존 연결 보정과 재실행 확인. 실제 S3 미검증.

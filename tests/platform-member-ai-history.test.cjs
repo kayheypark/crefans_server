@@ -9,6 +9,7 @@ const {listPhotoLibrary,photoLibraryReferences,savePhotoLibrary}=require('../dis
 const {PlatformMediaStorage}=require('../dist/src/platform/media-storage');
 const {PlatformStudioService}=require('../dist/src/platform/studio.service');
 const {Readable}=require('node:stream');
+const {queueLegacyLibraryPostCopies,watermarkNextMedia}=require('../dist/src/platform/media-watermark');
 // 2026-11-24 user request: a console view of one member's AI photos (uploads, AI results, generation successes/failures) like the
 // trial history, for any member (members.view; request text also needs logs.view). Every view and photo opened is audit-logged.
 const members=[],admins=[],media=[],requests=[],cookies={},ui='http://127.0.0.1:3003';let app,base,release,member,other,ids;
@@ -32,7 +33,7 @@ before(async()=>{
  await recordAiRequest(db,app.get(ConfigService),{prompt:'창가에 앉은 포즈',editKinds:'["pose"]',generationMethod:'fast'},{requestId:ok,actorId:member,stage:'done',provider:'seedream'},{count:1,targetId:result});
  ids={upload,result,watermark,video,deleted,foreign,ok,failed};
 });
-after(async()=>{await app?.close();try{await db.aiPhotoFailureDetail.deleteMany({where:{request_id:{in:requests}}});await db.platformAuditLog.deleteMany({where:{OR:[{actor_id:{in:[...members,...admins.map(a=>a.user_sub)]}},{entity_id:{in:members}}]}});await db.authRateBucket.deleteMany({where:{id:{contains:'member-replay:'}}}).catch(()=>{});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.admin.deleteMany({where:{id:{in:admins.map(a=>a.id)}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
+after(async()=>{await app?.close();try{await db.aiPhotoFailureDetail.deleteMany({where:{request_id:{in:requests}}});await db.platformAuditLog.deleteMany({where:{OR:[{actor_id:{in:[...members,...admins.map(a=>a.user_sub)]}},{entity_id:{in:members}}]}});await db.authRateBucket.deleteMany({where:{id:{contains:'member-replay:'}}}).catch(()=>{});await db.mediaWatermarkJob.deleteMany({where:{creator_id:{in:members}}});await db.media.deleteMany({where:{user_sub:{in:members}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.admin.deleteMany({where:{id:{in:admins.map(a=>a.id)}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
 
 test('permissions: members.view opens the history and photos; others are refused; the request text needs logs.view',async()=>{
  assert.equal((await get('/admin/members/'+member+'/ai-history','anonymous')).status,401);
@@ -180,7 +181,7 @@ test('standalone library video is playable, listed separately and cannot be used
  assert.equal((await get(route,'viewer')).status,200);
 });
 
-test('a draft can attach the existing IDs of a saved photo and video without reuploading either',async()=>{
+test('a draft creates separate copies of saved photos and videos without browser reuploads',async()=>{
  const photo=await makeMedia(member,{metadata:{aiGenerated:true,aiFranchiseCostume:true}});
  const video=await makeMedia(member,{type:'VIDEO'});
  await savePhotoLibrary(db,member,{id:photo,title:'보관한 사진',category:'pose'});
@@ -193,7 +194,22 @@ test('a draft can attach the existing IDs of a saved photo and video without reu
  const saved=await studio.saveContent(member,input);
  try{
   const content=(await studio.contents(member)).find(post=>post.id===saved.id);
-  assert.deepEqual(content.media.map(item=>[item.id,item.type]),[[photo,'image'],[video,'video']]);
+  assert.deepEqual(content.media.map(item=>item.type),['image','video']);
+  assert.ok(content.media.every(item=>item.processing));
+  const sourceIds=[photo,video];
+  for(const [index,item] of content.media.entries()){
+   assert.notEqual(item.id,sourceIds[index]);
+   const row=await db.media.findUniqueOrThrow({where:{id:item.id}});
+   assert.equal(row.s3_upload_key,'local/'+item.id);
+   assert.deepEqual(row.metadata.libraryPostCopy,{postId:saved.id});
+   assert.equal(row.metadata.aiLibrary,undefined);
+   const job=await db.mediaWatermarkJob.findUniqueOrThrow({where:{target_id:item.id}});
+   assert.equal(job.source_id,sourceIds[index]);
+  }
+  await studio.saveContent(member,{...input,id:saved.id});
+  assert.deepEqual((await studio.contents(member)).find(post=>post.id===saved.id).media.map(item=>item.id),content.media.map(item=>item.id));
+  while(await watermarkNextMedia(db,app.get(PlatformMediaStorage),mediaRoot)>0){}
+  for(const [index,item] of content.media.entries())assert.equal(fs.readFileSync(path.join(mediaRoot,item.id),'utf8'),'photo-'+sourceIds[index]);
   assert.equal(content.media[0].franchiseCostume,true);
  }finally{
   await db.postingMedia.deleteMany({where:{posting_id:saved.id}});
@@ -228,7 +244,7 @@ test('thumbnail reads require owner or member-view access and return a private J
  if(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT)fs.writeFileSync(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT,owner.bytes);
 });
 
-test('library file URLs require the owner even when the same media is published; console has separate permissions',async()=>{
+test('library originals stay private across direct links and historical posts move to scoped copies',async()=>{
  const {digest}=require('../dist/src/auth/local/credentials');
  const memberHeaders=async id=>{
   const token='la.'+crypto.randomBytes(32).toString('base64url');
@@ -271,11 +287,53 @@ test('library file URLs require the owner even when the same media is published;
  const post=await app.get(PlatformStudioService).saveContent(member,{title:'공개 경로 검증',body:'',commentsEnabled:true,tipsEnabled:false,status:'draft',media:[{id:image}]});
  try{
   await db.posting.update({where:{id:post.id},data:{status:'PUBLISHED',is_public:true,published_at:new Date()}});
-  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,200);
+  const scoped=(await db.postingMedia.findFirstOrThrow({where:{posting_id:post.id}})).media_id;
+  assert.notEqual(scoped,image);
+  await db.postingMedia.updateMany({where:{posting_id:post.id},data:{media_id:image,sort_order:2,is_free_preview:true}});
+  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,403);
+  assert.equal((await get('/media/'+image+'/origin-file','anonymous',nonOwner)).status,403);
+  assert.equal(await queueLegacyLibraryPostCopies(db),1);
+  assert.equal(await queueLegacyLibraryPostCopies(db),0);
+  const link=await db.postingMedia.findFirstOrThrow({where:{posting_id:post.id}});
+  assert.equal(link.media_id,scoped);
+  assert.equal(link.sort_order,2);
+  assert.equal(link.is_free_preview,true);
+  while(await watermarkNextMedia(db,app.get(PlatformMediaStorage),mediaRoot)>0){}
+  assert.equal((await get('/media/'+scoped+'/file','anonymous',memberOrigin)).status,200);
   assert.equal((await get('/media/'+image+'/library-file','anonymous',nonOwner)).status,404);
+  await db.creator.create({data:{user_id:member,display_name:'보관함 권한 검증',is_active:true}});
+  let plan,subscription,paid;
+  try{
+   plan=await db.membershipItem.create({data:{creator_id:member,name:'검증 구독',price:1000,benefits:'[]',billing_unit:'MONTH',billing_period:1}});
+   subscription=await db.subscription.create({data:{subscriber_id:other,membership_item_id:plan.id,amount:1000,started_at:new Date(Date.now()-60000),ended_at:new Date(Date.now()+86400000),plan_snapshot:{rank:1}}});
+   paid=await app.get(PlatformStudioService).saveContent(member,{title:'구독 게시글 사본',body:'',commentsEnabled:true,tipsEnabled:false,status:'draft',accessPlanId:plan.id,media:[{id:image},{id:video}]});
+   await db.posting.update({where:{id:paid.id},data:{status:'PUBLISHED',is_public:true,published_at:new Date()}});
+   const copies=await db.postingMedia.findMany({where:{posting_id:paid.id},orderBy:{sort_order:'asc'}});
+   assert.equal(copies.length,2);
+   assert.notEqual(copies[0].media_id,image);
+   assert.notEqual(copies[0].media_id,scoped);
+   assert.notEqual(copies[1].media_id,video);
+   while(await watermarkNextMedia(db,app.get(PlatformMediaStorage),mediaRoot)>0){}
+   for(const [index,entry] of copies.entries()){
+    const original=[image,video][index],route='/media/'+entry.media_id+'/file';
+    assert.equal((await get(route,'anonymous',memberOrigin)).status,403);
+    assert.equal((await get(route,'anonymous',nonOwner)).status,200);
+    assert.equal((await get('/media/'+original+'/file','anonymous',nonOwner)).status,403);
+    assert.equal((await get('/media/'+original+'/library-file','anonymous',nonOwner)).status,404);
+   }
+  }finally{
+   if(paid){
+    await db.postingMedia.deleteMany({where:{posting_id:paid.id}});
+    await db.posting.delete({where:{id:paid.id}});
+   }
+   if(subscription)await db.subscription.delete({where:{id:subscription.id}});
+   if(plan)await db.membershipItem.delete({where:{id:plan.id}});
+   await db.creator.delete({where:{user_id:member}});
+  }
   await savePhotoLibrary(db,member,{id:image,remove:true});
   assert.equal((await get('/media/'+image+'/library-file','anonymous',owner)).status,404);
-  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,200);
+  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,403);
+  assert.equal((await get('/media/'+scoped+'/file','anonymous',memberOrigin)).status,200);
   assert.equal((await get(adminPhoto,'viewer')).status,200);
  }finally{
   await db.postingMedia.deleteMany({where:{posting_id:post.id}});
