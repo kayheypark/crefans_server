@@ -117,3 +117,9 @@ Chrome 실제 서비스에서 합성 회원 로그인→출금 검토→오답 P
 - 복구 기간은 기존 설정의 `(RENEWAL_MAX_RETRIES+1)*RENEWAL_RETRY_HOURS`를 갱신 예정일에 더한 시각과 다음 월 주기 중 이른 값이다. 기존 값이 있는 환경은 유지한다. 운영은 두 값이 미설정임을 확인하여 기존 정책 문서의 권장안인 최대 추가3회·24시간 간격을 적용한다(복구 기한 최대4일). 이는 공급사가 강제하는 단일 업계 표준 수치가 아니라 이번 초기 운영의 권장 설정이며 무료 유예와는 다르다. 이 기간 중 새 카드를 기본으로 지정하면 살아 있는 자동갱신만 재시도한다. 미확정 주문은 원래 카드/주문으로 먼저 조회한다. 기한이 지난 과거 주기를 뒤늦게 새로 청구하지 않는다. 결제된 종료일까지의 권한만 보장하며 미결제 구간은 차단한다. 이는 무료 유예 정책 신설이 아니다.
 - `billing_notices`는 실패/최종갱신종료 이메일 outbox이며 금융 트랜잭션에서 기록한다. 실패는 지연 재전송, 동시 worker lease, 이미 복구/해지한 실패 안내 생략. 기존 로고 HTML/text 템플릿·SMTP를 사용하고 앰대시는 제외한다. SMTP 접수 후 프로세스가 중단되면 재발송될 수 있는 at-least-once 전달이며 고정 Message-ID는 수신함 중복 제거를 보장하지 않는다. 전송된 메일의 받은편지함/스팸 분류는 별도 실수신 검증이 필요하다.
 - 관련 코드: `src/platform/billing-failures.ts`, `finance.service.ts`, `billing-notices.service.ts`, `src/auth/local/mail/templates.ts`; 검증 `tests/platform-billing-recovery.test.cjs`, `platform-payment-lifecycle.test.cjs`, 프론트 `e2e/billing-recovery.spec.ts`.
+
+## 포트원 V2 KG이니시스 통합인증
+
+2026-11-25 확인. 서버에 PORTONE_IDENTITY_STORE_ID, PORTONE_IDENTITY_CHANNEL_KEY, PORTONE_API_SECRET을 설정하면 기존 본인확인 시작 요청에서 통합인증용 요청번호를 발급한다. 프론트는 인증창이 완료되면 서버에 결과 조회를 요청한다. 서버는 포트원에서 주문과 분리된 인증 건을 조회하고 요청번호·채널키·실연동·INICIS_UNIFIED·VERIFIED를 확인한 뒤 기존 가입/출금 PIN용 증명을 발급한다. 일반결제 채널키를 사용할 수 없다. 포트원 콘솔의 크레팬스 실연동 목록에는 일반결제 한 건만 확인되어 운영 인증 검증은 보류했다.
+
+[포트원 통합인증 가이드](https://developers.portone.io/opi/ko/integration/pg/v2/inicis-unified-identity-verification) · [본인인증 결과 조회](https://developers.portone.io/opi/ko/extra/identity-verification/readme-v2)
