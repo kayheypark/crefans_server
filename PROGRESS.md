@@ -3667,3 +3667,9 @@
 - macOS 15.2 / Node 22.7.0. npm run build와 git diff --check 종료 0. CREFANS_E2E=true node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-jobs.test.cjs tests/platform-openapi.test.cjs 종료 0, 격리 루프백 DB 28/28. 단독 영상 저장/회원별 제한/별도 목록/AI 사진 참조 거부/운영자 403/소프트 삭제 후 열람 확인. .local/library-upload-options-tests.log. 실제 S3·운영 미배포.
 
 - 2026-11-24 08:28 KST, 최신 origin/dev 기준 통합. 서버 빌드 및 격리 DB·OpenAPI 테스트 28개 통과. git diff --cached --check 통과.
+
+- 2026-11-24 08:30 KST 개발 배포 완료. GitLab dev 및 devbox 마지막 성공 SHA 5d390f4. devbox deploy-dev.sh all 로그 deploy-logs/20261124-083021.log 실패 0, 개발 서버에서 원격 확인 종료 0. 개발 HTTPS API health 200. 로컬 격리 API·DB·OpenAPI 28/28. 개발 미디어 저장소 실로그인 업로드는 미실행. 운영 배포 없음.
+
+## 2026-11-24 보관함 미디어를 게시물 임시저장에 사용
+- 기준 5d390f4. 보관함 응답에 기존 게시물과 같은 의상 제한 플래그 franchiseCostume을 전달. 미디어 소유권 및 게시물 저장의 서버 검사는 기존 경로 사용.
+- macOS 15.2 / Node 22.7.0. npm run build, git diff --check, CREFANS_E2E=true node --test tests/platform-member-ai-history.test.cjs 종료 0(8/8). 격리 DB에서 본인 사진·동영상 기존 ID와 순서, 의상 플래그, 타 회원 ID 거부 403 확인.

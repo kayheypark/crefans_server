@@ -7,6 +7,7 @@ const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactor
 const {recordAiRequest}=require('../dist/src/platform/ai-photo-failures');
 const {listPhotoLibrary,photoLibraryReferences,savePhotoLibrary}=require('../dist/src/platform/ai-photo-library');
 const {PlatformMediaStorage}=require('../dist/src/platform/media-storage');
+const {PlatformStudioService}=require('../dist/src/platform/studio.service');
 const {Readable}=require('node:stream');
 // 2026-11-24 user request: a console view of one member's AI photos (uploads, AI results, generation successes/failures) like the
 // trial history, for any member (members.view; request text also needs logs.view). Every view and photo opened is audit-logged.
@@ -177,4 +178,25 @@ test('standalone library video is playable, listed separately and cannot be used
  await savePhotoLibrary(db,member,{id:video,remove:true});
  assert.deepEqual((await listPhotoLibrary(db,member,{category:'video'})).items,[]);
  assert.equal((await get(route,'viewer')).status,200);
+});
+
+test('a draft can attach the existing IDs of a saved photo and video without reuploading either',async()=>{
+ const photo=await makeMedia(member,{metadata:{aiGenerated:true,aiFranchiseCostume:true}});
+ const video=await makeMedia(member,{type:'VIDEO'});
+ await savePhotoLibrary(db,member,{id:photo,title:'보관한 사진',category:'pose'});
+ await savePhotoLibrary(db,member,{id:video,title:'보관한 동영상',category:'video'});
+ const libraryPhoto=(await listPhotoLibrary(db,member,{category:'pose'})).items.find(item=>item.id===photo);
+ assert.equal(libraryPhoto.franchiseCostume,true);
+ const studio=app.get(PlatformStudioService);
+ const input={title:'보관함 첨부 검증',body:'',commentsEnabled:true,tipsEnabled:false,status:'draft',media:[{id:photo},{id:video}]};
+ await assert.rejects(studio.saveContent(other,input),{status:403});
+ const saved=await studio.saveContent(member,input);
+ try{
+  const content=(await studio.contents(member)).find(post=>post.id===saved.id);
+  assert.deepEqual(content.media.map(item=>[item.id,item.type]),[[photo,'image'],[video,'video']]);
+  assert.equal(content.media[0].franchiseCostume,true);
+ }finally{
+  await db.postingMedia.deleteMany({where:{posting_id:saved.id}});
+  await db.posting.delete({where:{id:saved.id}});
+ }
 });

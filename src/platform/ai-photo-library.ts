@@ -1,4 +1,5 @@
 import {reject} from './http';
+import {isFranchiseMedia} from './franchise-costume';
 // 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
 // camera·lens·makeup·expression stay valid so saved photos and older clients keep working.
 // Same day (user: "카메라 뒷면은 모델의 뒷모습을 말하는 것"): rear_camera (카메라 뒷면) meant the model's back view, so it is merged
@@ -19,7 +20,7 @@ export const LIBRARY_REFERENCE_RULES:Record<string,string>={pose:'Copy only the 
  back_view:'Use this reference only for the back view of the model: show the person of image 1 from behind, with their back turned toward the camera, in the same body direction, head turn, camera angle and framing as the reference. Keep the hair, clothing and body of image 1 as they would look from behind. Do not copy the reference person, clothing or background.',
  // 2026-11-22 user decision: a personal face reference transfers its facial features to the source person (no extra confirmation; output moderation still applies).
  face:'Use this face reference for the facial features of the person in image 1: eye shape, nose, lips, eyebrows and face shape. Keep the pose, body, clothing, hair and background of image 1 unless other edits are requested. Keep the person an adult. Do not copy the reference clothing, hair or background.'};
-export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:row.type==='VIDEO'?'video' as const:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,title:saved.title,category:libraryCategory(saved.category),...(row.type==='VIDEO'?{processing:row.processing_status==='PROCESSING',failed:row.processing_status==='FAILED'}:{})};}
+export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:row.type==='VIDEO'?'video' as const:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,...(isFranchiseMedia(row.metadata)?{franchiseCostume:true}:{}),title:saved.title,category:libraryCategory(saved.category),...(row.type==='VIDEO'?{processing:row.processing_status==='PROCESSING',failed:row.processing_status==='FAILED'}:{})};}
 export async function listPhotoLibrary(db:any,sub:string,query:any){
  const category=query?.category||'',q=typeof query?.q==='string'?query.q.trim():'';const page=Number(query?.page??0);
  const video=category==='video';
