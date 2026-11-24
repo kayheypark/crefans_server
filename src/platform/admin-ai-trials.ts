@@ -28,7 +28,8 @@ const IP_SEARCH_MAX=500,IP_LIST_MAX=20;
 // 2026-11-22 user request: each signed-in operator can star trials and list only their stars. Stored per admin in
 // platform_settings (key admin-fav:ai-trial:<admin id>, newest first, at most FAVORITE_MAX), no schema change.
 export const FAVORITE_MAX=1000;
-const favoriteKey=(admin:any)=>`admin-fav:ai-trial:${String(admin?.id||'')}`.slice(0,64);
+export const TRIAL_FAVORITE_PREFIX='admin-fav:ai-trial:';
+const favoriteKey=(admin:any)=>`${TRIAL_FAVORITE_PREFIX}${String(admin?.id||'')}`.slice(0,64);
 export async function trialFavorites(db:any,admin:any):Promise<string[]>{
  const row=await db.platformSetting.findUnique({where:{key:favoriteKey(admin)}});const ids=(row?.value as any)?.ids;
  return Array.isArray(ids)?ids.filter(isTrialId):[];
@@ -43,7 +44,9 @@ export async function setTrialFavorite(db:any,admin:any,id:string,favorite:unkno
   const key=favoriteKey(admin);
   await tx.$executeRaw`INSERT IGNORE INTO platform_settings (\`key\`,value,updated_by,updated_at) VALUES (${key},${JSON.stringify({ids:[]})},${admin.id},NOW(3))`;
   await tx.$queryRaw`SELECT \`key\` FROM platform_settings WHERE \`key\`=${key} FOR UPDATE`;
-  const rest=(await trialFavorites(tx,admin)).filter(x=>x!==id),ids=(favorite?[id,...rest]:rest).slice(0,FAVORITE_MAX);
+  const rest=(await trialFavorites(tx,admin)).filter(x=>x!==id);
+  if(favorite&&rest.length>=FAVORITE_MAX)reject(409,'AI_TRIAL_FAVORITES_FULL','다른 체험의 즐겨찾기를 먼저 해제해 주세요.');
+  const ids=favorite?[id,...rest]:rest;
   await tx.platformSetting.update({where:{key},data:{value:{ids},updated_by:admin.id}});
   return{id,favorite,count:ids.length};
  });

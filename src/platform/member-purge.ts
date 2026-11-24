@@ -40,6 +40,7 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
    const metadata={...m.metadata};delete metadata.aiLibraryVideo;
    await tx.media.update({where:{id:m.id},data:{metadata}});
   }
+  await tx.media.updateMany({where:{user_sub:id,origin_guest_trial:{not:null}},data:{origin_guest_trial:null}});
   await tx.platformSetting.deleteMany({where:{key:`ai-photo-source:${id}`}}); // 2026-11-22: remembered edit-target library photo
   // 2026-11-23 user decision: AI request records (prompt + options) and AI photo reviews are kept 10 years but go with the account
   // (privacy policy 7조), together with those of guest trials this member linked by signing in (guest.claimed).
@@ -66,6 +67,6 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
   for(const proof of await tx.identityProof.findMany({where:{member_id:id},select:{id:true}}))await tx.identityProof.update({where:{id:proof.id},data:{verified_name:null,identity_hash:randomBytes(32).toString('hex')}});
   await tx.signupChallenge.deleteMany({where:{email}});
   await tx.memberSession.deleteMany({where:{member_id:id}});
-  await tx.member.update({where:{id},data:{email:`withdrawn-${id}@deleted.invalid`,name:'',nickname:WITHDRAWN_NAME,preferred_username:`withdrawn-${id}`,phone_number:'',picture:null,password_hash:null,identity_hash:null,released_email:null,released_identity_hash:null,cognito_username:null,purged_at:now}});
+  await tx.member.update({where:{id},data:{email:`withdrawn-${id}@deleted.invalid`,name:'',nickname:WITHDRAWN_NAME,preferred_username:`withdrawn-${id}`,phone_number:'',picture:null,password_hash:null,identity_hash:null,released_email:null,released_identity_hash:null,cognito_username:null,media_favorite:false,purged_at:now}});
   await appendAudit(tx,{category:'admin',action:'member.purged',entityId:id,data:{memberId:id}});
 }

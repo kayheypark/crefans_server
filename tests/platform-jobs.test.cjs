@@ -11,7 +11,7 @@ const scopedDb=new Proxy(db,{get(target,key){if(key==='media')return new Proxy(t
 const row=id=>({id,user_sub:member,type:'IMAGE',original_name:'test.webp',file_name:id,file_size:3,mime_type:'image/webp',original_url:`/api/v1/media/${id}/file`,s3_upload_key:`local/${id}`,processing_status:'COMPLETED',created_at:new Date('2098-01-01')});
 before(async()=>{if(e2e)release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);root=await mkdtemp(join(tmpdir(),'crefans-media-job-'));keep=randomUUID();orphan=randomUUID();library=randomUUID();for(const id of[keep,orphan]){await db.media.create({data:row(id)});await writeFile(join(root,id),'img');}await db.media.create({data:{...row(library),metadata:{aiLibrary:{active:true,category:'pose'}}}});await writeFile(join(root,library),'img');softDeleted=randomUUID();await db.media.create({data:{...row(softDeleted),metadata:{aiLibrary:{active:false,deleted:true,deletedAt:'2098-02-01T00:00:00.000Z',category:'mirror',title:'s'}}}});await writeFile(join(root,softDeleted),'img');plan=await db.membershipItem.create({data:{creator_id:member,name:'검증용',price:100,benefits:'[]',billing_unit:'MONTH'}});await db.membershipVersion.create({data:{membership_id:plan.id,version:1,snapshot:{image:row(keep).original_url}}});
  // 2026-11-18: a purged (withdrawn) member's library photo must lose its exemption.
- goneLibrary=randomUUID();await db.member.create({data:{id:gone,email:gone+'@jobs-purge.invalid',name:'Synthetic',nickname:'Synthetic',preferred_username:goneHandle,email_verified:true}});await db.media.create({data:{...row(goneLibrary),user_sub:gone,metadata:{aiLibrary:{active:true,category:'pose',title:'t'}}}});await writeFile(join(root,goneLibrary),'img');goneSoft=randomUUID();await db.media.create({data:{...row(goneSoft),user_sub:gone,metadata:{aiLibrary:{active:false,deleted:true,deletedAt:'2098-02-01T00:00:00.000Z',category:'pose',title:'t'}}}});await writeFile(join(root,goneSoft),'img');video=randomUUID();goneVideo=randomUUID();
+ goneLibrary=randomUUID();await db.member.create({data:{id:gone,email:gone+'@jobs-purge.invalid',name:'Synthetic',nickname:'Synthetic',preferred_username:goneHandle,email_verified:true,media_favorite:true}});await db.media.create({data:{...row(goneLibrary),user_sub:gone,metadata:{aiLibrary:{active:true,category:'pose',title:'t'}}}});await writeFile(join(root,goneLibrary),'img');goneSoft=randomUUID();await db.media.create({data:{...row(goneSoft),user_sub:gone,metadata:{aiLibrary:{active:false,deleted:true,deletedAt:'2098-02-01T00:00:00.000Z',category:'pose',title:'t'}}}});await writeFile(join(root,goneSoft),'img');video=randomUUID();goneVideo=randomUUID();
  for(const [id,owner,photoId] of [[video,member,softDeleted],[goneVideo,gone,goneSoft]]){
   await db.media.create({data:{...row(id),user_sub:owner,type:'VIDEO',mime_type:'video/mp4',metadata:{aiLibraryVideo:{retained:true,photoId}}}});
   await writeFile(join(root,id),'video');
@@ -42,4 +42,24 @@ test('linked source video is kept after a library soft delete and released on me
  assert.equal(purged.metadata.aiLibraryVideo,undefined);
  assert.equal(purged.is_deleted,true);
  await assert.rejects(access(join(root,goneVideo)));
+});
+
+test('member star protects an old unreferenced upload until the operator removes the star',async()=>{
+ const {PlatformAdminController}=require('../dist/src/platform/admin.controller');
+ const controller=new PlatformAdminController(new PlatformService(db));
+ const req={admin:{id:'favorite-test'}},id=randomUUID();
+ const jobs=new PlatformJobsService(new PlatformService(scopedDb),{},new ConfigService({MEDIA_ROOT:root,MEDIA_ORPHAN_GRACE_DAYS:'7',MEDIA_DELETE_ENABLED:'true'}));
+ const cleanup=async()=>{
+  await db.platformJob.update({where:{id:jobId},data:{completed_at:null,locked_until:new Date(0)}});
+  await jobs.cleanup(now);
+ };
+ try{
+  await db.member.create({data:{id:member,email:member+'@test.invalid',name:'test',nickname:'test',preferred_username:member}});
+  await db.media.create({data:row(id)});await writeFile(join(root,id),'img');
+  await assert.rejects(controller.memberFavorite(member,{favorite:'yes'},req));
+  await controller.memberFavorite(member,{favorite:true},req);
+  await cleanup();await access(join(root,id));
+  await controller.memberFavorite(member,{favorite:false},req);
+  await cleanup();await assert.rejects(access(join(root,id)),{code:'ENOENT'});
+ }finally{await db.member.deleteMany({where:{id:member}});}
 });

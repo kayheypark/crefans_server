@@ -1,24 +1,28 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {portOneShopProduct,portOneLookup,portOneRefund,portOneWindow}=require('../dist/src/platform/portone-shop');
-test('10회 상품 사전등록, 서버 조회, 금액·채널 불일치 거절, 잔액 조건부 환불',async t=>{
+test('횟수형 이용권 사전등록, 서버 조회, 금액·채널 불일치 거절, 잔액 조건부 환불',async t=>{
  process.env.PORTONE_API_SECRET='fixture';
  t.after(()=>delete process.env.PORTONE_API_SECRET);
- const product={id:'a3e3752b-e807-4278-9a0a-df225d82ed52',amount:2200,quantity:10};
+ const product={kind:'pack',amount:2200,quantity:10};
  assert.equal(portOneShopProduct(product),true);
- assert.equal(portOneShopProduct({...product,amount:1}),false);
- const order={id:'fixture-order',name:'10회',amount:2200,refund_amount:1100};
+ assert.equal(portOneShopProduct({...product,quantity:50,amount:10450}),true);
+ assert.equal(portOneShopProduct({...product,kind:'subscription'}),false);
+ delete process.env.PORTONE_API_SECRET;
+ assert.equal(portOneShopProduct(product),false);
+ process.env.PORTONE_API_SECRET='fixture';
+ const order={id:'fixture-order',name:'50회',amount:10450,refund_amount:5225};
  const calls=[];let reply={};
  t.mock.method(global,'fetch',async(url,options)=>{calls.push({path:url.pathname,body:options.body&&JSON.parse(options.body)});return Response.json(reply);});
  const window=await portOneWindow(order);
- assert.equal(calls[0].body.totalAmount,2200);
+ assert.equal(calls[0].body.totalAmount,10450);
  assert.equal(calls[0].path,'/payments/fixture-order/pre-register');
  reply={id:order.id,storeId:window.storeId,channel:{key:window.channelKey,pgProvider:'INICIS_V2',pgMerchantId:'MOI9447864'},method:{type:'PaymentMethodCard'},currency:'KRW',amount:{total:1,cancelled:0},status:'PAID'};
  await assert.rejects(portOneLookup(order));
- reply.amount.total=2200;reply.channel.key='wrong';await assert.rejects(portOneLookup(order));reply.channel.key=window.channelKey;
+ reply.amount.total=10450;reply.channel.key='wrong';await assert.rejects(portOneLookup(order));reply.channel.key=window.channelKey;
  assert.equal((await portOneLookup(order)).status,'DONE');
- reply.status='PARTIAL_CANCELLED';reply.amount.cancelled=1100;
- assert.equal((await portOneRefund(order)).balanceAmount,1100);
- assert.equal(calls.at(-2).body.currentCancellableAmount,2200);
- assert.equal(calls.at(-2).body.amount,1100);
+ reply.status='PARTIAL_CANCELLED';reply.amount.cancelled=5225;
+ assert.equal((await portOneRefund(order)).balanceAmount,5225);
+ assert.equal(calls.at(-2).body.currentCancellableAmount,10450);
+ assert.equal(calls.at(-2).body.amount,5225);
 });
