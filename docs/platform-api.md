@@ -708,7 +708,7 @@ AI 이용권 구독형/횟수형 (2026-11-16 사용자 결정)
 | GET | /admin/ai-photo-grants/:creatorId/tickets | members.view: 기존 무료 리셋권 조회 |
 | POST | /admin/ai-photo-grants/:creatorId/tickets | members.update: 기존 무료 리셋권 지급 |
 | POST | /admin/ai-photo-grants/:creatorId/tickets/:ticketId/revoke | members.update: 기존 무료 리셋권 회수 |
-| PUT | /admin/members/:id/favorite | members.update: 회원·크리에이터 공통 즐겨찾기 설정. 별표가 있으면 미참조 미디어 자동 정리를 건너뛴다. |
+| PUT | /admin/members/:id/favorite | members.update: 회원·크리에이터 공통 즐겨찾기 설정. 별표가 있는 동안 업로드일부터 10년간 미참조 파일을 자동 정리에서 제외한다. |
 | POST | /admin/members/:id/ai-photo-quota-reset | members.update: 활성 일반 회원 한 명의 오늘 무료 횟수 초기화 |
 | POST | /admin/ai-photo-grants/:creatorId/quota-reset | members.update: 대상 무료 일일 횟수 초기화 |
 | POST | /admin/ai-photo-grants/quota-reset | members.update: 무료 일일 체험 횟수 일괄 초기화. scope는 all(회원+비회원), members(회원 전체), creators(크리에이터), fans(일반 회원), guests(비회원). 생략 시 기존 허용 목록만 적용. |

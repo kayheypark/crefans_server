@@ -30,7 +30,7 @@ import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {grantDueReferralRewards} from './referrals';
 import {GUEST_PREFIX} from './guest-policy';
 import {TRIAL_FAVORITE_PREFIX} from './admin-ai-trials';
-import {aiRecordCutoff,expireGuestPosts,pruneAiReviews} from './ai-record-retention';
+import {aiRecordCutoff,aiRecordExpiry,expireGuestPosts,pruneAiReviews} from './ai-record-retention';
 // Card cancellations and chargebacks are normally raised within months; older orders need manual review.
 const PAID_RECHECK_DAYS=120;
 @Injectable()
@@ -107,7 +107,7 @@ export class PlatformJobsService {
    for(const media of medias){const removable=await this.db.$transaction(async tx=>{
     await tx.$queryRaw`SELECT id FROM medias WHERE id=${media.id} FOR UPDATE`;const current=await tx.media.findUniqueOrThrow({where:{id:media.id}});// Serialize the retention decision with a change to this owner's star.
     const owners=await tx.$queryRaw<{media_favorite:number|boolean}[]>`SELECT media_favorite FROM members WHERE id=${current.user_sub} FOR UPDATE`;
-    if(owners[0]?.media_favorite)return false;
+    if(owners[0]?.media_favorite&&aiRecordExpiry(current.created_at)>now)return false;
     const trial=current.user_sub.startsWith(GUEST_PREFIX)?current.user_sub:current.origin_guest_trial;
     if(trial){
      const starred=await tx.$queryRaw<{key:string}[]>`SELECT \`key\` FROM platform_settings
