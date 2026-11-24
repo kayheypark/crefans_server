@@ -2,9 +2,8 @@ import {reject} from './http';
 
 const storeId = 'store-28da80c7-42d0-431b-aed4-6a84483ede0e';
 const channelKey = 'channel-key-f8aa24a4-473f-410e-ae42-4a6d88690759';
-const productId = 'a3e3752b-e807-4278-9a0a-df225d82ed52';
-export const portOneShopProduct = (p:{id:string;quantity:number;amount:number}) =>
-  Boolean(process.env.PORTONE_API_SECRET) && p.id === productId && p.quantity === 10 && p.amount === 2200;
+export const portOneShopProduct = (product:{kind:string}) =>
+  product.kind === 'pack' && Boolean(process.env.PORTONE_API_SECRET);
 
 async function request(id:string, suffix='', body?:Record<string,unknown>) {
   const secret=process.env.PORTONE_API_SECRET;

@@ -313,6 +313,7 @@ model Subscription {
 /// 미디어
 /// 포스팅에 첨부되는 미디어 파일 정보
 model Media {
+  origin_guest_trial String? @db.VarChar(46)
   /// 미디어 고유 식별자
   id                String            @id @default(uuid())
   /// 미디어 타입
@@ -1096,6 +1097,7 @@ model Member {
   // Withdrawal (decision 2026-10-29): personal data is purged 30 days after withdrawn_at; purged_at marks completion.
   withdrawn_at       DateTime?
   purged_at          DateTime?
+  media_favorite      Boolean @default(false)
   founding_badge_claimed_at DateTime?
   founding_badge_visible Boolean @default(false)
   // 2026-11-24 user decision (탈퇴한 사람 재가입 허용): withdrawal frees email / identity_hash for a new signup and keeps the

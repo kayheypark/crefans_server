@@ -5,6 +5,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
+const testUrl=new URL(process.env.DATABASE_URL);testUrl.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=testUrl.toString();
 const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
 const {mkdtemp,writeFile,access,rm}=require('fs/promises'),{tmpdir}=require('os'),{join}=require('path');
 const {aiRecordExpiry,aiRecordCutoff,expireGuestPosts,pruneAiReviews}=require('../dist/src/platform/ai-record-retention');
@@ -90,6 +91,32 @@ test('media cleanup: unused guest photos are kept for 10 years; member orphans s
   assert.equal(await deleted(guestOld),true,'past 10 years: deleted');
   assert.equal(await deleted(memberOrphan),true,'control: a member orphan photo is still cleaned after the grace period');
  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('trial photos and claimed results survive cleanup until the last operator unstars',async()=>{
+ const {setTrialFavorite}=require('../dist/src/platform/admin-ai-trials');
+ const trial=guestId(),member=randomUUID(),root=await mkdtemp(join(tmpdir(),'trial-star-'));
+ const operators=[1,2].map(()=>({id:randomUUID(),role:'SUPER_ADMIN',is_active:true}));
+ const ids=[];
+ try{
+  await appendAudit(db,{category:'business',action:'guest.consented',entityId:trial});
+  for(const claimed of [false,true]){
+   const id=randomUUID();medias.push(id);ids.push(id);
+   await db.media.create({data:{id,user_sub:claimed?member:trial,origin_guest_trial:claimed?trial:null,type:'IMAGE',original_name:'t.webp',file_name:id,file_size:3,mime_type:'image/webp',original_url:'/test/'+id,s3_upload_key:'local/'+id,processing_status:'COMPLETED',created_at:ago(-MIN)}});
+   await writeFile(join(root,id),'img');
+  }
+  const jobs=new PlatformJobsService(new PlatformService(scoped('media',()=>({id:{in:ids}}))),{},new ConfigService({MEDIA_ROOT:root,MEDIA_ORPHAN_GRACE_DAYS:'7',MEDIA_DELETE_ENABLED:'true'}));
+  const clean=async()=>{await db.platformJob.deleteMany({where:{id:'media-cleanup-2099-03-03'}});await jobs.cleanup(now);};
+  for(const admin of operators)await setTrialFavorite(db,admin,trial,true);
+  await clean();for(const id of ids)await access(join(root,id));
+  await setTrialFavorite(db,operators[0],trial,false);
+  await clean();for(const id of ids)await access(join(root,id));
+  await setTrialFavorite(db,operators[1],trial,false);
+  await clean();for(const id of ids)await assert.rejects(access(join(root,id)),{code:'ENOENT'});
+ }finally{
+  await db.platformSetting.deleteMany({where:{key:{in:operators.map(a=>'admin-fav:ai-trial:'+a.id)}}});
+  await rm(root,{recursive:true,force:true});
+ }
 });
 
 test('member purge still deletes the member\'s request records and reviews, and those of claimed guest trials; others stay',async()=>{

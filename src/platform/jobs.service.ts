@@ -29,6 +29,7 @@ import {dateOnly} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {grantDueReferralRewards} from './referrals';
 import {GUEST_PREFIX} from './guest-policy';
+import {TRIAL_FAVORITE_PREFIX} from './admin-ai-trials';
 import {aiRecordCutoff,expireGuestPosts,pruneAiReviews} from './ai-record-retention';
 // Card cancellations and chargebacks are normally raised within months; older orders need manual review.
 const PAID_RECHECK_DAYS=120;
@@ -104,7 +105,17 @@ export class PlatformJobsService {
    // 2026-11-23 user decision: guest trial photos (unused, or of a deleted trial post) are kept 10 years from upload, not the grace period.
    const medias=await this.db.media.findMany({where:{OR:[{s3_upload_key:{startsWith:'local/'}},{s3_upload_key:{startsWith:'platform/'}}],created_at:{lt:new Date(now.getTime()-grace*86400000)},NOT:{user_sub:{startsWith:GUEST_PREFIX},created_at:{gte:aiRecordCutoff(now)}}},orderBy:{id:'asc'},...(cursor?{cursor:{id:cursor},skip:1}:{}),take:500});if(!medias.length)break;cursor=medias[medias.length-1].id;
    for(const media of medias){const removable=await this.db.$transaction(async tx=>{
-    await tx.$queryRaw`SELECT id FROM medias WHERE id=${media.id} FOR UPDATE`;const current=await tx.media.findUniqueOrThrow({where:{id:media.id}});if(current.is_deleted)return true;
+    await tx.$queryRaw`SELECT id FROM medias WHERE id=${media.id} FOR UPDATE`;const current=await tx.media.findUniqueOrThrow({where:{id:media.id}});// Serialize the retention decision with a change to this owner's star.
+    const owners=await tx.$queryRaw<{media_favorite:number|boolean}[]>`SELECT media_favorite FROM members WHERE id=${current.user_sub} FOR UPDATE`;
+    if(owners[0]?.media_favorite)return false;
+    const trial=current.user_sub.startsWith(GUEST_PREFIX)?current.user_sub:current.origin_guest_trial;
+    if(trial){
+     const starred=await tx.$queryRaw<{key:string}[]>`SELECT \`key\` FROM platform_settings
+      WHERE \`key\` LIKE ${TRIAL_FAVORITE_PREFIX+'%'} AND JSON_CONTAINS(value,JSON_QUOTE(${trial}),'$.ids')
+      LIMIT 1 FOR SHARE`;
+     if(starred.length)return false;
+    }
+    if(current.is_deleted)return true;
     // 2026-11-17 user decision: photos kept in the AI photo library (내 보관함) are in use, never orphan-cleaned.
     // 2026-11-24 user decision: a library photo the member deleted (soft delete, aiLibrary.deleted) keeps its original too.
     const metadata=current.metadata as any;

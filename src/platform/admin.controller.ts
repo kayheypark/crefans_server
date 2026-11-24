@@ -115,6 +115,21 @@ export class PlatformAdminController{
  @Get('members/:id/ai-credits') @Permit(['members','view']) aiCredits(@Param('id') id:string,@Req() req:any){return listAiCreditGrants(this.service.db,req.admin,id);}
  @Post('members/:id/ai-credits') @Permit(['members','update']) grantAiCredits(@Param('id') id:string,@Body() body:any,@Req() req:any){return grantAiCredits(this.service.db,req.admin,id,body);}
  @Post('members/:id/ai-credits/:grantId/revoke') @Permit(['members','update']) revokeAiCredits(@Param('id') id:string,@Param('grantId') grantId:string,@Body() body:any,@Req() req:any){return revokeAiCredits(this.service.db,req.admin,id,grantId,body);}
+ @Put('members/:id/favorite') @Permit(['members','update'])
+ async memberFavorite(@Param('id') id:string,@Body() body:any,@Req() req:any){
+  const favorite=body?.favorite;
+  if(typeof favorite!=='boolean')reject(400,'INVALID_FAVORITE','즐겨찾기 값을 확인해 주세요.');
+  return this.service.db.$transaction(async tx=>{
+   const rows=await tx.$queryRaw<{media_favorite:number|boolean;withdrawn_at:Date|null}[]>`SELECT media_favorite, withdrawn_at FROM members WHERE id=${id} AND purged_at IS NULL FOR UPDATE`;
+   const member=rows[0];
+   if(!member||member.withdrawn_at)reject(404,'MEMBER_UNAVAILABLE','활동 중인 회원을 확인해 주세요.');
+   if(Boolean(member.media_favorite)!==favorite){
+    await tx.member.update({where:{id},data:{media_favorite:favorite}});
+    await appendAudit(tx,{category:'admin',action:'member.media_favorite',entityId:id,data:{changedBy:req.admin.id,after:{status:favorite?'starred':'unstarred'}}});
+   }
+   return {favorite};
+  });
+ }
  @Get('members') @Permit(['members','view']) members(@Query() query:any){
   return adminMembers(this.service.db,query,phone=>memberPhoneHash(this.config,phone),aiPhotoConfig(this.config).perDay);
  }

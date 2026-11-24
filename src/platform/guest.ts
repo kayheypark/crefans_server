@@ -108,7 +108,7 @@ export class GuestService{
   const claimed=await this.service.db.$transaction(async(tx:any)=>{
    await tx.posting.updateMany({where:{user_sub:id,published_at:{lt:guestCutoff()}},data:{is_public:false}});
    const posts=await tx.posting.updateMany({where:{user_sub:id},data:{user_sub:member}});
-   await tx.media.updateMany({where:{user_sub:id},data:{user_sub:member}});
+   await tx.media.updateMany({where:{user_sub:id},data:{user_sub:member,origin_guest_trial:id}});
    return posts.count;
   });
   res.clearCookie(GUEST_COOKIE,{...this.cookieOptions(),maxAge:undefined});
