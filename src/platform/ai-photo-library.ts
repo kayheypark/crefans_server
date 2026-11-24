@@ -1,4 +1,6 @@
 import {reject} from './http';
+import {isFranchiseMedia} from './franchise-costume';
+import {libraryPostScope} from './media-library-policy';
 // 2026-11-24 user request: categories 내 얼굴(face)·포즈·배경·옷(outfit)·거울샷(mirror)·셀카(selfie)·뒷모습(back_view).
 // camera·lens·makeup·expression stay valid so saved photos and older clients keep working.
 // Same day (user: "카메라 뒷면은 모델의 뒷모습을 말하는 것"): rear_camera (카메라 뒷면) meant the model's back view, so it is merged
@@ -19,31 +21,44 @@ export const LIBRARY_REFERENCE_RULES:Record<string,string>={pose:'Copy only the 
  back_view:'Use this reference only for the back view of the model: show the person of image 1 from behind, with their back turned toward the camera, in the same body direction, head turn, camera angle and framing as the reference. Keep the hair, clothing and body of image 1 as they would look from behind. Do not copy the reference person, clothing or background.',
  // 2026-11-22 user decision: a personal face reference transfers its facial features to the source person (no extra confirmation; output moderation still applies).
  face:'Use this face reference for the facial features of the person in image 1: eye shape, nose, lips, eyebrows and face shape. Keep the pose, body, clothing, hair and background of image 1 unless other edits are requested. Keep the person an adult. Do not copy the reference clothing, hair or background.'};
-export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:'image' as const,url:row.original_url,aiGenerated:row.metadata?.aiGenerated===true,title:saved.title,category:libraryCategory(saved.category)};}
+export function libraryAsset(row:any){const saved=row.metadata?.aiLibrary;return {id:row.id,type:row.type==='VIDEO'?'video' as const:'image' as const,url:`/api/v1/media/${row.id}/library-file`,aiGenerated:row.metadata?.aiGenerated===true,...(isFranchiseMedia(row.metadata)?{franchiseCostume:true}:{}),title:saved.title,category:libraryCategory(saved.category),...(row.type==='VIDEO'?{processing:row.processing_status==='PROCESSING',failed:row.processing_status==='FAILED',...(row.processing_status==='COMPLETED'?{thumbnailUrl:`/api/v1/media/${row.id}/thumbnail`}:{})}:{})};}
 export async function listPhotoLibrary(db:any,sub:string,query:any){
  const category=query?.category||'',q=typeof query?.q==='string'?query.q.trim():'';const page=Number(query?.page??0);
- if((category&&!PHOTO_LIBRARY_CATEGORIES.includes(category))||q.length>60||!Number.isSafeInteger(page)||page<0||page>10000)reject(400,'INVALID_LIBRARY_FILTER','검색 조건을 다시 확인해 주세요.');
+ const video=category==='video';
+ if((category&&!video&&!PHOTO_LIBRARY_CATEGORIES.includes(category))||q.length>60||!Number.isSafeInteger(page)||page<0||page>10000)reject(400,'INVALID_LIBRARY_FILTER','검색 조건을 다시 확인해 주세요.');
  const AND:any[]=[{metadata:{path:'$.aiLibrary.active',equals:true}}];if(category)AND.push(category==='back_view'?{OR:[{metadata:{path:'$.aiLibrary.category',equals:'back_view'}},{metadata:{path:'$.aiLibrary.category',equals:'rear_camera'}}]}:{metadata:{path:'$.aiLibrary.category',equals:category}});if(q)AND.push({metadata:{path:'$.aiLibrary.title',string_contains:q}});
- const where={user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',AND};
+ const where={user_sub:sub,type:video?'VIDEO':'IMAGE',is_deleted:false,...(!video?{processing_status:'COMPLETED'}:{}),AND};
  // total (2026-11-15): the studio library shows "{category} {total}" per row; older clients ignore it.
  const [rows,total]=await Promise.all([db.media.findMany({where,orderBy:[{created_at:'desc'},{id:'desc'}],skip:page*24,take:25}),db.media.count({where})]);
  return {items:rows.slice(0,24).map(libraryAsset),hasMore:rows.length>24,total};
 }
 export async function savePhotoLibrary(db:any,sub:string,input:any){
- const id=input?.id,title=typeof input?.title==='string'?input.title.trim():'',category=input?.category,remove=input?.remove===true;
+ const id=input?.id,title=typeof input?.title==='string'?input.title.trim():'',category=input?.category,remove=input?.remove===true,sourceVideoId=input?.sourceVideoId;
+ const standaloneVideo=category==='video';
  if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_LIBRARY_ASSET','사진을 다시 선택해 주세요.');
- if(!remove&&(!title||title.length>60||!PHOTO_LIBRARY_CATEGORIES.includes(category)))reject(400,'INVALID_LIBRARY_ASSET','사진 이름과 분류를 확인해 주세요.');
+ if(!remove&&(!title||title.length>60||(!standaloneVideo&&!PHOTO_LIBRARY_CATEGORIES.includes(category))))reject(400,'INVALID_LIBRARY_ASSET','이름과 분류를 확인해 주세요.');
+ if(sourceVideoId!==undefined&&(remove||standaloneVideo||typeof sourceVideoId!=='string'||!/^[0-9a-f-]{36}$/.test(sourceVideoId)||sourceVideoId===id))reject(400,'INVALID_LIBRARY_VIDEO','원본 동영상을 확인해 주세요.');
  return db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM medias WHERE id=${id} FOR UPDATE`;
-  const row=await tx.media.findFirst({where:{id,user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}});
-  if(!row)reject(404,'MEDIA_NOT_FOUND','내가 올린 완료 사진만 저장할 수 있어요.');
+  const row=await tx.media.findFirst({where:{id,user_sub:sub,is_deleted:false,...(!remove?{type:standaloneVideo?'VIDEO':'IMAGE',...(!standaloneVideo?{processing_status:'COMPLETED'}:{})}:{})}});
+  if(!row)reject(404,'MEDIA_NOT_FOUND','내가 올린 파일만 보관할 수 있어요.');
   const metadata=typeof row.metadata==='object'&&row.metadata!==null?row.metadata:{};
   const current=metadata.aiLibrary;
   // 2026-11-24 user decision: removing is a soft delete. The row and the original file stay (the daily media cleanup skips
   // deleted:true, jobs.service.ts) with the deletion time for the console; the member's list and generation no longer see it.
   if(remove){if(current?.active!==true)return {removed:true};await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{...current,active:false,deleted:true,deletedAt:new Date().toISOString()}}}});return {removed:true};}
+  if(libraryPostScope(metadata))reject(409,'POST_MEDIA_COPY','게시물 첨부 사본은 보관함에 저장할 수 없어요.');
   if(current?.deleted===true)reject(404,'LIBRARY_ASSET_NOT_FOUND','보관함에서 삭제되었거나 사용할 수 없는 사진이에요. 다시 골라 주세요.');
-  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category,savedAt:current?.active===true&&current.savedAt?current.savedAt:new Date().toISOString()}}}});return libraryAsset(saved);
+  if(standaloneVideo&&(metadata.aiLibraryVideo?.retained===true||(current?.active!==true&&!['COMPLETED','PROCESSING'].includes(row.processing_status))))reject(400,'INVALID_LIBRARY_VIDEO','보관할 동영상을 확인해 주세요.');
+  if(sourceVideoId!==undefined&&sourceVideoId!==current?.sourceVideoId){
+   if(current?.active===true)reject(400,'INVALID_LIBRARY_VIDEO','이미 보관한 사진의 원본 동영상은 변경할 수 없어요.');
+   await tx.$queryRaw`SELECT id FROM medias WHERE id=${sourceVideoId} AND user_sub=${sub} AND type='VIDEO' FOR UPDATE`;
+   const video=await tx.media.findFirst({where:{id:sourceVideoId,user_sub:sub,type:'VIDEO',is_deleted:false,processing_status:{in:['COMPLETED','PROCESSING']}}});
+   if(!video||libraryPostScope(video.metadata)||video.metadata?.aiLibraryVideo?.retained===true||video.metadata?.aiLibrary?.category==='video')reject(400,'INVALID_LIBRARY_VIDEO','내가 올린 원본 동영상을 확인해 주세요.');
+   await tx.media.update({where:{id:sourceVideoId},data:{metadata:{...video.metadata,aiLibraryVideo:{retained:true,photoId:id}}}});
+  }
+  const source=sourceVideoId??current?.sourceVideoId;
+  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category,savedAt:current?.active===true&&current.savedAt?current.savedAt:new Date().toISOString(),...(source?{sourceVideoId:source}:{})}}}});return libraryAsset(saved);
  });
 }
 export async function photoLibraryReferences(db:any,sub:string,raw:unknown,kinds:string[]){

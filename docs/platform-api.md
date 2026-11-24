@@ -134,6 +134,7 @@ HTTP 상태는 보존한다. 400 입력, 401 세션, 403 권한, 404 없음, 409
 | GET | /media/:id/edge-authorize | 엣지 HMAC + 현재 세션/콘텐츠 권한; S3 객체 키 또는 legacy API 경로 선택, 파일 바이트 없음 |
 | POST | /posts/:id/views | 유효 열람 집계. kind=feed/detail/video, source=kakao/copy/native/external/direct/internal, visitor=무작위 UUID. 30분 중복 제거·서버 권한 검사·본인/알려진 봇 제외. 공유는 상세의 경로이며 유료 콘텐츠 이용 기록과 독립. |
 | GET | /media/posts/:id/share-image | 익명 공개 권한 재검사 후 첫 사진/영상 프레임 JPEG; 제한/없음은 기본 이미지302 |
+| GET | /media/:id/library-file | 유지 중인 보관함의 사진·동영상. 로그인한 소유자만 열람 가능, private no-store. 운영자 열람은 별도 콘솔 경로 |
 | GET | /media/:id/origin-file | 동일 권한 검사를 적용한 직접 스트리밍; legacy/롤백 경로 |
 | GET | /media/:id/status | 업로더 본인만; 아이폰 QuickTime 변환 상태 processing/completed/failed. 다른 회원에게는 404 MEDIA_NOT_FOUND |
 

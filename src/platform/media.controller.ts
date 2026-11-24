@@ -3,13 +3,13 @@ import {GuestService} from './guest';
 import {Controller,Get,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
+import type {Media} from '@prisma/client';
 import {mkdir,writeFile,readFile,open,rename,stat,unlink} from 'fs/promises';
 import {mkdirSync} from 'fs';
 import {diskStorage} from 'multer';
 import {join,resolve} from 'path';
 import {randomUUID} from 'crypto';
 const sharp:typeof import('sharp').default = require('sharp');
-import {S3Client,GetObjectCommand} from '@aws-sdk/client-s3';
 import {Readable} from 'stream';
 import {pipeline} from 'stream/promises';
 import {PlatformService} from './service';
@@ -20,6 +20,8 @@ import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} f
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
 import {profilePhotoInUse} from './profile-photos';
 import {enqueueOperation} from './operations-events';
+import {videoThumbnail} from './video-thumbnail';
+import {isLibraryOriginal,libraryPostScope} from './media-library-policy';
 import {ShareImageRenderer,SHARE_FALLBACK} from './share-image';
 // 2026-11-13 user decision: a generous per-photo cap (was 5MB); the front shrinks photos to a 4096px long edge first and
 // every image is re-encoded to WebP below, with sharp's 40MP input limit still guarding memory.
@@ -78,12 +80,17 @@ export class PlatformMediaController {
  private async authorize(id:string,req:any){const m=await this.service.db.media.findUnique({where:{id},include:{postings:{include:{posting:true}}}});if(!m||m.is_deleted||m.processing_status!=='COMPLETED')reject(404,'MEDIA_NOT_FOUND','파일을 찾을 수 없습니다.');
    // A guest (signed-out trial) sees its own uploads and AI results through its cookie (2026-11-15).
    const guest=req.user?.sub?undefined:guestFromRequest(req);let allowed=req.user?.sub===m.user_sub||(!!guest&&guest===m.user_sub);
-   const links=m.postings.filter(link=>!link.is_deleted&&!link.posting.is_deleted);
+   if(isLibraryOriginal(m.metadata)){
+    if(req.user?.sub!==m.user_sub)reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');
+    return m;
+   }
+   const postScope=libraryPostScope(m.metadata);
+   const links=m.postings.filter(link=>!link.is_deleted&&!link.posting.is_deleted&&(!postScope||link.posting_id===postScope));
    // Public references must never weaken a shared file's paid, private or adult restrictions.
    const restricted=links.filter(link=>link.posting.is_membership||link.posting.is_sensitive||!link.posting.is_public||link.posting.hidden_at);
    if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
    // Membership versions preserve image references; only images used by publicly active plans are public.
-   if(!allowed&&m.type==='IMAGE'){allowed=!!await this.service.db.membershipItem.findFirst({where:{creator_id:m.user_sub,image:m.original_url,is_active:true,is_deleted:false}})||await profilePhotoInUse(this.service.db,m);}
+   if(!allowed&&!postScope&&m.type==='IMAGE'){allowed=!!await this.service.db.membershipItem.findFirst({where:{creator_id:m.user_sub,image:m.original_url,is_active:true,is_deleted:false}})||await profilePhotoInUse(this.service.db,m);}
    if(!allowed)reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');
    for(const link of restricted){if(!await this.service.consumeContent(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}
    return m;
@@ -109,6 +116,13 @@ export class PlatformMediaController {
   res.setHeader('Content-Type','image/jpeg');return res.send(bytes);
  }
  /** The uploader polls this while an iPhone video is being converted (2026-11-01); other members get 404. */
+ @Get(':id/thumbnail') @UseGuards(PlatformAuthGuard)
+ async thumbnail(@Param('id') id:string,@Req() req:any,@Res() res:any){
+   const media=await this.service.db.media.findFirst({where:{id,user_sub:req.user.sub,type:'VIDEO',is_deleted:false,processing_status:'COMPLETED'}});
+   if(!media)reject(404,'MEDIA_NOT_FOUND','동영상을 찾을 수 없습니다.');
+   const jpeg=await videoThumbnail(media,this.storage,resolve(this.config.get('MEDIA_ROOT')||'.local/media'));
+   res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type('image/jpeg').send(jpeg);
+ }
  @Get(':id/status') @UseGuards(PlatformAuthGuard)
  async status(@Param('id') id:string,@Req() req:any){
    const m=await this.service.db.media.findFirst({where:{id,user_sub:req.user.sub,is_deleted:false},select:{processing_status:true}});
@@ -128,7 +142,19 @@ export class PlatformMediaController {
  async originDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){return this.download(id,req,res);}
  @Get(':id/file') @UseGuards(PlatformOptionalAuthGuard)
  async download(@Param('id') id:string,@Req() req:any,@Res() res:any){
-   const m=await this.authorize(id,req);
+   return this.sendFile(await this.authorize(id,req),req,res);
+ }
+ @Get(':id/library-file') @UseGuards(PlatformAuthGuard)
+ async libraryDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){
+   res.setHeader('Cache-Control','private, no-store');
+   const m=await this.service.db.media.findFirst({where:{
+     id,user_sub:req.user.sub,is_deleted:false,processing_status:'COMPLETED',
+     AND:[{metadata:{path:'$.aiLibrary.active',equals:true}}],
+   }});
+   if(!m)reject(404,'MEDIA_NOT_FOUND','보관함 파일을 찾을 수 없습니다.');
+   return this.sendFile(m,req,res);
+ }
+ private async sendFile(m:Media,req:any,res:any){
    res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type',m.mime_type);res.setHeader('X-Content-Type-Options','nosniff');
    res.setHeader('Vary','Cookie');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
    if(managedMediaKey(m.s3_upload_key)){
@@ -152,6 +178,22 @@ export class PlatformMediaController {
     return;
    }
    if(m.s3_upload_key.startsWith('local/'))return res.sendFile(join(resolve(this.config.get('MEDIA_ROOT')||'.local/media'),m.file_name));
-   let bucket=this.config.get<string>('S3_UPLOAD_BUCKET'),key=m.s3_upload_key;const versions=m.processed_urls as any,preferred=m.type==='VIDEO'?versions?.['720p']||versions?.['1080p']:versions?.large||versions?.small;if(preferred&&this.config.get('S3_PROCESSED_BUCKET')){let url:URL;try{url=new URL(preferred);}catch{reject(503,'STORAGE_MIGRATION_REQUIRED','기존 미디어 경로 확인이 필요합니다.');}bucket=this.config.get('S3_PROCESSED_BUCKET');key=decodeURIComponent(url.pathname.replace(/^\//,''));res.setHeader('Content-Type',m.type==='VIDEO'?'video/mp4':'image/webp');}else if(!['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm'].includes(m.mime_type))reject(503,'STORAGE_MIGRATION_REQUIRED','지원 형식으로 미디어 이관이 필요합니다.');const region=this.config.get<string>('AWS_REGION');if(!bucket||!region)reject(503,'STORAGE_NOT_CONFIGURED','기존 미디어 저장소 설정이 필요합니다.');const accessKeyId=this.config.get<string>('AWS_ACCESS_KEY_ID'),secretAccessKey=this.config.get<string>('AWS_SECRET_ACCESS_KEY');const client=new S3Client({region,...(accessKeyId&&secretAccessKey?{credentials:{accessKeyId,secretAccessKey}}:{})});
-   try{const object=await client.send(new GetObjectCommand({Bucket:bucket,Key:key,...(req.headers.range?{Range:req.headers.range}:{})}));if(object.ContentRange){res.status(206);res.setHeader('Content-Range',object.ContentRange);}res.setHeader('Accept-Ranges','bytes');if(object.ContentLength!==undefined)res.setHeader('Content-Length',object.ContentLength);const stream=object.Body as Readable;stream.on('error',()=>res.destroy());res.on('close',()=>{stream.destroy();client.destroy();});stream.pipe(res);}catch{client.destroy();reject(503,'STORAGE_UNAVAILABLE','미디어를 불러오지 못했습니다.');}}
+   const abort=new AbortController(),closed=()=>abort.abort();
+   res.once('close',closed);
+   let destroy:undefined|(()=>void);
+   try{
+    const {object,mime,close}=await this.storage.readLegacy(m,{range:req.headers.range,signal:abort.signal});
+    destroy=close;
+    res.setHeader('Content-Type',mime);
+    if(object.ContentRange){res.status(206);res.setHeader('Content-Range',object.ContentRange);}
+    res.setHeader('Accept-Ranges','bytes');
+    if(object.ContentLength!==undefined)res.setHeader('Content-Length',object.ContentLength);
+    await pipeline(object.Body as Readable,res);
+   }catch(error:any){
+    if(abort.signal.aborted)return;
+    if(res.headersSent){res.destroy();return;}
+    if(typeof error.getStatus==='function')throw error;
+    reject(503,'STORAGE_UNAVAILABLE','미디어를 불러오지 못했습니다.');
+   }finally{res.off('close',closed);destroy?.();}
+ }
 }

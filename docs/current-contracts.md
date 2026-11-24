@@ -226,6 +226,7 @@
 | POST | `/api/v1/media` | `src/platform/media.controller.ts::upload` |
 | GET | `/api/v1/media/:id/edge-authorize` | `src/platform/media.controller.ts::edgeAuthorize` |
 | GET | `/api/v1/media/:id/file` | `src/platform/media.controller.ts::download` |
+| GET | `/api/v1/media/:id/library-file` | `src/platform/media.controller.ts::libraryDownload` |
 | GET | `/api/v1/media/:id/origin-file` | `src/platform/media.controller.ts::originDownload` |
 | GET | `/api/v1/media/:id/status` | `src/platform/media.controller.ts::status` |
 | POST | `/api/v1/media/guest` | `src/platform/media.controller.ts::guestUpload` |
@@ -530,6 +531,7 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 - `20261123230000_ai_photo_review_defaults_kept`
 - `20261124010000_ai_record_retention_10y`
 - `20261124120000_ai_photo_credit_grants`
+- `20261124120000_library_post_media_copy`
 
 ## Prisma 전체 정의 (118 models · 15 enums)
 
@@ -2432,7 +2434,8 @@ model PlatformSetting {
 // Immutable watermarked derivative; original media remains private/reusable for profile images.
 model MediaWatermarkJob {
   id String @id @default(uuid())
-  source_id String @unique
+  source_id String
+ post_scope String @default("") @db.VarChar(191)
   target_id String @unique
   creator_id String
   handle String @db.VarChar(24)
@@ -2444,7 +2447,8 @@ model MediaWatermarkJob {
   error_code String? @db.VarChar(64)
   created_at DateTime @default(now())
   completed_at DateTime?
-  @@index([status, next_attempt_at])
+  @@unique([source_id, post_scope])
+ @@index([status, next_attempt_at])
   @@map("media_watermark_jobs")
 }
 

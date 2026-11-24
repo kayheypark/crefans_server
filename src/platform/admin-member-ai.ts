@@ -67,6 +67,20 @@ export async function memberAiMedia(db:any,admin:any,id:string,mediaId:string){
  return m;
 }
 
+export async function memberAiLibraryVideo(db:any,admin:any,id:string,photoId:string){
+ requireView(admin);
+ if(!isUuid(photoId))reject(404,'MEDIA_NOT_FOUND','원본 동영상을 찾을 수 없어요.');
+ await memberOf(db,id);
+ const asset=await db.media.findFirst({where:{id:photoId,user_sub:id,is_deleted:false}});
+ const saved=asset?.metadata?.aiLibrary;
+ if(saved?.active!==true&&saved?.deleted!==true)reject(404,'MEDIA_NOT_FOUND','원본 동영상을 찾을 수 없어요.');
+ const standalone=asset.type==='VIDEO'&&saved.category==='video';
+ const video=standalone?asset:asset.type==='IMAGE'&&isUuid(saved.sourceVideoId)?await db.media.findFirst({where:{id:saved.sourceVideoId,user_sub:id,type:'VIDEO',is_deleted:false,processing_status:'COMPLETED'}}):null;
+ if(!video||video.processing_status!=='COMPLETED'||(!standalone&&(video.metadata?.aiLibraryVideo?.retained!==true||video.metadata.aiLibraryVideo.photoId!==photoId)))reject(404,'MEDIA_NOT_FOUND','원본 동영상을 찾을 수 없어요.');
+ await appendAudit(db,{category:'admin',action:'admin.member_ai_media_viewed',entityId:id,data:{changedBy:admin.id,mediaId:video.id}});
+ return video;
+}
+
 // 2026-11-24 user request: every photo the member put in the AI photo library (내 보관함), kept or deleted. Deleting is a soft delete
 // (ai-photo-library.ts), so deleted photos still open through memberAiMedia while the original file exists. Same permission and
 // photo route as the AI history; each view is audit-logged.
@@ -75,10 +89,17 @@ const iso=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?v:null;
 export async function memberAiLibrary(db:any,admin:any,id:string){
  requireView(admin);
  const member=await memberOf(db,id);
- const rows=await db.media.findMany({where:{user_sub:id,type:'IMAGE',OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],take:MEMBER_LIBRARY_LIMIT+1,select:{id:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
- const items=rows.slice(0,MEMBER_LIBRARY_LIMIT).map((m:any)=>{const saved=(m.metadata as any)?.aiLibrary||{},active=saved.active===true;
+ const rows=await db.media.findMany({where:{user_sub:id,OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],take:MEMBER_LIBRARY_LIMIT+1,select:{id:true,type:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
+ const shown=rows.slice(0,MEMBER_LIBRARY_LIMIT);
+ const sourceIds=shown.map((m:any)=>m.metadata?.aiLibrary?.sourceVideoId).filter(isUuid);
+ const videos=sourceIds.length?await db.media.findMany({where:{id:{in:sourceIds},user_sub:id,type:'VIDEO',is_deleted:false},select:{id:true,metadata:true,processing_status:true}}):[];
+ const sources=new Map<string,any>(videos.map((video:any)=>[video.id,video]));
+ const items=shown.map((m:any)=>{const saved=(m.metadata as any)?.aiLibrary||{},active=saved.active===true,standalone=m.type==='VIDEO'&&saved.category==='video';
+  const video=standalone?m:sources.get(saved.sourceVideoId);
+  const linked=!m.is_deleted&&(standalone||(video?.metadata?.aiLibraryVideo?.retained===true&&video.metadata.aiLibraryVideo.photoId===m.id));
+  const sourceVideo=standalone||isUuid(saved.sourceVideoId)?(linked&&video.processing_status==='COMPLETED'?'ready':linked&&video.processing_status==='PROCESSING'?'processing':'unavailable'):null;
   return{id:m.id,category:typeof saved.category==='string'?(saved.category==='rear_camera'?'back_view':saved.category):null,title:typeof saved.title==='string'?saved.title:null,status:active?'active':'deleted',
-   uploadedAt:m.created_at,savedAt:iso(saved.savedAt),deletedAt:active?null:iso(saved.deletedAt),
+   uploadedAt:m.created_at,savedAt:iso(saved.savedAt),deletedAt:active?null:iso(saved.deletedAt),sourceVideo,
    // Removed before 2026-11-24 (no deleted flag) or after a withdrawal: the daily cleanup may have removed the file.
    fileDeleted:m.is_deleted,fileDeletedAt:m.deleted_at??null,aiGenerated:(m.metadata as any)?.aiGenerated===true,ready:m.processing_status==='COMPLETED'};});
  await appendAudit(db,{category:'admin',action:'admin.member_ai_library_viewed',entityId:id,data:{changedBy:admin.id}});
