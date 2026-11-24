@@ -227,3 +227,58 @@ test('thumbnail reads require owner or member-view access and return a private J
  assert.deepEqual(owner.bytes,operator.bytes);
  if(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT)fs.writeFileSync(process.env.CREFANS_VIDEO_THUMB_TEST_OUTPUT,owner.bytes);
 });
+
+test('library file URLs require the owner even when the same media is published; console has separate permissions',async()=>{
+ const {digest}=require('../dist/src/auth/local/credentials');
+ const memberHeaders=async id=>{
+  const token='la.'+crypto.randomBytes(32).toString('base64url');
+  await db.memberSession.create({data:{member_id:id,access_hash:digest(token),refresh_hash:digest(crypto.randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});
+  return {Origin:'http://127.0.0.1:3011',Cookie:'access_token='+token};
+ };
+ const [owner,nonOwner]=await Promise.all([memberHeaders(member),memberHeaders(other)]);
+ const image=await makeMedia(member),video=await makeMedia(member,{type:'VIDEO'});
+ await savePhotoLibrary(db,member,{id:image,title:'비공개 보관 사진',category:'pose'});
+ await savePhotoLibrary(db,member,{id:video,title:'비공개 보관 영상',category:'video'});
+ const memberOrigin={Origin:owner.Origin};
+ for(const [id,category] of [[image,'pose'],[video,'video']]){
+  const library=await listPhotoLibrary(db,member,{category});
+  const file=library.items.find(item=>item.id===id).url;
+  assert.equal(file,'/api/v1/media/'+id+'/library-file');
+  const route=file.slice('/api/v1'.length);
+  assert.equal((await get(route,'anonymous',memberOrigin)).status,401);
+  assert.equal((await get(route,'anonymous',nonOwner)).status,404);
+  assert.equal((await get(route,'viewer',memberOrigin)).status,401);
+  const own=await get(route,'anonymous',owner);
+  assert.equal(own.status,200);
+  assert.equal(own.headers.get('cache-control'),'private, no-store');
+  assert.equal(own.bytes.toString(),'photo-'+id);
+  const range=await get(route,'anonymous',{...owner,Range:'bytes=0-4'});
+  assert.equal(range.status,206);
+  assert.equal(range.bytes.toString(),'photo');
+  for(const suffix of ['file','origin-file'])assert.equal((await get('/media/'+id+'/'+suffix,'anonymous',nonOwner)).status,403);
+ }
+ assert.equal((await get('/media/'+ids.upload+'/library-file','anonymous',owner)).status,404,'an upload outside the library is not a library file');
+ const adminPhoto='/admin/members/'+member+'/ai-history/media/'+image;
+ const adminVideo='/admin/members/'+member+'/ai-library/'+video+'/source-video';
+ for(const route of [adminPhoto,adminVideo]){
+  assert.equal((await get(route,'anonymous',{Cookie:owner.Cookie})).status,401);
+  assert.equal((await get(route,'none')).status,403);
+  const response=await get(route,'viewer');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+ }
+ assert.equal((await get('/admin/members/'+other+'/ai-history/media/'+image,'viewer')).status,404);
+ const post=await app.get(PlatformStudioService).saveContent(member,{title:'공개 경로 검증',body:'',commentsEnabled:true,tipsEnabled:false,status:'draft',media:[{id:image}]});
+ try{
+  await db.posting.update({where:{id:post.id},data:{status:'PUBLISHED',is_public:true,published_at:new Date()}});
+  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,200);
+  assert.equal((await get('/media/'+image+'/library-file','anonymous',nonOwner)).status,404);
+  await savePhotoLibrary(db,member,{id:image,remove:true});
+  assert.equal((await get('/media/'+image+'/library-file','anonymous',owner)).status,404);
+  assert.equal((await get('/media/'+image+'/file','anonymous',memberOrigin)).status,200);
+  assert.equal((await get(adminPhoto,'viewer')).status,200);
+ }finally{
+  await db.postingMedia.deleteMany({where:{posting_id:post.id}});
+  await db.posting.delete({where:{id:post.id}});
+ }
+});

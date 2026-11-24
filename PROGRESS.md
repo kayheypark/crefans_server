@@ -3679,3 +3679,9 @@
 ## 2026-11-24 사용자·운영자 보관함 서버 생성 JPEG
 - 기준 5832c2c. 완료 영상에서 FFmpeg로 초반 실제 장면 JPEG 생성. 기존에 올라간 로컬·관리 S3 영상에도 생성 요청 시 적용. 회원은 본인 영상만 접근, 콘솔은 members.view와 회원-영상 연결 검증 후 반환. private no-store·기존 운영자 감사. 영상 앞 16MiB·작업 8초·동시 4건·256KiB 결과 한도, 단기 메모리 재사용. DB 스키마·동영상 객체 변경 없음. 공식 근거 2026-11-24 FFmpeg Filters 문서(https://www.ffmpeg.org/ffmpeg-filters.html)와 OWASP Authorization(https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - macOS 15.2 / Node 22.7.0 npm run build와 git diff --check 종료 0. 격리 DB, tests/platform-member-ai-history.test.cjs 및 tests/platform-openapi.test.cjs E2E 24/24 종료 0. 개발 API 이미지 FFmpeg 5.1.9를 표준 입력으로 이용해 기존 저장 MP4에서 360×203 JPEG 추출. 본인·운영자 200과 동일 바이트, 무세션 401·다른 회원 404·권한 없는 운영자 403 확인. 실 S3는 미검증.
+
+- 2026-11-24 09:28:41 KST 개발 bd7689b 적용. devbox deploy-dev.sh all 종료 0·실패 0, deploy-logs/20261124-092442.log. 개발 HTTPS의 실제 기존 신고 영상에서 회원 인증 후 private JPEG HTTP 200, 5,777 bytes. 응답 파일·계정 정보 미기록. 실 S3 미검증. 운영 미배포.
+
+## 2026-11-24 내 보관함 전용 미디어 접근 권한
+- 서버 기준 bd7689b. 종전 미게시 미디어는 세션/공개 참조 권한 필요, 보관함이 일반 /file과 주소를 공유해 같은 미디어를 공개 게시한 경우 이전 주소가 공개 접근 경로가 됨. 보관함 응답은 소유자 전용 /library-file로 변경. 회원 토큰의 인증된 sub와 DB user_sub, active, 처리 상태 검사. 소프트 삭제 후 전용 주소 차단. 전송은 기존 private no-store 경로 공유. 공개 게시물과 운영 콘솔(운영 세션, members.view, 대상 회원 매칭, 감사)은 각각 기존 접근 규칙. DB 스키마 변경 없음. 근거 2026-11-24 확인 [OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/).
+- macOS 15.2 / Node 22.7.0, npm run build·git diff --check 종료 0. CREFANS_E2E=true, 격리 루프백 DB에서 node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-openapi.test.cjs 25/25 종료 0(동영상 썸네일은 개발 FFmpeg에 합성 샘플 전달). 무세션·다른 사용자·권한 없는 운영자 거부, 소유자 200/206·권한 운영자 200, 공개 게시물 200과 보관함 링크 제한, 소프트 삭제 후 상태 확인. 초기 실패는 공개 게시물 픽스처 필수 필드·OpenAPI 카운트·FFmpeg 경로 보완 후 통과. 프론트 CREFANS_SERVER_DIR 지정 npm run check:docs는 기존 누락·생성 문서 차이로 종료 1, 신규 경로 설명과 추출 목록 행 반영, OpenAPI 검사 통과.

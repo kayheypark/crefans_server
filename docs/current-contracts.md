@@ -226,6 +226,7 @@
 | POST | `/api/v1/media` | `src/platform/media.controller.ts::upload` |
 | GET | `/api/v1/media/:id/edge-authorize` | `src/platform/media.controller.ts::edgeAuthorize` |
 | GET | `/api/v1/media/:id/file` | `src/platform/media.controller.ts::download` |
+| GET | `/api/v1/media/:id/library-file` | `src/platform/media.controller.ts::libraryDownload` |
 | GET | `/api/v1/media/:id/origin-file` | `src/platform/media.controller.ts::originDownload` |
 | GET | `/api/v1/media/:id/status` | `src/platform/media.controller.ts::status` |
 | POST | `/api/v1/media/guest` | `src/platform/media.controller.ts::guestUpload` |

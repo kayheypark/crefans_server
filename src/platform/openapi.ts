@@ -46,7 +46,7 @@ export function buildPlatformOpenApi(app:INestApplication):OpenAPIObject{
   if(path==='/api/v1/admin/auth/login'||path==='/api/v1/admin/auth/refresh')op.responses[success]['headers']={'Set-Cookie':{schema:str(),description:'HttpOnly·SameSite=Strict admin_access_token(1시간)·admin_refresh_token(7일) 쿠키, 콘솔 도메인 전용. 운영에서는 Secure.'}};
   if(path==='/api/v1/auth/login'||path==='/api/v1/auth/refresh')op.responses[success]['headers']={'Set-Cookie':{schema:str(),description:'HttpOnly access_token 및 refresh_token 쿠키. 운영에서는 Secure.'}};
   if(path==='/api/v1/media'||path==='/api/v1/admin/categories/{id}/icon')op.responses['413']={description:'파일 용량 제한 초과',content:{'application/json':{schema:ref('Error')}}};
-  if(['/api/v1/media/{id}/file','/api/v1/media/{id}/origin-file','/api/v1/admin/members/{id}/ai-library/{photoId}/source-video'].includes(path)){
+  if(['/api/v1/media/{id}/file','/api/v1/media/{id}/origin-file','/api/v1/media/{id}/library-file','/api/v1/admin/members/{id}/ai-library/{photoId}/source-video'].includes(path)){
    op.parameters.push({name:'Range',in:'header',schema:{type:'string',example:'bytes=0-1023'},description:'단일 바이트 범위. HEAD도 지원.'});
    for(const status of ['200','206'])op.responses[status]={description:status==='200'?'전체 파일. HEAD는 본문 없음.':'부분 파일',headers:{'Accept-Ranges':{schema:str()},'Content-Length':{schema:{type:'integer'}},'Content-Range':{schema:str()}},content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}};
    op.responses['416']={description:'지원하지 않는 범위. 스트리밍 경로에서는 Content-Range와 빈 본문을 반환할 수 있습니다.'};
@@ -65,7 +65,7 @@ export function buildPlatformOpenApi(app:INestApplication):OpenAPIObject{
 export function splitPlatformOpenApi(document:OpenAPIObject):Record<keyof typeof API_DOCS_PAGES,OpenAPIObject>{
  const sharedAuth=new Set(['/api/v1/auth/login','/api/v1/auth/logout','/api/v1/auth/refresh']);
  // Shared calls used by StudioRouter/useStudioModel and their session, identity and media adapters.
- const studioShared=new Set([...sharedAuth,'/api/v1/session','/api/v1/bootstrap','/api/v1/common','/api/v1/identity/start','/api/v1/identity/status','/api/v1/media','/api/v1/media/{id}/file','/api/v1/media/{id}/origin-file','/api/v1/media/{id}/status','/api/v1/media/{id}/thumbnail','/api/v1/members/{id}/messages','/api/v1/members/{id}/messages/read','/api/v1/members/{id}/block','/api/v1/reports','/api/v1/telemetry/browser-errors']);
+ const studioShared=new Set([...sharedAuth,'/api/v1/session','/api/v1/bootstrap','/api/v1/common','/api/v1/identity/start','/api/v1/identity/status','/api/v1/media','/api/v1/media/{id}/file','/api/v1/media/{id}/origin-file','/api/v1/media/{id}/library-file','/api/v1/media/{id}/status','/api/v1/media/{id}/thumbnail','/api/v1/members/{id}/messages','/api/v1/members/{id}/messages/read','/api/v1/members/{id}/block','/api/v1/reports','/api/v1/telemetry/browser-errors']);
  const labels={user:'유저',studio:'크리에이터 스튜디오',console:'관리자 콘솔'};
  const descriptions={user:'팬 서비스와 공통 인증·결제·미디어·연동 API. 스튜디오 전용 API는 크리에이터 스튜디오 문서에서 확인합니다.',studio:'크리에이터 콘텐츠·멤버십·구독자·통계·수익·정산·출금 API. 화면 초기화·인증·출금 본인확인·미디어·소통·오류 보고의 공통 API도 포함합니다.',console:'운영자 API와 콘솔에서 사용하는 공통 로그인·세션 갱신·로그아웃 API.'};
  const links=(Object.keys(API_DOCS_PAGES) as (keyof typeof API_DOCS_PAGES)[]).map(key=>`[${labels[key]}](${API_DOCS_PAGES[key]})`).join(' | ');

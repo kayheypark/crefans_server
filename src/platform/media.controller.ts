@@ -3,6 +3,7 @@ import {GuestService} from './guest';
 import {Controller,Get,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
+import type {Media} from '@prisma/client';
 import {mkdir,writeFile,readFile,open,rename,stat,unlink} from 'fs/promises';
 import {mkdirSync} from 'fs';
 import {diskStorage} from 'multer';
@@ -136,7 +137,19 @@ export class PlatformMediaController {
  async originDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){return this.download(id,req,res);}
  @Get(':id/file') @UseGuards(PlatformOptionalAuthGuard)
  async download(@Param('id') id:string,@Req() req:any,@Res() res:any){
-   const m=await this.authorize(id,req);
+   return this.sendFile(await this.authorize(id,req),req,res);
+ }
+ @Get(':id/library-file') @UseGuards(PlatformAuthGuard)
+ async libraryDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){
+   res.setHeader('Cache-Control','private, no-store');
+   const m=await this.service.db.media.findFirst({where:{
+     id,user_sub:req.user.sub,is_deleted:false,processing_status:'COMPLETED',
+     AND:[{metadata:{path:'$.aiLibrary.active',equals:true}}],
+   }});
+   if(!m)reject(404,'MEDIA_NOT_FOUND','보관함 파일을 찾을 수 없습니다.');
+   return this.sendFile(m,req,res);
+ }
+ private async sendFile(m:Media,req:any,res:any){
    res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type',m.mime_type);res.setHeader('X-Content-Type-Options','nosniff');
    res.setHeader('Vary','Cookie');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
    if(managedMediaKey(m.s3_upload_key)){
