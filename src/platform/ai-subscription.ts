@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 import {Injectable} from '@nestjs/common';
 import {PlatformService} from './service';
 import {appendAudit} from './audit';
@@ -73,7 +74,7 @@ export class AiSubscriptionService{
   if(!charge)charge=await this.db.aiSubscriptionCharge.create({data:{subscription_id:row.id,moid,period_start:start,period_end:end,amount:p.amount}});
   try{const member=await this.db.member.findUnique({where:{id:row.creator_id}});
    const result=await provider.charge({billingKey:decrypt(row.billing_key_encrypted),moid,amount:p.amount,goodName:`${p.name}`.slice(0,40),buyerName:(member?.nickname||member?.name||'크레팬스 회원').slice(0,30),buyerEmail:member?.email||undefined});
-   await this.db.$transaction(async(tx:any)=>{const order=await tx.aiShopOrder.create({data:{creator_id:row.creator_id,product_id:row.product_id,request_key:moid,name:p.name,amount:p.amount,quantity:p.quantity,validity_days:30,terms:JSON.stringify({version:p.termsVersion,text:p.terms,subscriptionId:row.id}),environment:row.environment==='live'?'live':'test',status:'paid',remaining:p.quantity,paid_at:result.paidAt,expires_at:end,payment_key:`${provider.name}:${result.tid}`.slice(0,200)}});
+   await this.db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${row.creator_id} FOR UPDATE`;const order=await tx.aiShopOrder.create({data:{creator_id:row.creator_id,product_id:row.product_id,request_key:moid,name:p.name,amount:p.amount,quantity:p.quantity,validity_days:30,terms:JSON.stringify({version:p.termsVersion,text:p.terms,subscriptionId:row.id}),environment:row.environment==='live'?'live':'test',status:'paid',remaining:p.quantity,paid_at:result.paidAt,expires_at:end,payment_key:`${provider.name}:${result.tid}`.slice(0,200)}});await refreshMemberBalance(tx,row.creator_id,['paid']);
     await tx.aiSubscriptionCharge.update({where:{id:charge!.id},data:{status:'paid',provider_tid:result.tid,order_id:order.id,paid_at:result.paidAt,failure_code:null}});
     await tx.aiSubscription.update({where:{id:row.id},data:{status:row.cancel_requested_at?'cancel_scheduled':'active',current_period_start:start,current_period_end:end,next_charge_at:end,retry_count:0,last_failure_code:null,locked_until:null}});
     await appendAudit(tx,{category:'finance',action:'ai_subscription.charged',entityId:row.id,data:{amount:p.amount,count:p.quantity,orderId:order.id}});});
@@ -101,9 +102,9 @@ export class AiSubscriptionService{
   const charge=await this.db.aiSubscriptionCharge.findFirst({where:{subscription_id:id,status:'paid'},orderBy:{period_start:'desc'}});if(!charge?.order_id)reject(409,'NO_REFUNDABLE_USES','환불할 남은 횟수가 없어요.');
   const reserved=await this.db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;await tx.$queryRaw`SELECT id FROM ai_shop_orders WHERE id=${charge!.order_id} FOR UPDATE`;const o=await tx.aiShopOrder.findUniqueOrThrow({where:{id:charge!.order_id}});
    if(o.status!=='paid'||o.remaining<=0||o.expires_at<=new Date())reject(409,'NO_REFUNDABLE_USES','환불할 남은 횟수가 없어요.');if(await tx.aiShopUse.count({where:{order_id:o.id,status:'reserved'}}))reject(409,'GENERATION_IN_PROGRESS','사진 생성이 끝난 뒤 환불해 주세요.');
-   const amount=remainingRefund(o.amount,o.quantity,o.remaining);await tx.aiShopOrder.update({where:{id:o.id},data:{status:'refunding',refund_quantity:o.remaining,refund_amount:amount}});return{o,amount};});
+   const amount=remainingRefund(o.amount,o.quantity,o.remaining);await tx.aiShopOrder.update({where:{id:o.id},data:{status:'refunding',refund_quantity:o.remaining,refund_amount:amount}});await refreshMemberBalance(tx,member,['paid']);return{o,amount};});
   try{await provider.cancel({tid:charge!.provider_tid!,amount:reserved.amount,remainingAmount:charge!.amount-reserved.amount,reason:'AI 이용권 구독 남은 횟수 환불',moid:charge!.moid});}
-  catch(error){await this.db.aiShopOrder.updateMany({where:{id:reserved.o.id,status:'refunding'},data:{status:'paid',refund_quantity:null,refund_amount:null}});throw error;}
+  catch(error){await this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;const changed=await tx.aiShopOrder.updateMany({where:{id:reserved.o.id,status:'refunding'},data:{status:'paid',refund_quantity:null,refund_amount:null}});if(changed.count)await refreshMemberBalance(tx,member,['paid']);});throw error;}
   await this.db.$transaction(async(tx:any)=>{await tx.aiShopOrder.update({where:{id:reserved.o.id},data:{status:'refunded',remaining:0,refunded_at:new Date()}});await tx.aiSubscriptionCharge.update({where:{id:charge!.id},data:{refund_amount:reserved.amount}});await tx.aiSubscription.update({where:{id},data:{status:'refunded',ended_at:new Date(),next_charge_at:null}});
    await appendAudit(tx,{category:'finance',action:'ai_subscription.refunded',entityId:id,data:{amount:reserved.amount,count:reserved.o.remaining}});});
   return subscriptionView(await this.db.aiSubscription.findUnique({where:{id}}),0);}

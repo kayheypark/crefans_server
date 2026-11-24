@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 import {previousAccounts} from './member-rejoin';
 import {randomUUID} from 'crypto';
 import {ensureBeanWallet,postBeanMovement} from './bean-ledger';
@@ -42,6 +43,7 @@ export async function grantMarketingReward(tx:any,member:string,consentId:string
  const promotion=await account(tx,wallet.id,'promotion');
  await postBeanMovement({$transaction:(fn:any)=>fn(tx),beanMovement:tx.beanMovement},{requestKey:`promotion:${grant.id}`,kind:'promotion',actorId:MARKETING_REWARD_ACTOR,reason:REASON,referenceId:grant.id,entries:[{accountId:stock.id,delta:-q},{accountId:promotion.id,delta:q}]});
  const lot=await tx.beanLot.create({data:{member_id:member,bucket:'promotion',grant_id:grant.id,available:q,release_at:now,expires_at:new Date(now.getTime()+MARKETING_REWARD.validDays*86400000)}});
+  await refreshMemberBalance(tx,member,['beans']);
  await appendAudit(tx,{category:'finance',action:'beans.marketing_reward_granted',entityId:grant.id,data:{memberId:member,targetId:consentId,amount:q}});
  return{beans:q,expiresAt:lot.expires_at.toISOString()};
 }

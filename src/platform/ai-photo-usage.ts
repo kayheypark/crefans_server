@@ -1,3 +1,4 @@
+import {refreshMemberBalance} from './member-balance-summary';
 import {randomUUID} from 'node:crypto';
 import {digest} from '../auth/local/credentials';
 import {reject} from './http';
@@ -69,6 +70,7 @@ export function reserveMemberUsage(db:any,user:string,id:string,units:number,dai
    });
    request.paid=true;
   }
+  await refreshMemberBalance(tx,user,['daily'],new Date(now));
   return request;
  });
 }
@@ -86,5 +88,6 @@ export async function finishPhotoUsage(db:any,request:Usage,success:boolean,retu
       WHERE id=${bucket.id} AND quota_generation <=> ${bucket.generation}`;
    }
   }
+  if(!request.guest&&!success&&returnFree)await refreshMemberBalance(tx,request.user,['daily']);
  });
 }

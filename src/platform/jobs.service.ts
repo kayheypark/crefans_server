@@ -1,3 +1,4 @@
+import {reconcileMemberBalances} from './member-balance-summary';
 import {AiShopService} from './ai-shop';
 import {BankTransferService} from './bank-transfer';
 import {AiSubscriptionService} from './ai-subscription';
@@ -49,6 +50,7 @@ export class PlatformJobsService {
   await run('moderation-retention',()=>pruneModerationRecords(this.db,now));
   await run('post-view-retention',async()=> (await this.db.postViewWindow.deleteMany({where:{expires_at:{lte:now}}})).count);
   await run('sessions',async()=>{const sessions=await this.db.memberSession.deleteMany({where:{expires_at:{lt:now}}}),adminSessions=await this.db.adminSession.deleteMany({where:{expires_at:{lt:now}}}),buckets=await this.db.authRateBucket.deleteMany({where:{expires_at:{lt:now}}});return sessions.count+adminSessions.count+buckets.count;});
+  await run('member-balance-summary',()=>reconcileMemberBalances(this.db,now));
   await run('member-purge',()=>purgeWithdrawnMembers(this.db,now));
   await run('referral-rewards',()=>grantDueReferralRewards(this.db,this.config,now));
   await run('billing-registration-and-revocation',()=>this.finance.retryBilling());
