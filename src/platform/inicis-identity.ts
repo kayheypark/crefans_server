@@ -1,12 +1,14 @@
+import {developmentStore,identityTestChannel,devBillingEnabled} from './portone-dev-billing';
 import {ConfigService} from '@nestjs/config';
 import {dateOnly,reject} from './http';
 
 export function identityChannel(config:ConfigService){
+ if(devBillingEnabled(config))return {storeId:developmentStore,channelKey:identityTestChannel,secret:config.get<string>('PORTONE_DEV_API_SECRET'),type:'TEST'};
  const channelKey=config.get<string>('PORTONE_IDENTITY_CHANNEL_KEY');
  if(!channelKey)return null;
  const storeId=config.get<string>('PORTONE_IDENTITY_STORE_ID'),secret=config.get<string>('PORTONE_API_SECRET');
  if(!storeId||!secret)reject(503,'PASS_NOT_CONFIGURED','이니시스 본인확인 설정을 확인해 주세요.');
- return {storeId,channelKey,secret};
+ return {storeId,channelKey,secret,type:'LIVE'};
 }
 
 export async function lookupInicisIdentity(config:ConfigService,id:string,now=new Date()){
@@ -21,7 +23,7 @@ export async function lookupInicisIdentity(config:ConfigService,id:string,now=ne
   record=await response.json();
  }catch{reject(503,'IDENTITY_PROVIDER_UNAVAILABLE','본인확인 결과를 조회할 수 없어요. 잠시 후 다시 시도해 주세요.');}
  if(record?.id!==id||record.status!=='VERIFIED'||record.channel?.key!==channel.channelKey||
-    record.channel.pgProvider!=='INICIS_UNIFIED'||record.channel.type!=='LIVE')
+    record.channel.pgProvider!=='INICIS_UNIFIED'||record.channel.type!==channel.type)
   reject(403,'IDENTITY_FAILED','본인확인 결과가 요청과 일치하지 않습니다.');
  const customer=record.verifiedCustomer;
  const birth=customer?.birthDate;

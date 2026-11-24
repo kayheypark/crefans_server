@@ -123,3 +123,5 @@ Chrome 실제 서비스에서 합성 회원 로그인→출금 검토→오답 P
 2026-11-25 확인. 서버에 PORTONE_IDENTITY_STORE_ID, PORTONE_IDENTITY_CHANNEL_KEY, PORTONE_API_SECRET을 설정하면 기존 본인확인 시작 요청에서 통합인증용 요청번호를 발급한다. 프론트는 인증창이 완료되면 서버에 결과 조회를 요청한다. 서버는 포트원에서 주문과 분리된 인증 건을 조회하고 요청번호·채널키·실연동·INICIS_UNIFIED·VERIFIED를 확인한 뒤 기존 가입/출금 PIN용 증명을 발급한다. 일반결제 채널키를 사용할 수 없다. 포트원 콘솔의 크레팬스 실연동 목록에는 일반결제 한 건만 확인되어 운영 인증 검증은 보류했다.
 
 [포트원 통합인증 가이드](https://developers.portone.io/opi/ko/integration/pg/v2/inicis-unified-identity-verification) · [본인인증 결과 조회](https://developers.portone.io/opi/ko/extra/identity-verification/readme-v2)
+
+2026-11-25 개발 서버는 APP_ENV=devbox와 PORTONE_DEV_API_SECRET이 함께 설정된 경우 별도 테스트 채널을 사용한다. 대표상점 키의 사용 범위는 사업자가 승인했으며 실제 키는 개발 서버 설정에만 둔다. 코드가 개발용 본인인증 키와 INIBillTst 채널을 고정하고 응답에서 TEST를 검사한다. 포트원 V2 SDK 카드 등록의 issueId 및 customerId를 서버가 대조한다. 멤버십과 AI 이용권 월 구독은 저장 카드 결제 및 환불 결과를 조회한다. AI 상품은 기본 카드로 즉시 첫 요금을 결제한다는 명시적 동의가 필요하다. [KG이니시스 카드 등록/정기결제](https://developers.portone.io/opi/ko/integration/pg/v2/inicis-v2)

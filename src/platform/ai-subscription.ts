@@ -7,6 +7,8 @@ import {AI_SHOP_MIN_UNIT_KRW,AI_SHOP_TERMS,shopTerms,remainingRefund} from './ai
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {enqueueOperation} from './operations-events';
 import {ConfigService} from '@nestjs/config';
+import {PaymentProvider} from './payment-provider';
+import {billingPrefix,chargeBilling,devBillingEnabled,refundBillingPart} from './portone-dev-billing';
 import {InicisBillingProvider} from './inicis-billing';
 
 // 2026-11-16 user decision: AI 이용권 구독형 (monthly card billing) next to 횟수형 (one payment).
@@ -36,27 +38,52 @@ export function subscriptionView(row:any,remaining?:number){const p=row.product_
 @Injectable()
 export class AiSubscriptionService{
  provider?:AiBillingProvider;
- constructor(private service:PlatformService,config:ConfigService){this.provider=new InicisBillingProvider(config);}
+ private cardCrypto:PaymentProvider;
+ constructor(private service:PlatformService,config:ConfigService){
+  this.cardCrypto=new PaymentProvider(config);
+  this.provider=devBillingEnabled(config)?{
+    name:'portone-dev',environment:()=>'test',
+    charge:async input=>{
+      const method=await this.db.billingMethod.findUnique({where:{id:input.billingKey}});
+      if(!method||method.deleted_at||method.unavailable_at)reject(402,'INICIS_CARD_UNAVAILABLE','등록한 카드를 확인해주세요.');
+      const key=this.cardCrypto.decrypt(method.billing_key_encrypted);
+      if(!key.startsWith(billingPrefix))reject(402,'INICIS_CARD_UNAVAILABLE','개발 테스트 카드가 필요합니다.');
+      const paid=await chargeBilling(config,key.slice(billingPrefix.length),method.customer_key,input.moid,{amount:input.amount,snapshot:{name:input.goodName}});
+      if(paid?.status==='ABORTED')reject(402,'INICIS_CARD_DECLINED','카드 결제가 승인되지 않았어요.');
+      if(paid?.status!=='DONE')reject(503,'BILLING_UNCERTAIN','카드 승인 결과를 확인해주세요.');
+      return {tid:input.moid,paidAt:new Date()};
+    },
+    cancel:input=>refundBillingPart(config,input.moid,input.amount+input.remainingAmount,input.amount,input.reason)
+  }:new InicisBillingProvider(config);
+ }
  get db(){return this.service.db;}
  setProvider(provider:AiBillingProvider){this.provider=provider;}
  private requireProvider(){const p=this.provider;if(!p||p.environment()==='unavailable')reject(503,'BILLING_UNAVAILABLE','구독 결제를 준비 중이에요.');return p!;}
  private async allowed(member:string){await this.service.member(member);if(!await aiPhotoAllowed(this.db,member))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집을 사용할 수 있는 계정만 구독할 수 있어요.');}
  available(){return !!this.provider&&this.provider.environment()!=='unavailable';}
  async list(member:string){await this.service.member(member);const rows=await this.db.aiSubscription.findMany({where:{creator_id:member,status:{not:'pending'}},orderBy:{created_at:'desc'},take:20});
-  return{available:this.available(),items:await Promise.all(rows.map(async(row:any)=>subscriptionView(row,await this.remaining(row))))};}
+  return{available:this.available(),usesSavedCard:this.provider?.name==='portone-dev',items:await Promise.all(rows.map(async(row:any)=>subscriptionView(row,await this.remaining(row))))};}
  private async remaining(row:any){const charge=await this.db.aiSubscriptionCharge.findFirst({where:{subscription_id:row.id,status:'paid'},orderBy:{period_start:'desc'}});if(!charge?.order_id)return 0;const o=await this.db.aiShopOrder.findUnique({where:{id:charge.order_id}});return o&&o.status==='paid'&&o.expires_at>new Date()?o.remaining:0;}
  /** Step 1: a pending subscription for the chosen plan; the PG window then issues the billing key for it. */
  async start(member:string,input:any){await this.allowed(member);this.requireProvider();if(input?.termsVersion!==AI_SHOP_TERMS)reject(400,'PAYMENT_TERMS_REQUIRED','구독 조건을 다시 확인해 주세요.');
-  return this.db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;
+  const result=await this.db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;
    const p=await tx.aiShopProduct.findUnique({where:{id:String(input?.productId)}});if(!p||p.deleted_at||!p.visible||!p.on_sale||p.kind!=='subscription')reject(409,'PRODUCT_UNAVAILABLE','판매 중인 구독 상품이 아닙니다.');if(p.version!==input.version)reject(409,'PRODUCT_CHANGED','상품 조건이 변경되었습니다. 다시 확인해 주세요.');if(p.amount/p.quantity<AI_SHOP_MIN_UNIT_KRW)reject(409,'PRODUCT_UNAVAILABLE','판매 조건을 확인 중인 상품입니다.');
    if(await tx.aiSubscription.count({where:{creator_id:member,status:{in:['active','past_due','cancel_scheduled']}}}))reject(409,'SUBSCRIPTION_EXISTS','이미 이용 중인 AI 이용권 구독이 있어요. 해지 예약 후 기간이 끝나면 다시 신청할 수 있어요.');
    await tx.aiSubscription.deleteMany({where:{creator_id:member,status:'pending',created_at:{lt:new Date(Date.now()-3600000)}}});
-   const row=await tx.aiSubscription.create({data:{creator_id:member,product_id:p.id,product_snapshot:{name:p.name,amount:p.amount,quantity:p.quantity,terms:shopTerms,termsVersion:AI_SHOP_TERMS,acceptedAt:new Date().toISOString()},provider:this.provider!.name,environment:this.provider!.environment()}});
+   const saved=this.provider.name==='portone-dev';
+   const method=saved?await tx.billingMethod.findFirst({where:{member_id:member,is_default:true,deleted_at:null,unavailable_at:null}}):null;
+   if(saved&&(!method||!this.cardCrypto.decrypt(method.billing_key_encrypted).startsWith(billingPrefix)))
+     reject(409,'PAYMENT_METHOD_REQUIRED','결제수단에서 개발 테스트 카드를 등록한 뒤 구독을 신청해 주세요.');
+   if(saved&&input.useSavedCard!==true)reject(400,'PAYMENT_TERMS_REQUIRED','기본 카드 자동결제를 확인해 주세요.');
+   const now=new Date();
+   const row=await tx.aiSubscription.create({data:{...(saved?{status:'active',billing_key_encrypted:this.cardCrypto.encrypt(method.id),card_label:method.label,current_period_start:now,current_period_end:addMonth(now),next_charge_at:now}:{}),creator_id:member,product_id:p.id,product_snapshot:{name:p.name,amount:p.amount,quantity:p.quantity,terms:shopTerms,termsVersion:AI_SHOP_TERMS,acceptedAt:new Date().toISOString()},provider:this.provider!.name,environment:this.provider!.environment()}});
    await appendAudit(tx,{category:'finance',action:'ai_subscription.started',entityId:row.id,data:{amount:p.amount,count:p.quantity}});
    const buyer=await tx.member.findUnique({where:{id:member}});
    const window=this.provider instanceof InicisBillingProvider?this.provider.windowForm({orderId:row.id.replace(/-/g,''),price:p.amount,goodName:p.name.slice(0,40),buyerName:(buyer?.nickname||'크레팬스 회원').slice(0,30),buyerEmail:buyer?.email||'',buyerTel:'',returnUrl:'https://crefans.com/api/v1/payments/inicis/billing-return'}):null;
-   return{id:row.id,amount:p.amount,name:p.name,window};
-  });}
+   return{id:row.id,amount:p.amount,name:p.name,window,usesSavedCard:saved};
+  });
+  if(result.usesSavedCard)await this.chargePeriod(result.id,true,v=>this.cardCrypto.decrypt(v));
+  return result;}
  /** Step 2 (after the PG issued the billing key): store it encrypted and charge the first month right away. */
  async activate(subscriptionId:string,billingKeyEncrypted:string,cardLabel:string){const row=await this.db.aiSubscription.findUnique({where:{id:subscriptionId}});if(!row)reject(404,'SUBSCRIPTION_NOT_FOUND','구독 신청을 찾을 수 없어요.');if(row.status!=='pending')return subscriptionView(row);
   const now=new Date();await this.db.aiSubscription.update({where:{id:subscriptionId},data:{billing_key_encrypted:billingKeyEncrypted,card_label:cardLabel.slice(0,60),status:'active',current_period_start:now,current_period_end:addMonth(now),next_charge_at:now}});
@@ -64,7 +91,7 @@ export class AiSubscriptionService{
  /** Charges the period starting at next_charge_at; on success grants that month's uses. First charge failure ends the signup. */
  async chargePeriod(subscriptionId:string,first=false,decrypt:(v:string)=>string=v=>v){const provider=this.requireProvider();
   const claimed=await this.db.aiSubscription.updateMany({where:{id:subscriptionId,status:{in:['active','past_due']},OR:[{locked_until:null},{locked_until:{lt:new Date()}}]},data:{locked_until:new Date(Date.now()+120000)}});if(!claimed.count)return;
-  const row=await this.db.aiSubscription.findUniqueOrThrow({where:{id:subscriptionId}}),p=row.product_snapshot as any,start=row.next_charge_at||new Date(),end=addMonth(start);
+  const row=await this.db.aiSubscription.findUniqueOrThrow({where:{id:subscriptionId}});if(row.provider!==provider.name||row.environment!==provider.environment()){await this.db.aiSubscription.update({where:{id:subscriptionId},data:{locked_until:null}});return;}const p=row.product_snapshot as any,start=row.next_charge_at||new Date(),end=addMonth(start);
   const moid=`aisub_${row.id.replace(/-/g,'').slice(0,16)}_${start.getTime()}`.slice(0,64);
   let charge=await this.db.aiSubscriptionCharge.findUnique({where:{moid}});
   if(charge?.status==='paid'){await this.db.aiSubscription.update({where:{id:row.id},data:{locked_until:null}});return;}
@@ -99,12 +126,13 @@ export class AiSubscriptionService{
   return subscriptionView(updated,await this.remaining(updated));}
  /** Refund of the current period: unused uses × unit price via PG partial cancel; the subscription ends immediately. */
  async refund(member:string,id:string){const provider=this.requireProvider();const row=await this.db.aiSubscription.findFirst({where:{id,creator_id:member}});if(!row)reject(404,'SUBSCRIPTION_NOT_FOUND','구독을 찾을 수 없어요.');
+  if(row.provider!==provider.name||row.environment!==provider.environment())reject(503,'BILLING_UNAVAILABLE','구독 결제사 설정을 확인해주세요.');
   const charge=await this.db.aiSubscriptionCharge.findFirst({where:{subscription_id:id,status:'paid'},orderBy:{period_start:'desc'}});if(!charge?.order_id)reject(409,'NO_REFUNDABLE_USES','환불할 남은 횟수가 없어요.');
   const reserved=await this.db.$transaction(async(tx:any)=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;await tx.$queryRaw`SELECT id FROM ai_shop_orders WHERE id=${charge!.order_id} FOR UPDATE`;const o=await tx.aiShopOrder.findUniqueOrThrow({where:{id:charge!.order_id}});
-   if(o.status!=='paid'||o.remaining<=0||o.expires_at<=new Date())reject(409,'NO_REFUNDABLE_USES','환불할 남은 횟수가 없어요.');if(await tx.aiShopUse.count({where:{order_id:o.id,status:'reserved'}}))reject(409,'GENERATION_IN_PROGRESS','사진 생성이 끝난 뒤 환불해 주세요.');
+   if(provider.name==='portone-dev'&&o.status==='refunding'&&o.refund_amount>0)return{o,amount:o.refund_amount};if(o.status!=='paid'||o.remaining<=0||o.expires_at<=new Date())reject(409,'NO_REFUNDABLE_USES','환불할 남은 횟수가 없어요.');if(await tx.aiShopUse.count({where:{order_id:o.id,status:'reserved'}}))reject(409,'GENERATION_IN_PROGRESS','사진 생성이 끝난 뒤 환불해 주세요.');
    const amount=remainingRefund(o.amount,o.quantity,o.remaining);await tx.aiShopOrder.update({where:{id:o.id},data:{status:'refunding',refund_quantity:o.remaining,refund_amount:amount}});await refreshMemberBalance(tx,member,['paid']);return{o,amount};});
   try{await provider.cancel({tid:charge!.provider_tid!,amount:reserved.amount,remainingAmount:charge!.amount-reserved.amount,reason:'AI 이용권 구독 남은 횟수 환불',moid:charge!.moid});}
-  catch(error){await this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;const changed=await tx.aiShopOrder.updateMany({where:{id:reserved.o.id,status:'refunding'},data:{status:'paid',refund_quantity:null,refund_amount:null}});if(changed.count)await refreshMemberBalance(tx,member,['paid']);});throw error;}
+  catch(error){if(provider.name==='portone-dev')throw error;await this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;const changed=await tx.aiShopOrder.updateMany({where:{id:reserved.o.id,status:'refunding'},data:{status:'paid',refund_quantity:null,refund_amount:null}});if(changed.count)await refreshMemberBalance(tx,member,['paid']);});throw error;}
   await this.db.$transaction(async(tx:any)=>{await tx.aiShopOrder.update({where:{id:reserved.o.id},data:{status:'refunded',remaining:0,refunded_at:new Date()}});await tx.aiSubscriptionCharge.update({where:{id:charge!.id},data:{refund_amount:reserved.amount}});await tx.aiSubscription.update({where:{id},data:{status:'refunded',ended_at:new Date(),next_charge_at:null}});
    await appendAudit(tx,{category:'finance',action:'ai_subscription.refunded',entityId:id,data:{amount:reserved.amount,count:reserved.o.remaining}});});
   return subscriptionView(await this.db.aiSubscription.findUnique({where:{id}}),0);}

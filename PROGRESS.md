@@ -3765,3 +3765,5 @@
 - 운영 17bd97f는 회원 별표 보호 만료일이 없었음. 업로드 10주년 전까지만 회원 별표 예외 적용. 이후 기존 참조 검사 및 별도 비회원 체험 별표 검사 적용. devbox 격리 MySQL에서 tsc 및 node --test tests/platform-jobs.test.cjs 종료 0, 7/7 통과. 10주년 1초 전, 정각, 1초 후와 참조 파일 검증. 운영 미배포.
 
 2026-11-25 KG이니시스 통합인증 — 3c3fe53 기준. tsc --noEmit --incremental false 및 node -r ts-node/register/transpile-only --test tests/inicis-identity.test.cjs 종료 0. 대역 응답으로 만 19세 생일 직전/당일, 채널·ID·인증 상태·CI·날짜 오류 확인. 실인증 미실행.
+
+2026-11-25 개발 포트원 본인인증·카드등록·빌링. 서버 eec1e00 기반. 정기결제 테스트 MID INIBillTst 및 발급된 개발 인증 채널로 제한. 모의 검증 2개 통과, 운영 실거래 미진행.
