@@ -1,3 +1,4 @@
+import {sensitiveFeedId} from '../platform/category-catalog';
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CognitoService } from "../auth/cognito.service";
@@ -33,6 +34,7 @@ export class ExploreService {
   async getCreatorCategories(): Promise<CreatorCategoryResponseDto[]> {
     const categories = await this.prismaService.creatorCategory.findMany({
       where: {
+        id: {not:sensitiveFeedId},
         is_active: true,
         is_deleted: false,
       },
@@ -180,7 +182,7 @@ export class ExploreService {
       },
     });
 
-    if (!category) {
+    if (!category || category.id===sensitiveFeedId) {
       throw new NotFoundException("카테고리를 찾을 수 없습니다.");
     }
 
