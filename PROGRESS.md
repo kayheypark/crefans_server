@@ -3788,3 +3788,8 @@
 ## 2026-11-25 — 운영자 지정 민감 사진
 - 게시물 상세에서 콘텐츠 수정 권한으로 첨부 사진별 블러를 설정하고 해제한다. 사진 메타데이터에 저장해 기존 성인·멤버십 권한과 독립시키며 공개 공유 이미지에서는 민감 사진을 제외한다. 자동 판정 공급자 호출 없음.
 - 서버 타입 검사, 사진 설정/권한 검사 4개, OpenAPI 런타임 계약 검사 2개, 콘솔 check 68개, 프론트 타입 검사 및 사진별 해제 상태 검사 통과. 운영 데이터 수정 없이 기능 배포.
+
+## 2026-11-25 — NSFW관 입장 동의
+운영자 지정 사진이 있는 게시물만 서버에서 페이지 처리. 비회원은 공개·비멤버십·성인제한 없는 게시물만 대상. 피드에서 NSFW관 선택 후 동의해야 입장하며 해당 영역에만 블러 해제 컨텍스트 적용. 다른 카테고리나 페이지로 나가면 재입장 동의 필요. 기본 피드의 개별 사진 보기 유지.
+권한 판단 근거(2026-11-25): OWASP Authorization Cheat Sheet, Validate the Permissions on Every Request (https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html). 동의는 UI 표시 선호이며 서버 콘텐츠 접근 게이트는 계속 사용한다.
+프론트·서버 TypeScript 통과, sensitive-photo.test.cjs 2개와 platform-sensitive-room.test.cjs 1개 통과.
