@@ -3,7 +3,7 @@
 // Outfit and background come from the IDs the server already validates; other kinds come from the client's `presetKeys`
 // (the preset card titles), which are only counted, never trusted for anything else.
 // background here covers the built-in text backgrounds (코믹월드, 내 방 …) that have no reference ID.
-const KINDS=new Set(['makeup','expression','pose','camera','lens','body','background']);
+const KINDS=new Set(['skin','makeup','expression','pose','camera','lens','body','background']);
 const MAX_KEYS=20;
 const cleanKey=(v:unknown)=>typeof v==='string'?v.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,64):'';
 /** The KST calendar day as a UTC-midnight Date (stored in a DATE column). */
