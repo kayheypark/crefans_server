@@ -36,6 +36,6 @@ export async function adminDashboard(db:any,admin:any,query:any,now=new Date()){
   const trend=Array.from({length:p.days},(_,i)=>{const day=dateOnly(new Date(+p.trendStart+i*DAY));return{date:day,...(rows.get(day)||zero())};});
   return{asOf:now.toISOString(),timeZone:'Asia/Seoul',currency:'KRW',basis:'subscription-approval-cohort-current-ledger',
    period:{date:p.day,previousDate:dateOnly(p.previousStart),days:p.days,from:dateOnly(p.trendStart),to:p.day,partial:p.partial,cutoff:p.end.toISOString(),previousCutoff:p.previousEnd.toISOString()},
-   currentActive,summary:rows.get(p.day)||zero(),previous:metrics(previous[0]),trend};
+   trendTotal:metrics(daily.reduce((sum:any,r:any)=>{for(const key of Object.keys(sum))sum[key]+=integer(r[key]);return sum;},{newSubscriptions:0,paymentCount:0,gross:0,refunds:0,platformFees:0})),currentActive,summary:rows.get(p.day)||zero(),previous:metrics(previous[0]),trend};
  },{isolationLevel:'RepeatableRead'});
 }

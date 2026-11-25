@@ -142,9 +142,9 @@ export async function listReviews(db:any,query:any){
  const rating=Number(query?.rating);if(Number.isInteger(rating)&&rating>=1&&rating<=5)where.rating=rating;
  if(REVIEW_SENTIMENTS.includes(query?.sentiment))where.sentiment=query.sentiment;
  const [rows,total,stats]=await Promise.all([db.aiPhotoReview.findMany({where,orderBy:{created_at:'desc'},skip:(page-1)*take,take}),db.aiPhotoReview.count({where}),
-  db.aiPhotoReview.groupBy({by:['sentiment'],where,_count:{_all:true},_avg:{rating:true}})]);
+  db.aiPhotoReview.groupBy({by:['sentiment'],where,_count:{_all:true},_avg:{rating:true},_sum:{reward_hearts:true,reward_tickets:true}})]);
  const ids=rows.filter((r:any)=>!r.guest).map((r:any)=>r.user_id),members=ids.length?await db.member.findMany({where:{id:{in:ids}},select:{id:true,nickname:true}}):[];
  const count=stats.reduce((n:number,s:any)=>n+s._count._all,0),avg=count?stats.reduce((n:number,s:any)=>n+(s._avg.rating||0)*s._count._all,0)/count:0;
  return{items:rows.map((r:any)=>({id:r.id,guest:r.guest,userId:r.user_id,nickname:r.guest?null:members.find((m:any)=>m.id===r.user_id)?.nickname||null,rating:r.rating,sentiment:r.sentiment,comment:r.comment||'',rewardHearts:r.reward_hearts,rewardTickets:r.reward_tickets,defaultsKept:r.defaults_kept??null,createdAt:r.created_at.toISOString()})),
-  total,page,pageSize:take,summary:{count,averageRating:Math.round(avg*10)/10,bySentiment:Object.fromEntries(REVIEW_SENTIMENTS.map(k=>[k,stats.find((s:any)=>s.sentiment===k)?._count._all||0]))}};
+  total,page,pageSize:take,summary:{hearts:stats.reduce((n:number,s:any)=>n+(s._sum?.reward_hearts??0),0),tickets:stats.reduce((n:number,s:any)=>n+(s._sum?.reward_tickets??0),0),count,averageRating:Math.round(avg*10)/10,bySentiment:Object.fromEntries(REVIEW_SENTIMENTS.map(k=>[k,stats.find((s:any)=>s.sentiment===k)?._count._all||0]))}};
 }

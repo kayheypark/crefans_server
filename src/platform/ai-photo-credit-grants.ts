@@ -31,7 +31,8 @@ export async function listAiCreditGrants(db:PrismaClient,admin:any,memberId:stri
  const ids=[...new Set(rows.flatMap(r=>[r.granted_by,r.revoked_by]).filter((v):v is string=>!!v))];
  const names=new Map((ids.length?await db.admin.findMany({where:{id:{in:ids}},select:{id:true,name:true}}):[]).map(a=>[a.id,a.name]));
  const wallet=await heartBalance(db,memberId);
- return{member:{id:member.id,nickname:member.nickname,enabled:member.enabled},rewardCredits:wallet.credits,max:AI_CREDIT_GRANT_MAX,items:rows.map(r=>view(r,names))};
+ const sums=await db.aiPhotoCreditGrant.aggregate({where:{member_id:memberId},_count:true,_sum:{quantity:true,revoked_quantity:true}});
+ return{total:sums._count,quantity:sums._sum.quantity??0,revoked:sums._sum.revoked_quantity??0,member:{id:member.id,nickname:member.nickname,enabled:member.enabled},rewardCredits:wallet.credits,max:AI_CREDIT_GRANT_MAX,items:rows.map(r=>view(r,names))};
 }
 
 export async function grantAiCredits(db:PrismaClient,admin:any,memberId:string,input:any){

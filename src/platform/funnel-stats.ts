@@ -123,7 +123,8 @@ export async function funnelStats(db:any,days=14,now=new Date()){
  const dates=Array.from({length:days},(_,i)=>dateOnly(new Date(from.getTime()+i*86400000)));
  const counts:Record<string,Record<string,number>>={};for(const [key] of FUNNEL_STEPS)counts[key]=Object.fromEntries(dates.map(d=>[d,0]));
  for(const row of rows)if(counts[row.step])counts[row.step][dateOnly(row.day)]=row.count;
- return{timeZone:'Asia/Seoul',dates,
+ const dailyTotals=dates.map(d=>Object.values(counts).reduce((sum,step)=>sum+step[d],0));
+ return{timeZone:'Asia/Seoul',dates,dailyTotals,eventTotal:dailyTotals.reduce((sum,n)=>sum+n,0),
   steps:FUNNEL_STEPS.map(([key,label])=>({key,label,source:CLIENT_FUNNEL_STEPS.has(key)?'browser':'server',daily:dates.map(d=>counts[key][d]),total:dates.reduce((sum,d)=>sum+counts[key][d],0)})),
   landingAlertCap:{value:await landingAlertCap(db),default:LANDING_ALERT_CAP_DEFAULT,min:LANDING_ALERT_CAP_MIN,max:LANDING_ALERT_CAP_MAX,presets:LANDING_ALERT_CAP_PRESETS},
   notice:'날짜는 한국 시간 기준이에요. 화면 방문 3단계는 브라우저가 탭(세션)당 한 번만 보내는 대략값이고, 나머지는 서버에서 센 값이에요. 개인을 구분하지 않아 같은 사람이 여러 번 셀 수 있어요.'};

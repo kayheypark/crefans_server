@@ -109,7 +109,7 @@ export async function memberTerms(db:any,memberId:string){
  const changes=await db.creatorFinancialTermChange.findMany({where:{member_id:memberId},orderBy:{version:'desc'},take:100});
  const admins=await db.admin.findMany({where:{id:{in:[...new Set(changes.map((c:any)=>c.changed_by).filter(Boolean))]}},select:{id:true,name:true}});
  const history=changes.map((c:any)=>({version:c.version,terms:termsView(c),source:c.source,changedBy:c.changed_by,changedByName:admins.find((a:any)=>a.id===c.changed_by)?.name??null,reason:c.reason,createdAt:c.created_at}));
- return{terms:termsView(row),version:row?.version??0,defaults:await defaultTerms(db),history};
+ return{terms:termsView(row),version:row?.version??0,defaults:await defaultTerms(db),history,historyTotal:await db.creatorFinancialTermChange.count({where:{member_id:memberId}})};
 }
 export async function saveMemberTerms(db:any,admin:any,memberId:string,input:any){
  const terms={...termsInput(input),...termDates(input)};

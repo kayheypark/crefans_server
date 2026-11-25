@@ -34,13 +34,19 @@ export async function aiPhotoAllowed(db:PrismaClient|Prisma.TransactionClient,cr
 export async function listAiPhotoGrants(db:PrismaClient,admin:any,query:any,dailyLimit:number){
  requirePermission(admin,'members','view');
  const {page,size,skip}=adminPage(query),search=text(query.search??'',100,false).replace(/^@/,'');
- const matched=search?[...(await db.creator.findMany({where:{OR:[{handle:{contains:search.toLowerCase()}},{display_name:{contains:search}}]},select:{user_id:true},take:500})).map(c=>c.user_id),...(await db.member.findMany({where:{OR:[{preferred_username:{contains:search.toLowerCase()}},{nickname:{contains:search}}]},select:{id:true},take:500})).map(m=>m.id)]:null;
+ const matched=search?[...(await db.creator.findMany({where:{OR:[{handle:{contains:search.toLowerCase()}},{display_name:{contains:search}}]},select:{user_id:true}})).map(c=>c.user_id),...(await db.member.findMany({where:{OR:[{preferred_username:{contains:search.toLowerCase()}},{nickname:{contains:search}}]},select:{id:true}})).map(m=>m.id)]:null;
  const where:Prisma.AiPhotoGrantWhereInput=matched?{OR:[{creator_user_id:{in:matched}},{reason:{contains:search}}]}:{};
  const [rows,total]=await Promise.all([db.aiPhotoGrant.findMany({where,skip,take:size,orderBy:{created_at:'desc'}}),db.aiPhotoGrant.count({where})]);
+ let sums:{used:number;tickets:number}|undefined;
+ if(query.totals==='1'){
+  const all=await db.aiPhotoGrant.findMany({where,select:{creator_user_id:true}});sums={used:0,tickets:0};
+  for(let i=0;i<all.length;i+=500){const ids=all.slice(i,i+500).map(r=>r.creator_user_id);const [used,tickets]=await Promise.all([usedToday(db,ids),ticketCounts(db,ids)]);
+   for(const n of used.values())sums.used+=n;for(const n of tickets.values())sums.tickets+=n;}
+ }
  const [creators,actors,used]=await Promise.all([db.creator.findMany({where:{user_id:{in:rows.map(r=>r.creator_user_id)}},select:{user_id:true,handle:true,display_name:true,is_active:true}}),names(db,rows.map(r=>r.granted_by)),usedToday(db,rows.map(r=>r.creator_user_id))]),tickets=await ticketCounts(db,rows.map(r=>r.creator_user_id));
  // Grants for members who are not creators (2026-11-15) show the member handle/nickname; creatorActive stays false for them.
  const members=await db.member.findMany({where:{id:{in:rows.filter(r=>!creators.some(c=>c.user_id===r.creator_user_id)).map(r=>r.creator_user_id)}},select:{id:true,preferred_username:true,nickname:true}});
- return{items:rows.map(r=>{const c=creators.find(x=>x.user_id===r.creator_user_id),m=members.find(x=>x.id===r.creator_user_id),today=used.get(r.creator_user_id)??0;return{creatorId:r.creator_user_id,handle:c?.handle??m?.preferred_username??null,displayName:c?.display_name??m?.nickname??null,creatorActive:c?.is_active??false,isCreator:!!c,reason:r.reason,grantedBy:r.granted_by,grantedByName:nameOf(actors,r.granted_by),createdAt:r.created_at,usedToday:today,remaining:Math.max(0,dailyLimit-today),resetTickets:tickets.get(r.creator_user_id)??0};}),total,page,pageSize:size,dailyLimit};
+ return{items:rows.map(r=>{const c=creators.find(x=>x.user_id===r.creator_user_id),m=members.find(x=>x.id===r.creator_user_id),today=used.get(r.creator_user_id)??0;return{creatorId:r.creator_user_id,handle:c?.handle??m?.preferred_username??null,displayName:c?.display_name??m?.nickname??null,creatorActive:c?.is_active??false,isCreator:!!c,reason:r.reason,grantedBy:r.granted_by,grantedByName:nameOf(actors,r.granted_by),createdAt:r.created_at,usedToday:today,remaining:Math.max(0,dailyLimit-today),resetTickets:tickets.get(r.creator_user_id)??0};}),sums,total,page,pageSize:size,dailyLimit};
 }
 
 export async function aiPhotoGrantHistory(db:PrismaClient,admin:any,creatorId:string,query:any){
