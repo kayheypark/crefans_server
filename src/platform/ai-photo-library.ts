@@ -1,3 +1,4 @@
+import {enqueueOperation} from './operations-events';
 import {reject} from './http';
 import {isFranchiseMedia} from './franchise-costume';
 import {libraryPostScope} from './media-library-policy';
@@ -58,7 +59,12 @@ export async function savePhotoLibrary(db:any,sub:string,input:any){
    await tx.media.update({where:{id:sourceVideoId},data:{metadata:{...video.metadata,aiLibraryVideo:{retained:true,photoId:id}}}});
   }
   const source=sourceVideoId??current?.sourceVideoId;
-  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category,savedAt:current?.active===true&&current.savedAt?current.savedAt:new Date().toISOString(),...(source?{sourceVideoId:source}:{})}}}});return libraryAsset(saved);
+  const saved=await tx.media.update({where:{id},data:{metadata:{...metadata,aiLibrary:{active:true,title,category,savedAt:current?.active===true&&current.savedAt?current.savedAt:new Date().toISOString(),...(source?{sourceVideoId:source}:{})}}}});
+  if(current?.active!==true){
+   const type=standaloneVideo?'library.video_added':source?'library.frame_added':'library.photo_added';
+   await enqueueOperation(tx,type,{memberId:sub},`library-upload:${id}`);
+  }
+  return libraryAsset(saved);
  });
 }
 export async function photoLibraryReferences(db:any,sub:string,raw:unknown,kinds:string[]){
