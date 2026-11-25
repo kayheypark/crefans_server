@@ -3776,3 +3776,4 @@
 - 운영 12:45:45 KST의 관리형 미디어 읽기 실패. 같은 시각 프록시 3초 구간 48건 중 요청 ID 일치 0건. 과거 파일 ID·저장소 원인은 특정하지 못했다.
 - origin/prod 28e789a 기반. 관리형·기존 S3 파일의 503에 DB 미디어 ID, 저장소/전송 오류 코드(없으면 UNKNOWN), 제공된 HTTP 상태를 서버 감사 기록과 알림 데이터에 추가했다.
 - macOS 로컬에서 Prisma Client 재생성 후 npm run build 종료 0. node --test tests/platform-media-storage.test.cjs tests/platform-media-edge.test.cjs 20/20, 종료 0. 대역 NoSuchKey/404가 내부 기록에 남고 클라이언트에 503만 전달되는지 확인. 운영 배포 및 실제 텔레그램 전송 미실행.
+- 2026-11-25 14:35:42 KST 운영 API·worker media503-20261125 배포 완료(prod a2e0702, dev 56f6e5f). devbox-release.sh api 종료 0, 트리 2124개 파일 일치. 운영 컨테이너 node 모의 NoSuchKey/404와 mediaId 보존 검사 종료 0, 공개 health ready. 실제 미디어 503 재발 시 요청 ID로 감사로그를 확인한다.
