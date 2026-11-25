@@ -3731,3 +3731,8 @@
 - 운영 12:45:45 KST의 관리형 미디어 읽기 실패. 같은 시각 프록시 3초 구간 48건 중 요청 ID 일치 0건. 과거 파일 ID·저장소 원인은 특정하지 못했다.
 - origin/prod 28e789a 기반. 관리형·기존 S3 파일의 503에 DB 미디어 ID, 저장소/전송 오류 코드(없으면 UNKNOWN), 제공된 HTTP 상태를 서버 감사 기록과 알림 데이터에 추가했다.
 - macOS 로컬에서 Prisma Client 재생성 후 npm run build 종료 0. node --test tests/platform-media-storage.test.cjs tests/platform-media-edge.test.cjs 20/20, 종료 0. 대역 NoSuchKey/404가 내부 기록에 남고 클라이언트에 503만 전달되는지 확인. 운영 배포 및 실제 텔레그램 전송 미실행.
+
+## 2026-11-25 대시보드 AI 사진 지표
+- origin/prod a2e0702 기반. admin/overview에 한국 날짜 기준 요청 시작·성공·실패·성공 평균 시간과 Seedream 호출 시도·예상 milli-USD 추가. 감사 로그 알림 사본(source_id 존재)을 제외하며 두 예산 버킷을 키로 조회한다. 스키마 변경 없음.
+- 2026-11-25 확인: OpenTelemetry https://opentelemetry.io/blog/2026/genai-observability/ 의 작업 시간·호출 관측과 BytePlus https://docs.byteplus.com/en/docs/modelark/model-pricing 의 이미지 모델별 과금 단위를 참고했다. 서비스의 기존 호출 예약 추정치를 사용하며 실패한 출력, 할인, 타 공급사 청구액을 정산하지 않는다.
+- tsc --incremental false --sourceMap false --declaration false 및 node --test tests/platform-ai-photo-today.test.cjs 종료 0. KST 날짜 경계·알림 복제 제외 조건·시작/종료 분리·빈 데이터·예산 단위 대역 검사. 실제 청구 및 운영 배포 미실행.

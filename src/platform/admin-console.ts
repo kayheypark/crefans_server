@@ -1,3 +1,4 @@
+import {aiPhotoToday} from './ai-photo-cost';
 import {memberBalanceSummaries} from './member-balance-summary';
 import {maskPhone} from './phone-verification';
 import {can} from './admin-permissions';
@@ -36,9 +37,10 @@ export async function adminRevenue(db:any,admin:any,query:any){
  },{isolationLevel:'RepeatableRead'});
 }
 
-export async function adminOverview(db:any){const [members,creators,posts,reports,inquiries,failedPayments,pendingWithdrawals,undeliveredEvents,jobs]=await Promise.all([
- db.member.count(),db.creator.count(),db.posting.count({where:{is_deleted:false}}),db.userReport.count({where:{status:'PENDING'}}),db.supportTicket.count({where:{status:'pending'}}),db.checkoutOrder.count({where:{status:'failed'}}),db.withdrawalRequest.count({where:{status:{in:['requested','processing']}}}),db.platformOperationalEvent.count({where:{delivered_at:null}}),db.platformJob.findMany({where:{id:'worker-health'},select:{id:true,completed_at:true}})
- ]);return{members,creators,posts,reports,inquiries,failedPayments,pendingWithdrawals,undeliveredEvents,jobs};}
+export async function adminOverview(db:any){const [members,creators,posts,reports,inquiries,failedPayments,pendingWithdrawals,undeliveredEvents,jobs,aiPhoto]=await Promise.all([
+ db.member.count(),db.creator.count(),db.posting.count({where:{is_deleted:false}}),db.userReport.count({where:{status:'PENDING'}}),db.supportTicket.count({where:{status:'pending'}}),db.checkoutOrder.count({where:{status:'failed'}}),db.withdrawalRequest.count({where:{status:{in:['requested','processing']}}}),db.platformOperationalEvent.count({where:{delivered_at:null}}),db.platformJob.findMany({where:{id:'worker-health'},select:{id:true,completed_at:true}}),
+ aiPhotoToday(db),
+ ]);return{members,creators,posts,reports,inquiries,failedPayments,pendingWithdrawals,undeliveredEvents,jobs,aiPhoto};}
 
 // type=creator|fan narrows the list by member kind (2026-11-01); a creator is a member with a creators row.
 // 2026-11-17 user decision: the member list shows the checked phone number masked (010-****-1234) and searches by number. A search
