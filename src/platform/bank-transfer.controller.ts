@@ -9,15 +9,15 @@ import {Permit} from './admin-permissions';
 @Controller('payments') @UseGuards(PlatformAuthGuard)
 export class BankTransferController{
  constructor(private transfers:BankTransferService){}
- @Get('methods') methods(){return this.transfers.methods();}
+ @Get('methods') methods(@Query('kind') kind?:string){return this.transfers.methods(kind);}
  @Get('bank-transfer/:kind/:orderId') instructions(@Req() r:any,@Param('kind') kind:string,@Param('orderId') id:string){return this.transfers.forMember(r.user.sub,kind,id);}
  @Post('bank-transfer/:kind/:orderId/deposited') deposited(@Req() r:any,@Param('kind') kind:string,@Param('orderId') id:string){return this.transfers.reportDeposit(r.user.sub,kind,id);}
 }
 @Controller('admin/bank-transfer') @UseGuards(PlatformAdminGuard)
 export class BankTransferAdminController{
  constructor(private transfers:BankTransferService){}
- @Get('account') @Permit(['deposits','view']) account(){return this.transfers.adminAccount();}
- @Put('account') @Permit(['deposits','update']) saveAccount(@Req() r:any,@Body() b:any){return this.transfers.saveAccount(r.admin,b);}
+ @Get('account') @Permit(['deposits','view']) account(@Query('kind') kind?:string){return this.transfers.adminAccount(kind==='bean'?'bean':'default');}
+ @Put('account') @Permit(['deposits','update']) saveAccount(@Req() r:any,@Body() b:any,@Query('kind') kind?:string){return this.transfers.saveAccount(r.admin,b,kind==='bean'?'bean':'default');}
  @Get('payments') @Permit(['deposits','view']) list(@Query() q:any){return this.transfers.list(q);}
  @Post('payments/:id/confirm') @Permit(['deposits','update']) confirm(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.transfers.confirm(r.admin,id,b);}
  @Post('payments/:id/cancel') @Permit(['deposits','update']) cancel(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.transfers.adminCancel(r.admin,id,b);}

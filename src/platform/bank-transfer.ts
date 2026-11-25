@@ -53,10 +53,10 @@ export class BankTransferService{
  get db(){return this.service.db;}
  register(kind:BankTransferKind,handler:BankTransferHandler){this.handlers.set(kind,handler);}
  private handler(kind:string){const h=this.handlers.get(kind as BankTransferKind);if(!h)reject(500,'BANK_TRANSFER_HANDLER_MISSING','주문 종류를 처리할 수 없습니다.');return h;}
- async account(){const row=await this.db.bankTransferAccount.findUnique({where:{id:'default'}});return row?.enabled?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder}:null;}
+ async account(id='default'){const row=await this.db.bankTransferAccount.findUnique({where:{id}});return row?.enabled&&(id!=='bean'||/^(KB)?국민(은행)?$/i.test(row.bank_name.replace(/\s/g,'')))?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder}:null;}
  /** Methods offered at checkout: bank transfer once the account is set; PG card only while live payments are open. */
- async methods(){return{bankTransfer:!!await this.account(),card:livePayments(this.config),deadlineHours:BANK_TRANSFER_HOURS,refundBusinessDays:REFUND_BUSINESS_DAYS};}
- async requireOpen(){const account=await this.account();if(!account)reject(503,'BANK_TRANSFER_UNAVAILABLE','무통장입금 계좌를 준비 중이에요. 잠시 후 다시 시도해 주세요.');return account;}
+ async methods(kind?:string){const bean=kind==='bean';return{bankTransfer:!!await this.account(bean?'bean':'default'),card:!bean&&livePayments(this.config),deadlineHours:BANK_TRANSFER_HOURS,refundBusinessDays:REFUND_BUSINESS_DAYS};}
+ async requireOpen(id='default'){const account=await this.account(id);if(!account)reject(503,'BANK_TRANSFER_UNAVAILABLE','무통장입금 계좌를 준비 중이에요. 잠시 후 다시 시도해 주세요.');return account;}
  /** Creates the deposit wait for a just-created order inside the caller's transaction. */
  async open(tx:any,kind:BankTransferKind,orderId:string,member:string,amount:number,input:any,account:{bankName:string;accountNumber:string;holder:string},productName?:string){
   const name=depositorName(input?.depositorName),receipt=cashReceiptInput(input?.cashReceipt);
@@ -90,13 +90,14 @@ export class BankTransferService{
  refundView(row:any){if(!row)return null;return{id:row.id,kind:row.kind,refundId:row.refund_id,orderId:row.order_id,memberId:row.member_id,amount:row.amount,status:row.status,statusLabel:refundLabels[row.status]||row.status,bankName:row.bank_name,dueAt:row.due_at,completedAt:row.completed_at,transferReference:row.transfer_reference,rejectReason:row.reject_reason,createdAt:row.created_at};}
 
  // ---- Console ----
- async adminAccount(){const row=await this.db.bankTransferAccount.findUnique({where:{id:'default'}});return row?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder,enabled:row.enabled,updatedAt:row.updated_at}:null;}
- async saveAccount(admin:any,input:any){const bank=clean(input?.bankName,40),holder=clean(input?.holder,40),number=clean(input?.accountNumber,40);
+ async adminAccount(id:'bean'|'default'='default'){const row=await this.db.bankTransferAccount.findUnique({where:{id}});return row?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder,enabled:row.enabled,updatedAt:row.updated_at}:null;}
+ async saveAccount(admin:any,input:any,id:'bean'|'default'='default'){const bank=clean(input?.bankName,40),holder=clean(input?.holder,40),number=clean(input?.accountNumber,40);
+  if(id==='bean'&&!/^(KB)?국민(은행)?$/i.test(bank.replace(/\s/g,'')))reject(400,'INVALID_BANK_ACCOUNT','콩 충전은 국민은행 계좌만 등록할 수 있어요.');
   if(!bank||bank.length>20||!holder||holder.length>20||!/^[0-9-]{6,30}$/.test(number))reject(400,'INVALID_BANK_ACCOUNT','은행·계좌번호(숫자와 -)·예금주를 확인해 주세요.');
   if(typeof input?.enabled!=='boolean')reject(400,'INVALID_BANK_ACCOUNT','무통장입금 사용 여부를 선택해 주세요.');
   const data={bank_name:bank,account_number:number,holder,enabled:input.enabled,updated_by:admin.user_sub};
-  await this.db.$transaction(async(tx:any)=>{await tx.bankTransferAccount.upsert({where:{id:'default'},create:{id:'default',...data},update:data});await appendAudit(tx,{category:'finance',action:'bank_transfer.account_saved',entityId:'default',data:{bankName:bank,account:mask(number.replace(/-/g,'')),enabled:input.enabled}});});
-  return this.adminAccount();
+  await this.db.$transaction(async(tx:any)=>{await tx.bankTransferAccount.upsert({where:{id},create:{id,...data},update:data});await appendAudit(tx,{category:'finance',action:'bank_transfer.account_saved',entityId:id,data:{bankName:bank,account:mask(number.replace(/-/g,'')),enabled:input.enabled}});});
+  return this.adminAccount(id);
  }
  async list(query:any){const status=['awaiting','confirmed','expired','cancelled'].includes(query?.status)?query.status:undefined,page=Math.max(1,Math.min(10000,Number(query?.page)||1));const where={...(status?{status}:{})};
   const [rows,total,sums]=await Promise.all([this.db.bankTransferPayment.findMany({where,orderBy:[{created_at:'desc'},{id:'desc'}],take:30,skip:(page-1)*30}),this.db.bankTransferPayment.count({where}),this.db.bankTransferPayment.aggregate({where,_sum:{amount:true}})]);
