@@ -32,9 +32,28 @@ export function estimateMilliUsd(inputImages:number,model:SeedreamModel=DEFAULT_
  return inputImages*SEEDREAM_INPUT_MILLI_USD+SEEDREAM_OUTPUT_MILLI_USD;
 }
 
+function providerBucketIds(day:string){
+ return {calls:digest(`ai-photo:provider-calls:${day}`),cost:digest(`ai-photo:provider-cost-milli:${day}`)};
+}
+
+/** Only today's budget buckets are guaranteed to exist throughout the reporting period. */
+export async function aiPhotoToday(db:any,now=new Date()){
+ const day=kstDay(+now),start=new Date(day+'T00:00:00+09:00'),ids=providerBucketIds(day);
+ const [buckets,events]=await Promise.all([
+  db.authRateBucket.findMany({where:{id:{in:[ids.calls,ids.cost]}},select:{id:true,count:true}}),
+  // Operational notifications copy the same actions into audit rows with a source_id.
+  db.platformAuditLog.groupBy({by:['action'],where:{source_id:null,occurred_at:{gte:start,lt:new Date(+start+86400000)},action:{in:['ai-photo.started','ai-photo.succeeded','ai-photo.failed']}},_count:{_all:true},_avg:{duration_ms:true}})
+ ]);
+ const event=(action:string)=>events.find((row:{action:string})=>row.action==='ai-photo.'+action);
+ const bucket=(id:string)=>buckets.find((row:{id:string})=>row.id===id)?.count??0;
+ return {day,requests:event('started')?._count._all??0,succeeded:event('succeeded')?._count._all??0,
+  failed:event('failed')?._count._all??0,averageSuccessMs:event('succeeded')?._avg.duration_ms??null,
+  providerCalls:bucket(ids.calls),estimatedMilliUsd:bucket(ids.cost)};
+}
+
 /** Counts one provider call and its estimated cost for the day, or returns null when the day's cap is already reached (nothing counted). */
 export async function reserveProviderCall(db:any,day:string,inputImages:number,model:SeedreamModel=DEFAULT_SEEDREAM_MODEL){
- const calls=digest(`ai-photo:provider-calls:${day}`),cost=digest(`ai-photo:provider-cost-milli:${day}`),expires=new Date(Date.now()+2*86400000);
+ const {calls,cost}=providerBucketIds(day),expires=new Date(Date.now()+2*86400000);
  return db.$transaction(async(tx:any)=>{
   await tx.$executeRaw`INSERT IGNORE INTO auth_rate_buckets (id,count,expires_at) VALUES (${calls},0,${expires}),(${cost},0,${expires})`;
   const [row]=await tx.$queryRaw`SELECT count FROM auth_rate_buckets WHERE id=${calls} FOR UPDATE`;
