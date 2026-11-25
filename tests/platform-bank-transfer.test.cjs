@@ -21,9 +21,9 @@ before(async()=>{await require('./e2e-db-lock.cjs').lockE2EDatabase(source).then
  await db.creator.create({data:{is_verified:true,is_active:true,user_id:creator}});await db.aiPhotoGrant.create({data:{creator_user_id:creator,reason:'은행이체 테스트'}});
  product=await db.aiShopProduct.create({data:{name:'검증용 10회',description:'x',amount:5000,quantity:10,validity_days:30,visible:true,on_sale:true}});
  adProduct=await db.adProduct.create({data:{name:'주목할 크리에이터 7일',description:'x',terms:'사용 전 환불 가능',amount:11000,duration_days:7,visible:true,on_sale:true}});
- await db.bankTransferAccount.deleteMany({where:{id:'default'}});
+ await db.bankTransferAccount.deleteMany({where:{id:{in:['default','bean']}}});
 });
-after(async()=>{try{const orders=await db.bankTransferPayment.findMany({where:{member_id:{in:ids}}});await db.manualRefund.deleteMany({where:{member_id:{in:ids}}});await db.bankTransferPayment.deleteMany({where:{member_id:{in:ids}}});await db.bankTransferAccount.deleteMany({where:{id:'default'}});
+after(async()=>{try{const orders=await db.bankTransferPayment.findMany({where:{member_id:{in:ids}}});await db.manualRefund.deleteMany({where:{member_id:{in:ids}}});await db.bankTransferPayment.deleteMany({where:{member_id:{in:ids}}});await db.bankTransferAccount.deleteMany({where:{id:{in:['default','bean']}}});
   await db.adPurchase.deleteMany({where:{creator_id:creator}});await db.adProduct.deleteMany({where:{id:adProduct?.id}});await db.aiShopUse.deleteMany({where:{creator_id:creator}});await db.aiShopOrder.deleteMany({where:{creator_id:creator}});await db.aiShopProduct.deleteMany({where:{id:product?.id}});await db.aiPhotoGrant.deleteMany({where:{creator_user_id:creator}});
   await db.platformAuditLog.deleteMany({where:{entity_id:{in:[...orders.map(o=>o.id),...orders.map(o=>o.order_id),'default']}}});}finally{await db.$disconnect();await globalThis.__release?.();}});
 
@@ -39,12 +39,16 @@ test('closed until the operator saves an enabled account; PG card stays hidden w
 });
 
 test('bean charge: waits 24h, never touches the PG, exact-amount confirmation credits once with the receipt reconciled',async()=>{
+ assert.equal((await transfers.methods('bean')).bankTransfer,false);
+ for(const method of ['card',undefined,'unknown'])await assert.rejects(beans.createCharge(fan,{quantity:10,requestId:randomUUID(),method}),code('BEAN_BANK_TRANSFER_ONLY'));
+ await transfers.saveAccount(admin,{bankName:'국민은행',holder:'좋아하는일해야지',accountNumber:'000-000000-00-000',enabled:true},'bean');
+ assert.deepEqual(await transfers.methods('bean'),{bankTransfer:true,card:false,deadlineHours:24,refundBusinessDays:3});
  await assert.rejects(beans.createCharge(fan,{quantity:10,requestId:randomUUID(),...order,depositorName:''}),code('INVALID_DEPOSITOR_NAME'));
  await assert.rejects(beans.createCharge(fan,{quantity:10,requestId:randomUUID(),...order,cashReceipt:{type:'expense',number:'123'}}),code('INVALID_CASH_RECEIPT'));
  const before=await balance(fan,'purchased'),o=await beans.createCharge(fan,{quantity:100,requestId:randomUUID(),...order});
  assert.equal(o.method,'bank_transfer');assert.equal(o.status,'pending');assert.equal(o.environment,'bank');assert.ok(Math.abs(new Date(o.expiresAt)-Date.now()-BANK_TRANSFER_HOURS*3600000)<60000);
  const row=await paymentOf('bean',o.id);assert.equal(row.status,'awaiting');assert.equal(row.amount,11000);assert.equal(row.cash_receipt_type,'income');assert.doesNotMatch(row.cash_receipt_number_encrypted,/01012345678/);
- const view=await transfers.forMember(fan,'bean',o.id);assert.equal(view.account.holder,'좋아하는일해야지');assert.equal(view.depositorName,'홍길동');
+ const view=await transfers.forMember(fan,'bean',o.id);assert.equal(view.account.bankName,'국민은행');assert.equal(view.account.holder,'좋아하는일해야지');assert.equal(view.depositorName,'홍길동');
  await assert.rejects(transfers.forMember(creator,'bean',o.id),code('BANK_TRANSFER_NOT_FOUND'));
  await assert.rejects(beans.paymentWindow(fan,o.id,{version:'x'}),()=>true);
  await assert.rejects(transfers.confirm(admin,row.id,{amount:10000,receivedAt:new Date().toISOString(),reference:'기업 0001'}),code('DEPOSIT_AMOUNT_MISMATCH'));

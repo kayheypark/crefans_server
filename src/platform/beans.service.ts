@@ -15,7 +15,6 @@ import {PlatformService} from './service';
 import {rejectFranchiseTip} from './franchise-costume';
 import {PlatformFinanceService} from './finance.service';
 import {PaymentProvider,acceptedPaymentMethod} from './payment-provider';
-import {PAYMENT_TERMS,paymentTermsAccepted} from './payment-terms';
 import {BankProvider} from './bank-provider';
 import {clawBackReferralReward,qualifyReferralReward,requireBeanPayoutMember} from './referrals';
 import {isPartnerCreator,PARTNER_REQUIRED_MESSAGE,requirePartnerCreator,type PartnerCheck} from './partner-policy';
@@ -134,23 +133,27 @@ export class BeansService {
   return view({walletId:w.id,status:w.status,spendableBeans:spendableBreakdown.purchased+spendableBreakdown.promotion,spendableBreakdown,withdrawableBeans:eligible.reduce((sum,lot)=>sum+lot.available,0),withdrawableBreakdown:{paid:eligible.filter(l=>l.bucket==='earned-paid').reduce((n,l)=>n+l.available,0),promotion:eligible.filter(l=>l.bucket==='earned-promotion').reduce((n,l)=>n+l.available,0)},accounts,charges:charges.map(o=>this.chargeView(o)),expiringSoon:await this.expiringSoon(member),chargesTotal:await this.db.beanCharge.count({where:chargeWhere}),entries:entries.map(e=>({...e,movement:movementViews.find(m=>m.id===e.movement_id)})),entriesTotal:await this.db.beanEntry.count({where:entryWhere}),page:p,policy:beanPolicy,chargeLimits:await this.chargeUsage(this.db,member)});
  }
 
- async createCharge(member:string,input:any){this.enabled();const q=quantity(input.quantity);if(q>this.maxChargeQuantity)reject(400,'INVALID_BEAN_QUANTITY',`한 번에 ${this.maxChargeQuantity.toLocaleString('ko-KR')}콩까지 충전할 수 있습니다.`);const key=text(input.requestId,100),byBank=input?.method==='bank_transfer',account=byBank?await this.transfers.requireOpen():null,environment=byBank?'bank':this.environment();return this.transaction(async tx=>{
-  await this.lock(tx,[member],true);const old=await tx.beanCharge.findUnique({where:{request_key:key}});if(old){if(old.member_id!==member||old.quantity!==q)reject(409,'BEAN_REQUEST_CONFLICT','다른 충전에 사용한 요청입니다.');return this.chargeView(old);}
+ async createCharge(member:string,input:any){this.enabled();const q=quantity(input.quantity);if(q>this.maxChargeQuantity)reject(400,'INVALID_BEAN_QUANTITY',`한 번에 ${this.maxChargeQuantity.toLocaleString('ko-KR')}콩까지 충전할 수 있습니다.`);const key=text(input.requestId,100);if(input.method!=='bank_transfer')reject(400,'BEAN_BANK_TRANSFER_ONLY','콩 충전은 국민은행 무통장입금으로만 결제할 수 있어요.');const account=await this.transfers.requireOpen('bean');return this.transaction(async tx=>{
+  await this.lock(tx,[member],true);const old=await tx.beanCharge.findUnique({where:{request_key:key}});if(old){if(old.member_id!==member||old.quantity!==q||old.environment!=='bank')reject(409,'BEAN_REQUEST_CONFLICT','다른 충전에 사용한 요청입니다.');return this.chargeView(old);}
   if(await tx.beanCharge.count({where:{member_id:member,status:{in:['pending','processing']}}})>=5)reject(429,'BEAN_OPEN_CHARGE_LIMIT','진행 중인 충전을 먼저 완료하거나 만료 후 다시 시도해주세요.');
   // The member wallet row is locked above, so concurrent orders of one member are summed one at a time.
   const amount=q*beanPolicy.chargeKrwPerBean,limits=await this.chargeUsage(tx,member);
   if(limits?.dailyRemainingKrw!=null&&amount>limits.dailyRemainingKrw)reject(429,'BEAN_DAILY_LIMIT',`하루 충전 한도는 ${won(limits.dailyLimitKrw!)}입니다. 오늘 더 충전할 수 있는 금액은 ${won(limits.dailyRemainingKrw)}입니다.`);
   if(limits?.monthlyRemainingKrw!=null&&amount>limits.monthlyRemainingKrw)reject(429,'BEAN_MONTHLY_LIMIT',`한 달 충전 한도는 ${won(limits.monthlyLimitKrw!)}입니다. 이번 달 더 충전할 수 있는 금액은 ${won(limits.monthlyRemainingKrw)}입니다.`);
-  // A bank-transfer order waits 24 hours for its deposit (the bank-transfer tick cancels it after that); a PG order 30 minutes.
-  const o=await tx.beanCharge.create({data:{member_id:member,request_key:key,quantity:q,amount,environment,expires_at:new Date(Date.now()+(byBank?BANK_TRANSFER_HOURS*3600000:1800000))}});
-  await this.move(tx,`charge-reserve:${o.id}`,'charge.reserve',member,'충전 주문 재고 예약',o.id,[{member:'company',bucket:'stock',delta:-q},{member:'company',bucket:'charge-reserved',delta:q}]);if(byBank)await this.transfers.open(tx,'bean',o.id,member,amount,input,account!,`콩 ${q.toLocaleString('ko-KR')}개`);await this.event(tx,'beans.charge_created',o.id,member,o.amount);return this.chargeView(o);
+  // The bank-transfer tick releases the reservation if the deposit deadline passes.
+  const o=await tx.beanCharge.create({data:{member_id:member,request_key:key,quantity:q,amount,environment:'bank',expires_at:new Date(Date.now()+BANK_TRANSFER_HOURS*3600000)}});
+  await this.move(tx,`charge-reserve:${o.id}`,'charge.reserve',member,'충전 주문 재고 예약',o.id,[{member:'company',bucket:'stock',delta:-q},{member:'company',bucket:'charge-reserved',delta:q}]);await this.transfers.open(tx,'bean',o.id,member,amount,input,account,`콩 ${q.toLocaleString('ko-KR')}개`);await this.event(tx,'beans.charge_created',o.id,member,o.amount);return this.chargeView(o);
  });}
  async charge(member:string,id:string){this.enabled();const o=await this.db.beanCharge.findFirst({where:{id,member_id:member}});if(!o)reject(404,'BEAN_CHARGE_NOT_FOUND','충전 주문이 없습니다.');return this.chargeView(o);}
- async paymentWindow(member:string,id:string,terms?:unknown){if(!paymentTermsAccepted(terms))reject(400,'PAYMENT_TERMS_REQUIRED','결제 조건을 확인하고 동의해야 결제할 수 있습니다. 화면을 새로고침한 뒤 다시 확인해주세요.');const o=await this.charge(member,id),env=this.environment();if(o.status!=='pending'||o.environment!==env||o.expiresAt<=new Date())reject(409,'INVALID_CHARGE_STATE','진행할 수 없는 충전 주문입니다.');if(terms!==undefined)await this.db.memberConsent.create({data:{member_id:member,kind:'payment-terms',document_id:`code:payment-terms:${PAYMENT_TERMS.version}`,document_snapshot:{...PAYMENT_TERMS,chargeId:id,amount:o.amount,quantity:o.quantity}}});return{...o,...this.provider.configForClient(),customerKey:(await this.finance.billingConfig(member)).customerKey,orderId:id,orderName:`크레팬스 ${o.quantity}콩 충전`};}
- async confirm(member:string,id:string,input:any){this.enabled();const paymentKey=text(input.paymentKey,200),env=this.environment();const order=await this.transaction(async tx=>{
-  await tx.$queryRaw`SELECT id FROM bean_charges WHERE id=${id} FOR UPDATE`;const o=await tx.beanCharge.findFirst({where:{id,member_id:member}});if(!o)reject(404,'BEAN_CHARGE_NOT_FOUND','충전 주문이 없습니다.');if(input.orderId!==id||input.amount!==o.amount||o.environment!==env)reject(400,'PAYMENT_MISMATCH','충전 주문과 결제 정보가 다릅니다.');if(o.payment_key&&o.payment_key!==paymentKey)reject(409,'PAYMENT_MISMATCH','다른 결제 요청입니다.');if(o.status==='paid')return o;if(!['pending','processing'].includes(o.status))reject(409,'INVALID_CHARGE_STATE','결제 상태를 확인해주세요.');if(o.locked_until>new Date())reject(409,'PAYMENT_IN_PROGRESS','충전 결과 확인 중입니다.');if(o.status==='pending'&&o.expires_at<=new Date())reject(409,'CHARGE_EXPIRED','충전 주문이 만료되었습니다.');return tx.beanCharge.update({where:{id},data:{status:'processing',payment_key:paymentKey,locked_until:new Date(Date.now()+90000)}});
- });if(order.status==='paid')return this.chargeView(order);
- try{const found=await this.provider.lookup(id);const result=found?.status==='DONE'?found:await this.provider.confirm(paymentKey,{id,amount:order.amount,attempts:0});await this.applyProvider(id,result);return this.charge(member,id);}catch(error){await this.db.beanCharge.updateMany({where:{id,status:'processing'},data:{locked_until:null,failure_code:error?.getResponse?.()?.code||'PAYMENT_UNCERTAIN'}});throw error;}
+ async paymentWindow(member:string,id:string,_terms?:unknown){await this.charge(member,id);reject(409,'BEAN_BANK_TRANSFER_ONLY','콩 충전은 국민은행 무통장입금으로만 결제할 수 있어요.');}
+ async confirm(member:string,id:string,input:any){this.enabled();const paymentKey=text(input.paymentKey,200),env=this.environment();const order=await this.db.beanCharge.findFirst({where:{id,member_id:member}});
+  if(!order)reject(404,'BEAN_CHARGE_NOT_FOUND','충전 주문이 없습니다.');
+  if(input.orderId!==id||input.amount!==order.amount||order.environment!==env||(order.payment_key&&order.payment_key!==paymentKey))reject(400,'PAYMENT_MISMATCH','충전 주문과 결제 정보가 다릅니다.');
+  if(order.status==='paid')return this.chargeView(order);
+  await this.reconcileCharge(id);
+  const updated=await this.db.beanCharge.findUniqueOrThrow({where:{id}});
+  if(updated.status==='paid')return this.chargeView(updated);
+  reject(409,'BEAN_BANK_TRANSFER_ONLY','콩 충전은 국민은행 무통장입금으로만 결제할 수 있어요.');
  }
  private async applyProvider(id:string,result:any){
   const first=await this.db.beanCharge.findUniqueOrThrow({where:{id}});
