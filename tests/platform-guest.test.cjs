@@ -134,6 +134,21 @@ test('signing in on the same browser moves guest posts and photos to the account
  assert.equal((await db.media.findUnique({where:{id:photo}})).user_sub,member);assert.equal(await db.posting.count({where:{user_sub:g.id}}),0);
 });
 
+test('ongoing guest publication stays in the feed and detail after 48 hours and after claim',async()=>{
+ const g=await startGuest();
+ const saved=await studio.saveContent(g.id,{...await aiPost(g.id),publicationPolicy:'ongoing-v1'},{guest:true});
+ await db.posting.update({where:{id:saved.id},data:{published_at:new Date(Date.now()-48*3600000)}});
+ assert.equal((await service.postDetail(saved.id)).post.canAccess,true);
+ let cursor;let found=false;
+ do{const page=await service.postPage(undefined,undefined,cursor);found=page.posts.some(post=>post.id===saved.id);cursor=page.nextCursor;}while(!found&&cursor);
+ assert.ok(found);
+ await db.posting.update({where:{id:saved.id},data:{is_public:false}});
+ await assert.rejects(service.postDetail(saved.id),code('POST_NOT_FOUND'));
+ await db.posting.update({where:{id:saved.id},data:{is_public:true}});
+ await guestsService.claim(member,g.req,g.res);
+ assert.equal((await service.postDetail(saved.id)).post.canAccess,true);
+});
+
 test('three trial credits, a single transactional publishing reward and the shared network cap',async()=>{
  const g=await startGuest(),photo=await upload(g.id),ip={ipHash:'iphash'+tag};
  await assert.rejects(photos.edit(g.id,edit(photo,{libraryIds:'["x"]'}),undefined,ip),code('GUEST_FEATURE_UNAVAILABLE'));
