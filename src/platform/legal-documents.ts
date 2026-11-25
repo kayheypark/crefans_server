@@ -720,12 +720,24 @@ export const GENERIC4_PRIVACY:LegalDocument={...GENERIC3_PRIVACY,version:'2026-1
  notice:GENERIC3_PRIVACY.notice+' 같은 날 AI 사진 요청 기록, 비회원 체험 기록과 리뷰의 보유기간을 10년(탈퇴·삭제 요청 시 먼저 파기)으로 바꿔 7조, 16·17항에 적었습니다.',
  sections:GENERIC3_PRIVACY.sections.map(sec=>{const edits=Object.entries(GENERIC4_EDITS).find(([n])=>sec.title.startsWith(n))?.[1];return edits?{...sec,body:edits.reduce((body,[from,to])=>swapIn(sec.title,body,from,to),sec.body)}:sec;})};
 const generic4Catalog:LegalCatalog={...generic3Catalog,documents:{...generic3Catalog.documents,privacy:GENERIC4_PRIVACY}};
+const portoneDate='2026-11-25';
+const portoneNotice='2026년 11월 25일부터 제8조 처리 위탁 목록에 포트원(코리아포트원)의 결제 연동 업무를 명시합니다.';
+const portonePrivacy:LegalDocument={
+ ...GENERIC4_PRIVACY, version:'2026-11-25.portone.1', updatedAt:portoneDate, publishedAt:portoneDate, effectiveAt:portoneDate,
+ notice:portoneNotice,
+ sections:GENERIC4_PRIVACY.sections.map(section=>{
+  if(section.title.startsWith('8. '))return {...section,body:swapIn(section.title,section.body,'- 토스페이먼츠, KG이니시스:', '- 포트원(코리아포트원): 결제 연동 업무\n- 토스페이먼츠, KG이니시스:')};
+  if(section.title.startsWith('14. '))return {...section,body:section.body+'\n'+portoneNotice};
+  return section;
+ })
+};
+const portoneCatalog:LegalCatalog={...generic4Catalog,documents:{...generic4Catalog.documents,privacy:portonePrivacy}};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=portoneDate?portoneCatalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)

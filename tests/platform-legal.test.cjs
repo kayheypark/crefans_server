@@ -283,7 +283,7 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.4','later revisions follow (separate test)');
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-25.portone.1','later revisions follow (separate test)');
  const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
@@ -456,7 +456,7 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
  assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC4_PRIVACY,'generic.2, .3 and .4 (same day) supersede generic.1 in the catalog');
  assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
- assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-23.generic.4');
+ assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-25.portone.1');
  // only the privacy policy and (generic.2) the signup collection notice change
  const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
  for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
@@ -572,4 +572,15 @@ test('2026-11-23 generic.4: 10-year retention of AI request/trial/review records
 test('2026-11-23 generic.4 control: the checker flags generic.3',()=>{
  const {GENERIC3_PRIVACY:g3}=require('../dist/src/platform/legal-documents');
  assert.deepEqual(tenYearProblems(g3),['7 ten years','30-day prompt retention','16 review retention','17 guest retention']);
+});
+
+test('PortOne payment integration appears once in article 8 from November 25 KST',()=>{
+ const legal=new LegalDocumentsService();
+ const sectionAt=time=>legal.catalog(new Date(time)).documents.privacy.sections.find(section=>section.title.startsWith('8. ')).body;
+ const prior=sectionAt('2026-11-24T23:59:59+09:00');
+ const current=sectionAt('2026-11-25T00:00:00+09:00');
+ const entry='- 포트원(코리아포트원): 결제 연동 업무\n';
+ assert.ok(!prior.includes(entry));
+ assert.ok(current.includes(entry));
+ assert.equal(current.replace(entry,''),prior);
 });
