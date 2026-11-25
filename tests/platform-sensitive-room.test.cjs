@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {PlatformService}=require('../dist/src/platform/service');
 test('anonymous gallery selects marked public photos without changing the normal feed',async()=>{
  let query;
- const service={db:{creator:{findMany:async()=>[]},posting:{findMany:async q=>{query=q;return [];}}},hiddenAuthors:async()=>[]};
+ const service={db:{creatorCategory:{findFirst:async()=>({id:"room"})},creator:{findMany:async()=>[]},posting:{findMany:async q=>{query=q;return [];}}},hiddenAuthors:async()=>[]};
  await PlatformService.prototype.postPage.call(service,undefined,undefined,'cursor','NSFW관');
  const {where}=query;
  assert.equal(where.is_sensitive,false);assert.equal(where.is_membership,false);assert.equal(where.access_plan_id,null);
@@ -12,4 +12,6 @@ test('anonymous gallery selects marked public photos without changing the normal
  assert.deepEqual(query.cursor,{id:'cursor'});
  await PlatformService.prototype.postPage.call(service,undefined);
  assert.equal(query.where.medias,undefined);
+ service.db.creatorCategory.findFirst=async()=>null;query=null;
+ assert.deepEqual(await PlatformService.prototype.postPage.call(service,undefined,undefined,undefined,'NSFW관'),{posts:[],creators:[],nextCursor:null});assert.equal(query,null);
 });

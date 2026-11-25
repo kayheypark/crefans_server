@@ -25,7 +25,14 @@ test('sorting persists into bootstrap/studio, rejects duplicates, missing IDs, s
  assert.equal((await api('admin/categories/order',{ids,expectedIds},'super','PUT')).status,200);
  assert.deepEqual((await api('admin/categories')).data.map(r=>r.id),ids);
  assert.equal((await api('admin/categories/order',{ids:expectedIds,expectedIds},'super','PUT')).status,409);
- const active=(await api('admin/categories')).data.filter(r=>r.active).map(r=>r.name);
+ const visible=(await api('admin/categories')).data.filter(r=>r.active);
+ const {sensitiveFeedId}=require('../dist/src/platform/category-catalog');
+ const active=visible.filter(r=>r.id!==sensitiveFeedId).map(r=>r.name);
+ const room=visible.find(r=>r.id===sensitiveFeedId);assert.ok(room);
+ const config=async()=>(await api('bootstrap')).data.data.sensitiveFeed;
+ assert.deepEqual(await config(),{label:room.name,iconUrl:room.iconUrl,index:visible.indexOf(room)});
+ try{assert.equal((await api('admin/categories/'+room.id,{name:'검증 NSFW',active:false},'super','PUT')).status,200);assert.equal(await config(),null);}
+ finally{await api('admin/categories/'+room.id,{name:room.name,active:true},'super','PUT');}
  assert.deepEqual((await api('bootstrap')).data.data.categories,active);
  const {PlatformStudioService}=require('../dist/src/platform/studio.service');const overview=await app.get(PlatformStudioService).overview(memberId);assert.deepEqual(overview.categories,active);
  const logs=await db.platformAuditLog.findMany({where:{entity_id:{in:ids},action:'admin.category_reordered'}});assert.ok(logs.some(r=>r.metadata.after.sort_order===0));assert.ok(logs.every(r=>r.actor_id&&r.ip==='127.0.0.1'));

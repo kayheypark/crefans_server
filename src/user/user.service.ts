@@ -1,3 +1,4 @@
+import {sensitiveFeedId} from '../platform/category-catalog';
 import { Injectable, BadRequestException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthService } from "../auth/auth.service";
@@ -397,6 +398,7 @@ export class UserService {
   async getCreatorCategories() {
     return await this.prisma.creatorCategory.findMany({
       where: {
+        id: {not:sensitiveFeedId},
         is_active: true,
         is_deleted: false,
       },
@@ -434,7 +436,7 @@ export class UserService {
       },
     });
 
-    if (!category || !category.is_active || category.is_deleted) {
+    if (!category || category.id===sensitiveFeedId || !category.is_active || category.is_deleted) {
       throw new Error("유효하지 않은 카테고리입니다.");
     }
 
