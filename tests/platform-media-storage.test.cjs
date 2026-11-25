@@ -71,3 +71,25 @@ test('invalid/multiple ranges fail after rights checking, S3 failure never expos
  const f=delivery({storageError:{$metadata:{httpStatusCode:416}}});await f.controller.download(f.media.id,f.req,f.response);assert.equal(f.response.statusCode,416);
  const bad=delivery({storageError:Error('secret upstream URL')});await assert.rejects(bad.controller.download(bad.media.id,bad.req,bad.response),errorCode('STORAGE_UNAVAILABLE'));assert.equal(bad.response.headers.Location,undefined);
 });
+
+test('storage diagnostics join the failed media to the provider code without exposing it in the response',async()=>{
+ const {PlatformExceptionFilter}=require('../dist/src/platform/http');
+ const {safeAuditData}=require('../dist/src/platform/audit');
+ for(const legacy of [false,true]){
+  const failure=Object.assign(new Error('private object URL'),{name:'NoSuchKey',$metadata:{httpStatusCode:404}});
+  const f=delivery({storageError:failure});
+  if(legacy){f.media.s3_upload_key='old/object';f.controller.storage.readLegacy=async()=>{throw failure;};}
+  let data,body;
+  f.response.json=value=>{body=value;};
+  const filter=new PlatformExceptionFilter({error:(_action,_error,context)=>{data=context;}});
+  await assert.rejects(f.controller.download(f.media.id,f.req,f.response),error=>{
+   filter.catch(error,{switchToHttp:()=>({getRequest:()=>f.req,getResponse:()=>f.response})});
+   return true;
+  });
+  const audit=safeAuditData(data);
+  assert.equal(audit.mediaId,f.media.id);assert.equal(audit.storageErrorCode,'NoSuchKey');assert.equal(audit.httpStatus,404);
+  assert.equal(f.response.statusCode,503);assert.equal(body.errorCode,'STORAGE_UNAVAILABLE');
+  assert.doesNotMatch(JSON.stringify(body),/NoSuchKey|mediaId|private object/);
+  assert.doesNotMatch(JSON.stringify(data),/private object URL/);
+ }
+});
