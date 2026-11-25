@@ -30,7 +30,8 @@ export async function listAiPhotoTickets(db:PrismaClient,admin:any,creatorId:str
  const actorIds=[...new Set(rows.flatMap(r=>[r.granted_by,r.revoked_by]).filter((v):v is string=>!!v))];
  const actors=actorIds.length?await db.admin.findMany({where:{id:{in:actorIds}},select:{id:true,name:true}}):[];
  const nameOf=(id:string|null)=>id?(actors.find(a=>a.id===id)?.name||'삭제된 운영자'):null;
- return{summary:await ticketSummary(db,creatorId,now),days:AI_PHOTO_TICKET_DAYS,
+ const sums=await db.aiPhotoResetTicket.aggregate({where:{creator_user_id:creatorId},_count:true,_sum:{quantity:true}});
+ return{total:sums._count,quantity:sums._sum.quantity??0,summary:await ticketSummary(db,creatorId,now),days:AI_PHOTO_TICKET_DAYS,
   items:rows.map(r=>({id:r.id,quantity:r.quantity,remaining:r.remaining,status:status(r,now),reason:r.reason,grantedByName:nameOf(r.granted_by),createdAt:r.created_at,expiresAt:r.expires_at,revokedAt:r.revoked_at,revokedByName:nameOf(r.revoked_by),revokeReason:r.revoke_reason}))};
 }
 

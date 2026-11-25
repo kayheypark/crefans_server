@@ -42,7 +42,7 @@ export class BeansAdminController {
  @Post('charges/:id/receipt') @Permit(['beans','create']) receipt(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.receipt(r.admin,id,b);}
  // Company-fault refunds (waived:true) skip the 10% deduction after 7 days; the reason is kept with the refund movement.
  @Post('charges/:id/refund') @Permit(['beans','update']) refund(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.refundCharge(null,id,b,r.admin);}
- @Get('receivables') @Permit(['beans','view']) receivables(@Req() r:any){return this.beans.receivables(r.admin);}
+ @Get('receivables') @Permit(['beans','view']) receivables(@Req() r:any,@Query('totals') totals?:string){return this.beans.receivables(r.admin,totals);}
  @Post('receivables/:id/settle') @Permit(['beans','update']) settle(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.settleReceivable(r.admin,id,b);}
  @Post('withdrawals/:id/approve') @Permit(['beans','update']) async approve(@Req() r:any,@Param('id') id:string){await this.beans.payout(id,r.admin,new Date(),'strict');return{message:'은행 지급 상태를 확인했습니다.'};}
  @Post('withdrawals/:id/manual-result') @Permit(['beans','update']) manualResult(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.manualResult(r.admin,id,b);}

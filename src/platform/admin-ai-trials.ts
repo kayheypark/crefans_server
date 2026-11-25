@@ -23,7 +23,7 @@ const aiFlag={path:'$.aiGenerated',equals:true};
 // 2026-11-23 user request: show and search the trial's IP. A trial's rows are its own audit rows (actor or entity = trial id)
 // except the console's own reads (category admin: admin.read, admin.ai_trial_viewed), which carry the operator's IP.
 const trialRows=(id:string)=>({category:{not:'admin'},OR:[{actor_id:id},{entity_id:id}]});
-const IP_SEARCH_MAX=500,IP_LIST_MAX=20;
+const IP_LIST_MAX=20;
 
 // 2026-11-22 user request: each signed-in operator can star trials and list only their stars. Stored per admin in
 // platform_settings (key admin-fav:ai-trial:<admin id>, newest first, at most FAVORITE_MAX), no schema change.
@@ -65,11 +65,11 @@ export async function listAiTrials(db:any,admin:any,query:any){
  if(query?.favorites==='1'||query?.favorites===true)only=[...favorites];
  if(q){
   if(isTrialId(q))only=only?only.filter(x=>x===q):[q];
-  else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(q))only=[...new Set<string>((await db.platformAuditLog.findMany({where:{action:{in:['guest.replay_session','guest.replay_visitor']},source_id:{endsWith:':'+q}},select:{entity_id:true},take:50})).map((r:any)=>r.entity_id))].filter(x=>!only||only.includes(x));
+  else if(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(q))only=[...new Set<string>((await db.platformAuditLog.findMany({where:{action:{in:['guest.replay_session','guest.replay_visitor']},source_id:{endsWith:':'+q}},select:{entity_id:true},distinct:['entity_id']})).map((r:any)=>r.entity_id))].filter(x=>!only||only.includes(x));
   else if(literalIp(q)){
    // Exact match only: uses the (ip, occurred_at) index; stored IPs are canonical (security.service literalIp), so is the query.
    const ip=literalIp(q)!;
-   const found:any[]=await db.$queryRaw`SELECT entity_id AS id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND entity_id LIKE 'guest:%' UNION SELECT actor_id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND actor_id LIKE 'guest:%' LIMIT ${IP_SEARCH_MAX}`;
+   const found:any[]=await db.$queryRaw`SELECT entity_id AS id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND entity_id LIKE 'guest:%' UNION SELECT actor_id FROM platform_audit_logs WHERE ip=${ip} AND category<>'admin' AND actor_id LIKE 'guest:%'`;
    only=found.map(r=>String(r.id)).filter(x=>isTrialId(x)&&(!only||only.includes(x)));
   }
   else reject(400,'AI_TRIAL_QUERY_INVALID','체험 번호, PostHog 세션·방문자 번호, IP 주소를 입력해 주세요.');
@@ -78,7 +78,16 @@ export async function listAiTrials(db:any,admin:any,query:any){
  const groups=await db.platformAuditLog.groupBy({by:['entity_id'],where,_min:{occurred_at:true},orderBy:{_min:{occurred_at:'desc'}},skip:(page-1)*PAGE,take:PAGE});
  const rows=groups,ids:string[]=rows.map((g:any)=>g.entity_id);
  const total=only?(await db.platformAuditLog.groupBy({by:['entity_id'],where})).length:Number((await db.$queryRaw`SELECT COUNT(DISTINCT entity_id) AS n FROM platform_audit_logs WHERE action='guest.consented' AND entity_id LIKE 'guest:%'`)[0].n);
- if(!ids.length)return{items:[],total,page,pageSize:PAGE};
+ let sums:{uploads:number;generated:number;succeeded:number;failed:number;posts:number}|undefined;
+ if(query.totals==='1'){
+  const targets=(await db.platformAuditLog.groupBy({by:['entity_id'],where})).map((g:any)=>g.entity_id);
+  sums={uploads:0,generated:0,succeeded:0,failed:0,posts:0};
+  for(let i=0;i<targets.length;i+=500){const scope={in:targets.slice(i,i+500)};
+   const [media,generated,succeeded,failed,posts]=await Promise.all([db.media.count({where:{user_sub:scope}}),db.media.count({where:{user_sub:scope,metadata:aiFlag}}),db.platformAuditLog.count({where:{actor_id:scope,action:'ai-photo.succeeded'}}),db.platformAuditLog.count({where:{actor_id:scope,action:'ai-photo.failed'}}),db.posting.count({where:{user_sub:scope,is_deleted:false,status:'PUBLISHED'}})]);
+   sums.uploads+=media-generated;sums.generated+=generated;sums.succeeded+=succeeded;sums.failed+=failed;sums.posts+=posts;
+  }
+ }
+ if(!ids.length)return{items:[],total,page,pageSize:PAGE,...(sums?{sums}:{})};
  const byUser=(model:'media'|'posting',where:any)=>db[model].groupBy({by:['user_sub'],where:{user_sub:{in:ids},...where},_count:{_all:true}});
  const byActor=(action:string)=>db.platformAuditLog.groupBy({by:['actor_id'],where:{actor_id:{in:ids},action},_count:{_all:true}});
  const [media,ai,samples,ok,failed,posts,last]=await Promise.all([
@@ -95,7 +104,7 @@ export async function listAiTrials(db:any,admin:any,query:any){
  const entries=new Map<string,ReturnType<typeof entryOf>>((await db.platformAuditLog.findMany({where:{action:'guest.entry_source',entity_id:{in:ids}},select:{entity_id:true,metadata:true}})).map((r:any)=>[r.entity_id,entryOf(r.metadata)]));
  const lastAt=new Map(last.map((r:any)=>[r.actor_id,r._max.occurred_at]));
  const claimed=new Set((await db.platformAuditLog.findMany({where:{action:'guest.claimed',OR:ids.map(id=>({metadata:{path:'$.guest',equals:id}}))},select:{metadata:true}})).map((r:any)=>r.metadata?.guest));
- return{total,page,pageSize:PAGE,items:rows.map((g:any)=>{const id=g.entity_id,generated=aiN.get(id)||0,total=mediaN.get(id)||0;return{
+ return{...(sums?{sums}:{}),total,page,pageSize:PAGE,items:rows.map((g:any)=>{const id=g.entity_id,generated=aiN.get(id)||0,total=mediaN.get(id)||0;return{
   id,startedAt:g._min.occurred_at,lastActivityAt:lastAt.get(id)||g._min.occurred_at,
   uploads:total-generated,sampleUploads:sampleN.get(id)||0,generated,succeeded:okN.get(id)||0,failed:failedN.get(id)||0,posts:postN.get(id)||0,claimed:claimed.has(id),favorite:favorites.has(id),entry:entries.get(id)?.label??null,ip:ips.get(id)||null};})};
 }

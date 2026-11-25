@@ -93,7 +93,10 @@ export async function listLandingLinks(db:any,now=new Date()){
  const rows:any[]=await db.$queryRaw`SELECT l.*,a.name AS created_by_name FROM landing_links l LEFT JOIN admins a ON a.id=l.created_by ORDER BY l.archived_at IS NULL DESC,l.created_at DESC`;
  const sums:any[]=await db.$queryRaw`SELECT source,medium,campaign,content,SUM(count) AS last30,SUM(CASE WHEN day>=${d14} THEN count ELSE 0 END) AS last14 FROM landing_utm_daily WHERE day>=${d30} AND day<=${today} GROUP BY source,medium,campaign,content`;
  const visits=new Map(sums.map(s=>[[s.source,s.medium,s.campaign,s.content].join('\u0000'),{last14:Number(s.last14),last30:Number(s.last30)}]));
- return{baseUrl:LANDING_BASE_URL,paths:LANDING_PATHS,links:rows.map(r=>view(r,visits)),
+ const links=rows.map(r=>view(r,visits));
+ const totalFor=(archived:boolean)=>{const list=links.filter(l=>!!l.archivedAt===archived);
+  return {count:list.length,last14:list.reduce((n,l)=>n+(l.visits?.last14??0),0),last30:list.reduce((n,l)=>n+(l.visits?.last30??0),0)};};
+ return{baseUrl:LANDING_BASE_URL,paths:LANDING_PATHS,links,totals:{active:totalFor(false),archived:totalFor(true)},
   notice:'방문 수는 같은 UTM 조합의 AI 사진 랜딩 방문(유입 분석과 같은 집계)이에요. 홈(/) 링크는 방문을 세지 않아요. 집계는 이 기능 배포 이후부터예요.'};
 }
 const findLink=async(tx:any,id:string,lock=false)=>{

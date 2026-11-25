@@ -14,9 +14,9 @@ const OPEN=['requested','processing'],LIMIT=500;
 export async function adminPayoutList(db:any,admin:any,now=new Date()){
  financialAdmin(admin);const beans=can(admin,'beans','view');
  const [withdrawals,payouts]=await Promise.all([
-  db.withdrawalRequest.findMany({where:{status:{in:OPEN}},orderBy:[{created_at:'asc'},{id:'asc'}],take:LIMIT+1,select:{id:true,creator_id:true,account_id:true,amount:true,status:true,note:true,created_at:true,request_key:true}}),
-  beans?db.beanPayout.findMany({where:{status:{in:OPEN}},orderBy:[{created_at:'asc'},{id:'asc'}],take:LIMIT+1,select:{id:true,creator_id:true,account_id:true,account_version:true,net:true,environment:true,status:true,note:true,created_at:true}}):[]]);
- const truncated=withdrawals.length>LIMIT||payouts.length>LIMIT,ws=withdrawals.slice(0,LIMIT),ps=payouts.slice(0,LIMIT);
+  db.withdrawalRequest.findMany({where:{status:{in:OPEN}},orderBy:[{created_at:'asc'},{id:'asc'}],select:{id:true,creator_id:true,account_id:true,amount:true,status:true,note:true,created_at:true,request_key:true}}),
+  beans?db.beanPayout.findMany({where:{status:{in:OPEN}},orderBy:[{created_at:'asc'},{id:'asc'}],select:{id:true,creator_id:true,account_id:true,account_version:true,net:true,environment:true,status:true,note:true,created_at:true}}):[]]);
+ const truncated=withdrawals.length>LIMIT||payouts.length>LIMIT,ws=withdrawals,ps=payouts;
  const creatorIds=[...new Set([...ws,...ps].map((r:any)=>r.creator_id))],accountIds=[...new Set([...ws,...ps].map((r:any)=>r.account_id))];
  const [accounts,members,creators]=await Promise.all([
   accountIds.length?db.settlementAccount.findMany({where:{id:{in:accountIds}},select:{id:true,creator_id:true,bank:true,holder_alias:true,last_four:true,verified:true,version:true,account_encrypted:true}}):[],
@@ -40,5 +40,6 @@ export async function adminPayoutList(db:any,admin:any,now=new Date()){
  const creatorsDue=[...groups.values()],amount=creatorsDue.reduce((s,g)=>s+g.amount,0);
  if(!Number.isSafeInteger(amount))throw new Error('payout total overflow');
  const held=items.filter(i=>!i.due&&!i.test);
- return{items,creators:creatorsDue,batchCutoff:cutoff,totals:{count:items.filter(i=>i.due).length,amount,creators:creatorsDue.length,testCount:items.filter(i=>i.test).length,heldCount:held.length,heldAmount:held.reduce((s,i)=>s+i.amount,0)},beans,truncated};
+ const visible=new Set([...ws.slice(0,LIMIT).map((r:any)=>'membership:'+r.id),...ps.slice(0,LIMIT).map((r:any)=>'bean:'+r.id)]);
+ return{items:truncated?items.filter(i=>visible.has(i.kind+':'+i.id)):items,creators:creatorsDue,batchCutoff:cutoff,totals:{count:items.filter(i=>i.due).length,amount,creators:creatorsDue.length,testCount:items.filter(i=>i.test).length,heldCount:held.length,heldAmount:held.reduce((s,i)=>s+i.amount,0)},beans,truncated};
 }

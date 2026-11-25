@@ -1,4 +1,4 @@
-import {Body,Controller,Get,Param,Post,Req,UseGuards} from '@nestjs/common';
+import {Body,Query,Controller,Get,Param,Post,Req,UseGuards} from '@nestjs/common';
 import {appendAudit} from './audit';
 import {PlatformAdminGuard} from './admin.controller';
 import {Permit} from './admin-permissions';
@@ -124,10 +124,10 @@ export class ModerationAdminController {
  @Post('posts/:id/moderation') @Permit(['content','update']) post(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderatePost(this.service.db,r.admin,id,body);}
  @Post('posts/:id/visibility') @Permit(['content','update']) visibility(@Req() r:any,@Param('id') id:string,@Body() body:any){return setPostVisibility(this.service.db,{type:'ADMIN',id:r.admin.id},id,body);}
  @Post('posts/:id/review') @Permit(['content','update']) review(@Req() r:any,@Param('id') id:string){return reviewPost(this.service.db,r.admin,id);}
- @Get('posts/:id/moderation') @Permit(['content','view']) postHistory(@Param('id') id:string){return moderationHistory(this.service.db,'POST',id);}
+ @Get('posts/:id/moderation') @Permit(['content','view']) async postHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'POST',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'POST',target_id:id}})}:items;}
  @Post('comments/:id/moderation') @Permit(['content','update']) comment(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderateComment(this.service.db,r.admin,id,body);}
- @Get('comments/:id/moderation') @Permit(['content','view']) commentHistory(@Param('id') id:string){return moderationHistory(this.service.db,'COMMENT',id);}
+ @Get('comments/:id/moderation') @Permit(['content','view']) async commentHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'COMMENT',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'COMMENT',target_id:id}})}:items;}
  @Post('members/:id/suspension') @Permit(['members','update']) member(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderateMember(this.service.db,r.admin,id,body);}
  @Post('members/:id/erase') @Permit('super') erase(@Req() r:any,@Param('id') id:string,@Body() body:any){return eraseMember(this.service,r.admin,id,body);}
- @Get('members/:id/suspension') @Permit(['members','view']) memberHistory(@Param('id') id:string){return moderationHistory(this.service.db,'MEMBER',id);}
+ @Get('members/:id/suspension') @Permit(['members','view']) async memberHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'MEMBER',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'MEMBER',target_id:id}})}:items;}
 }
