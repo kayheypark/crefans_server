@@ -2,8 +2,9 @@ import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
 import {PlatformAdminGuard} from './admin.controller';
+import {appendAudit} from './audit';
 import {Permit} from './admin-permissions';
-import {Controller,Get,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Body,Controller,Get,Put,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import type {Media} from '@prisma/client';
@@ -110,7 +111,7 @@ export class PlatformMediaController {
   const select=async()=>{
    const post=await this.service.db.posting.findFirst({where:{id,is_deleted:false,hidden_at:null,status:'PUBLISHED'},include:{medias:{where:{is_deleted:false},include:{media:true},orderBy:{sort_order:'asc'}}}});
    if(!post||post.is_membership||post.is_sensitive||!post.is_public||!await this.service.access(post))return null;
-   const first=post.medias[0]?.media;if(!first||first.is_deleted||first.processing_status!=='COMPLETED')return null;
+   const first=post.medias[0]?.media;if(!first||(first.metadata as any)?.sensitivePhoto===true||first.is_deleted||first.processing_status!=='COMPLETED')return null;
    try{return await this.authorize(first.id,{});}catch(error:any){if([403,404].includes(error.getStatus?.()))return null;throw error;}
   };
   const media=await select();if(!media)return fallback();
@@ -220,7 +221,25 @@ export class AdminPostPhotosController {
    where:{is_deleted:false,media:availablePhoto},orderBy:[{sort_order:'asc'},{id:'asc'}],select:{media:{select:{id:true,metadata:true}}}
   }}});
   if(!post)reject(404,'POST_NOT_FOUND','게시물을 찾을 수 없습니다.');
-  return {content:post.content,photos:post.medias.filter(link=>belongsToPost(link.media.metadata,postId)).map(link=>link.media.id)};
+  const photos=post.medias.filter(link=>belongsToPost(link.media.metadata,postId)).map(link=>link.media);
+  return {content:post.content,photos:photos.map(media=>media.id),sensitivePhotos:photos.filter(media=>(media.metadata as any)?.sensitivePhoto===true).map(media=>media.id)};
+ }
+
+ @Put(':id/photos/:photoId/sensitivity') @Permit(['content','update'])
+ async sensitivity(@Param('id') postId:string,@Param('photoId') photoId:string,@Body() input:any,@Req() req:any){
+  if(typeof input?.sensitive!=='boolean')reject(400,'INVALID_INPUT','민감 사진 설정을 확인해 주세요.');
+  return this.service.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM postings WHERE id=${postId} FOR UPDATE`;
+   await tx.$queryRaw`SELECT id FROM medias WHERE id=${photoId} FOR UPDATE`;
+   const link=await tx.postingMedia.findFirst({where:{posting_id:postId,media_id:photoId,is_deleted:false,posting:{is_deleted:false},media:availablePhoto},select:{media:{select:{metadata:true}}}});
+   if(!link||!belongsToPost(link.media.metadata,postId))reject(404,'MEDIA_NOT_FOUND','첨부 사진을 찾을 수 없습니다.');
+   const metadata=(link.media.metadata||{}) as Record<string,any>;
+   if((metadata.sensitivePhoto===true)!==input.sensitive){
+    await tx.media.update({where:{id:photoId},data:{metadata:{...metadata,sensitivePhoto:input.sensitive}}});
+    await appendAudit(tx,{category:'admin',action:'admin.photo_sensitivity',entityId:photoId,data:{postId,status:input.sensitive?'covered':'visible',changedBy:String(req.admin.id)}});
+   }
+   return {sensitive:input.sensitive};
+  });
  }
 
  @Get(':id/photos/:photoId') @Permit(['content','view'])
