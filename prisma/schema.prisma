@@ -415,6 +415,7 @@ model Posting {
   /// 댓글 수
   comment_count             Int            @default(0)
   /// 발행 일시
+  guest_ongoing_public      Boolean        @default(false)
   published_at              DateTime?
   /// 보관 일시
   archived_at               DateTime?

@@ -3748,3 +3748,6 @@
 운영자 지정 사진이 있는 게시물만 서버에서 페이지 처리. 비회원은 공개·비멤버십·성인제한 없는 게시물만 대상. 피드에서 NSFW관 선택 후 동의해야 입장하며 해당 영역에만 블러 해제 컨텍스트 적용. 다른 카테고리나 페이지로 나가면 재입장 동의 필요. 기본 피드의 개별 사진 보기 유지.
 권한 판단 근거(2026-11-25): OWASP Authorization Cheat Sheet, Validate the Permissions on Every Request (https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html). 동의는 UI 표시 선호이며 서버 콘텐츠 접근 게이트는 계속 사용한다.
 프론트·서버 TypeScript 통과, sensitive-photo.test.cjs 2개와 platform-sensitive-room.test.cjs 1개 통과.
+
+## 2026-11-26 — 비회원 체험 게시물 공개 기간
+게시 화면에 계속 공개를 고지한 새 클라이언트는 ongoing-v1을 보내고 서버는 글별로 기록한다. 피드·상세·계정 연결에서 하루 경과로 닫지 않는다. 이전 안내로 올린 글의 권한, 숨김·삭제·보유기간은 유지한다. 이전 고지 조건 소급 확대 방지 판단 참고(2026-11-26): https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334703 . 격리 MySQL에서 48시간 경과·계정 연결·기존 글 비공개 테스트 3건 통과.

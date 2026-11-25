@@ -4,11 +4,11 @@ import {createHash,createHmac} from 'node:crypto';
 // 2026-11-15 user decision: visitors who are not signed in can try AI photo editing and post the result.
 // - A visitor is a random cookie token; the server only stores its SHA-256 (as the post/media author "guest:<hash>") and an
 //   HMAC of the IP for the daily IP limit. No account, name or contact is collected.
-// - Guest posts show in the whole feed for 24 hours, then nobody but the same browser can open them.
+// - Legacy guest posts show in the whole feed for 24 hours, then nobody but the same browser can open them.
 // - Signing in (or signing up) on the same browser moves the guest posts and photos to that account.
 // - AI credits: three per visitor plus a one-time publishing reward. Network and service caps count requests.
 export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=3,GUEST_SHARE_REWARD=3,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
-export const GUEST_CONSENT_VERSION='2026-11-16.guest.5';
+export const GUEST_CONSENT_VERSION='2026-11-26.guest.6';
 export const GUEST_REPLAY_CONSENT_VERSION='2026-11-19.replay.1';
 export const isGuestId=(id?:string|null)=>typeof id==='string'&&id.startsWith(GUEST_PREFIX);
 export const guestIdFromToken=(token:string)=>GUEST_PREFIX+createHash('sha256').update('crefans-guest:'+token).digest('hex').slice(0,40);

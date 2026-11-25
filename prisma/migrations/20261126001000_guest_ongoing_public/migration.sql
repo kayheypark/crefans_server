@@ -1,0 +1,1 @@
+ALTER TABLE postings ADD COLUMN guest_ongoing_public BOOLEAN NOT NULL DEFAULT FALSE;
