@@ -15,7 +15,7 @@ const generationMethod={...enumeration('fast','standard','precise'),description:
 const maxString=(maxLength:number,description?:string):SchemaObject=>({...str(description),maxLength});
 const secret=(description:string):SchemaObject=>({...str(description),writeOnly:true});
 const person=object({id:str(),name:str(),handle:str(),image:str(),isFoundingMember:{type:'boolean',description:'수령 완료하고 표시를 선택한 원년멤버 기념 배지. 인증 배지와 별개.'},isVerified:{type:'boolean',description:'운영자가 직접 부여한 크리에이터 인증 배지. PASS 본인인증과 별도이며 기본 false.'}});
-const media=object({id:str(),type:enumeration('image','video'),url:str(),aiGenerated:bool,franchiseCostume:{...bool,description:'게임·애니메이션 의상(카탈로그 general 외)으로 만든 AI 사진. 있을 때만 true(2026-11-18)'}});
+const media=object({id:str(),type:enumeration('image','video'),url:str(),sensitivePhoto:bool,aiGenerated:bool,franchiseCostume:{...bool,description:'게임·애니메이션 의상(카탈로그 general 외)으로 만든 AI 사진. 있을 때만 true(2026-11-18)'}});
 const photoCredits:SchemaObject={type:'number',minimum:0,multipleOf:0.5};
 const photoEditResult=object({images:list(media),remaining:photoCredits},['images','remaining']);
 const photoResetTickets=object({count:integer,nextExpiresAt:nullable(time)});
@@ -334,7 +334,8 @@ add('post','admin/invites','관리자','초대 회원 등록',{body:object({emai
 add('put','admin/invites/{id}','관리자','초대 메모·개별 조건 수정',{body:object({memo:maxString(100),...termsConfirm,expectedVersion:integer},['expectedVersion']),response:object({invite:ref('SignupInvite'),message:str()}),description:'invites.update. 조건 변경 시 settings.update와 확인 문구 필요. 가입 완료·취소된 초대는 409.'});
 add('delete','admin/invites/{id}','관리자','초대 취소',{body:object({expectedVersion:integer},['expectedVersion']),response:ref('Message'),description:'invites.delete. revoked_at 기록. 가입 완료 초대는 취소 불가.'});
 const moderationEntry=object({action:enumeration('post.hidden','post.unhidden','post.reviewed','post.unpublished','post.republished','comment.hidden','comment.unhidden','member.suspended','member.unsuspended','member.erased'),reason:nullable(str('크리에이터 본인 공개 전환은 null')),publicReason:nullable(str()),until:nullable(time),actorType:enumeration('admin','creator'),actorId:str(),actorName:nullable(str('운영자 이름 또는 크리에이터 활동명')),adminName:nullable(str()),createdAt:time});
-add('get','admin/posts/{id}/photos','관리자','게시물 본문과 첨부 사진 목록',{response:object({content:str(),photos:strings}),description:'content.view. 보관함 원본 제외, 게시물 표시 순서.'});
+add('get','admin/posts/{id}/photos','관리자','게시물 본문과 첨부 사진 목록',{response:object({content:str(),photos:strings,sensitivePhotos:strings}),description:'content.view. 보관함 원본 제외, 게시물 표시 순서.'});
+add('put','admin/posts/{id}/photos/{photoId}/sensitivity','관리자','민감 사진 설정',{body:object({sensitive:bool},['sensitive']),response:object({sensitive:bool}),description:'content.update. 게시물에 첨부된 사진의 열람 전 블러를 설정합니다.'});
 add('get','admin/posts/{id}/photos/{photoId}','관리자','게시물 첨부 사진 보기',{contentType:'image/*',response:{type:'string',format:'binary'},description:'content.view. 삭제 여부와 연결 확인.'});
 add('post','admin/posts/{id}/moderation','관리자','게시물 숨김·해제',{body:object({hidden:bool,reason:maxString(500)},['hidden','reason']),response:ref('Message'),successStatus:201,description:'content.update. 약관 8조 운영 조치. 숨긴 게시물은 작성자 외 목록·상세·댓글·반응·미디어·후원에서 제외. moderation_actions에 사유와 처리자 기록.'});
 add('post','admin/posts/{id}/visibility','관리자','게시물 공개·미공개 전환',{body:object({public:bool,reason:maxString(500)},['public','reason']),response:ref('Message'),successStatus:201,description:'content.update. 크리에이터 미공개(postings.is_public)를 운영자가 켜고 끈다. 사유 필수, 작성자에게 알림 없음. 운영자 숨김(hidden_at)과 별도 상태이며 둘 중 하나라도 켜져 있으면 작성자 외에는 보이지 않는다. moderation_actions(actor_type ADMIN)·감사 로그 기록.'});
