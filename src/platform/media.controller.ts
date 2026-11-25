@@ -1,3 +1,4 @@
+import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
 import {Controller,Get,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
@@ -173,6 +174,7 @@ export class PlatformMediaController {
      if(abort.signal.aborted)return;
      if(res.headersSent){res.destroy();return;}
      if(error.$metadata?.httpStatusCode===416){res.setHeader('Content-Range',`bytes */${m.file_size}`);return res.status(416).end();}
+     req[mediaReadFailure]=mediaReadDiagnostics(m.id,error);
      reject(503,'STORAGE_UNAVAILABLE','미디어를 불러오지 못했습니다.');
     }finally{res.off('close',closed);}
     return;
@@ -192,6 +194,7 @@ export class PlatformMediaController {
    }catch(error:any){
     if(abort.signal.aborted)return;
     if(res.headersSent){res.destroy();return;}
+    if(typeof error.getStatus!=='function'||error.getStatus()===503)req[mediaReadFailure]=mediaReadDiagnostics(m.id,error);
     if(typeof error.getStatus==='function')throw error;
     reject(503,'STORAGE_UNAVAILABLE','미디어를 불러오지 못했습니다.');
    }finally{res.off('close',closed);destroy?.();}

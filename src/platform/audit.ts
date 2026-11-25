@@ -6,7 +6,7 @@ export const auditCategories=['request','error','auth','admin','finance','mail',
 export type AuditCategory=typeof auditCategories[number];
 export type AuditInput={category:AuditCategory;action:string;level?:'info'|'warning'|'error';entityId?:string;sourceId?:string;status?:number;durationMs?:number;data?:Record<string,unknown>};
 const identifier=(v:unknown,max=191)=>typeof v==='string'&&new RegExp(`^[a-zA-Z0-9_.:-]{1,${max}}$`).test(v)?v:null;
-const scalarKeys=new Set(['policyVersion','targetId','memberId','creatorId','subscriptionId','postId','orderId','planId','status','previousStatus','method','errorType','errorCode','provider','providerCode','providerRequestId','model','selectedModel','responseModel','selectedProvider','mode','operation','attemptId','outcome','purpose','messageId','fingerprint','rule','action','blockedUntil','job','clientRequestId','surface','changedBy','source','referrerHost','utmSource','utmMedium','utmCampaign','utmContent','landingPath',
+const scalarKeys=new Set(['mediaId','storageErrorCode','policyVersion','targetId','memberId','creatorId','subscriptionId','postId','orderId','planId','status','previousStatus','method','errorType','errorCode','provider','providerCode','providerRequestId','model','selectedModel','responseModel','selectedProvider','mode','operation','attemptId','outcome','purpose','messageId','fingerprint','rule','action','blockedUntil','job','clientRequestId','surface','changedBy','source','referrerHost','utmSource','utmMedium','utmCampaign','utmContent','landingPath',
  // 2026-11-23: guest.claimed names the linked trial (guest:<hash>) so the trial console and the member purge can find it; it was
  // dropped before, so claims recorded until now carry only the post count.
  'guest']);
