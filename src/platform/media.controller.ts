@@ -214,8 +214,8 @@ function belongsToPost(metadata:unknown,postId:string){
 export class AdminPostPhotosController {
  constructor(private service:PlatformService,private config:ConfigService,private storage:PlatformMediaStorage){}
 
- @Get(':postId/photos') @Permit(['content','view']) @Header('Cache-Control','private, no-store')
- async photos(@Param('postId') postId:string){
+ @Get(':id/photos') @Permit(['content','view']) @Header('Cache-Control','private, no-store')
+ async photos(@Param('id') postId:string){
   const post=await this.service.db.posting.findFirst({where:{id:postId,is_deleted:false},select:{content:true,medias:{
    where:{is_deleted:false,media:availablePhoto},orderBy:[{sort_order:'asc'},{id:'asc'}],select:{media:{select:{id:true,metadata:true}}}
   }}});
@@ -223,8 +223,8 @@ export class AdminPostPhotosController {
   return {content:post.content,photos:post.medias.filter(link=>belongsToPost(link.media.metadata,postId)).map(link=>link.media.id)};
  }
 
- @Get(':postId/photos/:photoId') @Permit(['content','view'])
- async file(@Param('postId') postId:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
+ @Get(':id/photos/:photoId') @Permit(['content','view'])
+ async file(@Param('id') postId:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
   const link=await this.service.db.postingMedia.findFirst({where:{posting_id:postId,media_id:photoId,is_deleted:false,
    posting:{is_deleted:false},media:availablePhoto},select:{media:true}});
   if(!link||!belongsToPost(link.media.metadata,postId))reject(404,'MEDIA_NOT_FOUND','첨부 사진을 찾을 수 없습니다.');
