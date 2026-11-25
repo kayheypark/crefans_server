@@ -109,6 +109,24 @@ test('library: kept and deleted library photos with times, audited; deleted ones
  assert.equal((await get('/admin/members/'+crypto.randomUUID()+'/ai-library','viewer')).errorCode,'MEMBER_NOT_FOUND');
 });
 
+test('first library save queues a single immediate Telegram alert per asset',async()=>{
+ for(const [category,expected,frame] of [['pose','library.photo_added',false],['video','library.video_added',false],['pose','library.frame_added',true]]){
+  const id=await makeMedia(member,category==='video'?{type:'VIDEO'}:{});
+  const input={id,category,title:'private title',...(frame?{sourceVideoId:await makeMedia(member,{type:'VIDEO'})}:{})};
+  const where={dedupe_key:`library-upload:${id}`};
+  try{
+   await assert.rejects(savePhotoLibrary(db,other,input),{status:404});
+   assert.equal(await db.platformOperationalEvent.count({where}),0);
+   await Promise.all([savePhotoLibrary(db,member,input),savePhotoLibrary(db,member,input)]);
+   await savePhotoLibrary(db,member,{...input,title:'renamed'});
+   await savePhotoLibrary(db,member,{id,remove:true});
+   const events=await db.platformOperationalEvent.findMany({where});
+   assert.equal(events.length,1);assert.equal(events[0].type,expected);assert.equal(events[0].delivered_at,null);
+   assert.deepEqual(events[0].data,{memberId:member});
+  }finally{await db.platformOperationalEvent.deleteMany({where});}
+ }
+});
+
 test('library source video: links only the member’s own video, streams ranges with members.view and survives soft deletion',async()=>{
  const image=await makeMedia(member),video=await makeMedia(member,{type:'VIDEO'}),foreign=await makeMedia(other,{type:'VIDEO'});
  const input={id:image,title:'동영상에서 선택한 장면',category:'pose'};
