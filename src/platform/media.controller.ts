@@ -1,7 +1,9 @@
 import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
-import {Controller,Get,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {PlatformAdminGuard} from './admin.controller';
+import {Permit} from './admin-permissions';
+import {Controller,Get,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import type {Media} from '@prisma/client';
@@ -143,7 +145,7 @@ export class PlatformMediaController {
  async originDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){return this.download(id,req,res);}
  @Get(':id/file') @UseGuards(PlatformOptionalAuthGuard)
  async download(@Param('id') id:string,@Req() req:any,@Res() res:any){
-   return this.sendFile(await this.authorize(id,req),req,res);
+   return sendMediaFile(this.storage,this.config,await this.authorize(id,req),req,res);
  }
  @Get(':id/library-file') @UseGuards(PlatformAuthGuard)
  async libraryDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){
@@ -153,9 +155,11 @@ export class PlatformMediaController {
      AND:[{metadata:{path:'$.aiLibrary.active',equals:true}}],
    }});
    if(!m)reject(404,'MEDIA_NOT_FOUND','보관함 파일을 찾을 수 없습니다.');
-   return this.sendFile(m,req,res);
+   return sendMediaFile(this.storage,this.config,m,req,res);
  }
- private async sendFile(m:Media,req:any,res:any){
+}
+
+async function sendMediaFile(storage:PlatformMediaStorage,config:ConfigService,m:Media,req:any,res:any){
    res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type',m.mime_type);res.setHeader('X-Content-Type-Options','nosniff');
    res.setHeader('Vary','Cookie');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
    if(managedMediaKey(m.s3_upload_key)){
@@ -164,7 +168,7 @@ export class PlatformMediaController {
     if(range&&(typeof range!=='string'||!/^bytes=(?:\d{1,16}-\d{0,16}|-\d{1,16})$/.test(range))){res.setHeader('Content-Range',`bytes */${m.file_size}`);return res.status(416).end();}
     res.once('close',closed);
     try{
-     const object=await this.storage.read(m.s3_upload_key,{head:req.method==='HEAD',range,signal:abort.signal});
+     const object=await storage.read(m.s3_upload_key,{head:req.method==='HEAD',range,signal:abort.signal});
      res.setHeader('Accept-Ranges','bytes');
      if(object.ContentLength!==undefined)res.setHeader('Content-Length',object.ContentLength);
      if('ContentRange' in object&&object.ContentRange){res.status(206);res.setHeader('Content-Range',object.ContentRange);}
@@ -179,12 +183,12 @@ export class PlatformMediaController {
     }finally{res.off('close',closed);}
     return;
    }
-   if(m.s3_upload_key.startsWith('local/'))return res.sendFile(join(resolve(this.config.get('MEDIA_ROOT')||'.local/media'),m.file_name));
+   if(m.s3_upload_key.startsWith('local/'))return res.sendFile(join(resolve(config.get('MEDIA_ROOT')||'.local/media'),m.file_name));
    const abort=new AbortController(),closed=()=>abort.abort();
    res.once('close',closed);
    let destroy:undefined|(()=>void);
    try{
-    const {object,mime,close}=await this.storage.readLegacy(m,{range:req.headers.range,signal:abort.signal});
+    const {object,mime,close}=await storage.readLegacy(m,{range:req.headers.range,signal:abort.signal});
     destroy=close;
     res.setHeader('Content-Type',mime);
     if(object.ContentRange){res.status(206);res.setHeader('Content-Range',object.ContentRange);}
@@ -198,5 +202,32 @@ export class PlatformMediaController {
     if(typeof error.getStatus==='function')throw error;
     reject(503,'STORAGE_UNAVAILABLE','미디어를 불러오지 못했습니다.');
    }finally{res.off('close',closed);destroy?.();}
+ }
+
+const availablePhoto:import('@prisma/client').Prisma.MediaWhereInput={is_deleted:false,processing_status:'COMPLETED',type:'IMAGE',mime_type:{in:['image/jpeg','image/png','image/webp','image/gif','image/avif']}};
+function belongsToPost(metadata:unknown,postId:string){
+ const scope=libraryPostScope(metadata);
+ return !isLibraryOriginal(metadata)&&(!scope||scope===postId);
+}
+
+@Controller('admin/posts') @UseGuards(PlatformAdminGuard)
+export class AdminPostPhotosController {
+ constructor(private service:PlatformService,private config:ConfigService,private storage:PlatformMediaStorage){}
+
+ @Get(':postId/photos') @Permit(['content','view']) @Header('Cache-Control','private, no-store')
+ async photos(@Param('postId') postId:string){
+  const post=await this.service.db.posting.findFirst({where:{id:postId,is_deleted:false},select:{content:true,medias:{
+   where:{is_deleted:false,media:availablePhoto},orderBy:[{sort_order:'asc'},{id:'asc'}],select:{media:{select:{id:true,metadata:true}}}
+  }}});
+  if(!post)reject(404,'POST_NOT_FOUND','게시물을 찾을 수 없습니다.');
+  return {content:post.content,photos:post.medias.filter(link=>belongsToPost(link.media.metadata,postId)).map(link=>link.media.id)};
+ }
+
+ @Get(':postId/photos/:photoId') @Permit(['content','view'])
+ async file(@Param('postId') postId:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
+  const link=await this.service.db.postingMedia.findFirst({where:{posting_id:postId,media_id:photoId,is_deleted:false,
+   posting:{is_deleted:false},media:availablePhoto},select:{media:true}});
+  if(!link||!belongsToPost(link.media.metadata,postId))reject(404,'MEDIA_NOT_FOUND','첨부 사진을 찾을 수 없습니다.');
+  return sendMediaFile(this.storage,this.config,link.media,req,res);
  }
 }

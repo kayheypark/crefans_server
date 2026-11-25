@@ -3781,3 +3781,6 @@
 - origin/prod a2e0702 기반. admin/overview에 한국 날짜 기준 요청 시작·성공·실패·성공 평균 시간과 Seedream 호출 시도·예상 milli-USD 추가. 감사 로그 알림 사본(source_id 존재)을 제외하며 두 예산 버킷을 키로 조회한다. 스키마 변경 없음.
 - 2026-11-25 확인: OpenTelemetry https://opentelemetry.io/blog/2026/genai-observability/ 의 작업 시간·호출 관측과 BytePlus https://docs.byteplus.com/en/docs/modelark/model-pricing 의 이미지 모델별 과금 단위를 참고했다. 서비스의 기존 호출 예약 추정치를 사용하며 실패한 출력, 할인, 타 공급사 청구액을 정산하지 않는다.
 - tsc --incremental false --sourceMap false --declaration false 및 node --test tests/platform-ai-photo-today.test.cjs 종료 0. KST 날짜 경계·알림 복제 제외 조건·시작/종료 분리·빈 데이터·예산 단위 대역 검사. 실제 청구 및 운영 배포 미실행.
+
+## 2026-11-25 운영콘솔 게시물 사진 보기
+콘텐츠 조회 권한으로 게시물에 연결된 이미지 파일 제공. 기존 파일 스트림 재사용. tsc 및 node --test tests/platform-admin-post-photos.test.cjs 2/2 통과. 다른 게시물 복사본·보관함 원본·미연결 파일 거부 대역 검증. 운영 배포 전.
