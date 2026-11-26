@@ -3,15 +3,23 @@ import {ConfigService} from '@nestjs/config';
 import {dateOnly,reject} from './http';
 
 export function identityChannel(config:ConfigService){
- if(devBillingEnabled(config))return {storeId:developmentStore,channelKey:identityTestChannel,secret:config.get<string>('PORTONE_DEV_API_SECRET'),type:'TEST'};
+ const dev=config.get('APP_ENV')==='devbox';
+ const kcpKey=config.get<string>(dev?'PORTONE_DEV_KCP_IDENTITY_CHANNEL_KEY':'PORTONE_KCP_IDENTITY_CHANNEL_KEY');
+ if(kcpKey){
+  const storeId=dev?developmentStore:config.get<string>('PORTONE_IDENTITY_STORE_ID');
+  const secret=config.get<string>(dev?'PORTONE_DEV_API_SECRET':'PORTONE_API_SECRET');
+  if(!storeId||!secret)reject(503,'PASS_NOT_CONFIGURED','KCP 본인확인 설정을 확인해 주세요.');
+  return {storeId,channelKey:kcpKey,secret,type:dev?'TEST':'LIVE',provider:'KCP_V2'};
+ }
+ if(devBillingEnabled(config))return {storeId:developmentStore,channelKey:identityTestChannel,secret:config.get<string>('PORTONE_DEV_API_SECRET'),type:'TEST',provider:'INICIS_UNIFIED'};
  const channelKey=config.get<string>('PORTONE_IDENTITY_CHANNEL_KEY');
  if(!channelKey)return null;
  const storeId=config.get<string>('PORTONE_IDENTITY_STORE_ID'),secret=config.get<string>('PORTONE_API_SECRET');
  if(!storeId||!secret)reject(503,'PASS_NOT_CONFIGURED','이니시스 본인확인 설정을 확인해 주세요.');
- return {storeId,channelKey,secret,type:'LIVE'};
+ return {storeId,channelKey,secret,type:'LIVE',provider:'INICIS_UNIFIED'};
 }
 
-export async function lookupInicisIdentity(config:ConfigService,id:string,now=new Date()){
+export async function lookupPortOneIdentity(config:ConfigService,id:string,now=new Date()){
  const channel=identityChannel(config);
  if(!channel)reject(503,'PASS_NOT_CONFIGURED','이니시스 본인확인 설정을 확인해 주세요.');
  const url=new URL('/identity-verifications/'+encodeURIComponent(id),'https://api.portone.io');
@@ -23,7 +31,7 @@ export async function lookupInicisIdentity(config:ConfigService,id:string,now=ne
   record=await response.json();
  }catch{reject(503,'IDENTITY_PROVIDER_UNAVAILABLE','본인확인 결과를 조회할 수 없어요. 잠시 후 다시 시도해 주세요.');}
  if(record?.id!==id||record.status!=='VERIFIED'||record.channel?.key!==channel.channelKey||
-    record.channel.pgProvider!=='INICIS_UNIFIED'||record.channel.type!==channel.type)
+    record.channel.pgProvider!==channel.provider||record.channel.type!==channel.type)
   reject(403,'IDENTITY_FAILED','본인확인 결과가 요청과 일치하지 않습니다.');
  const customer=record.verifiedCustomer;
  const birth=customer?.birthDate;

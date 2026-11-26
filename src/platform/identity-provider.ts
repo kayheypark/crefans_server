@@ -5,7 +5,7 @@ import {randomBytes,createHmac,timingSafeEqual} from 'crypto';
 import {PlatformService} from './service';
 import {PaymentProvider} from './payment-provider';
 import {digest} from '../auth/local/credentials';
-import {identityChannel,lookupInicisIdentity} from './inicis-identity';
+import {identityChannel,lookupPortOneIdentity} from './inicis-identity';
 import {reject,text} from './http';
 /** Provider-neutral PASS adapter boundary. A contracted vendor bridge must implement docs/provider-contracts.md. */
 @Injectable()
@@ -18,7 +18,7 @@ export class IdentityProvider {
    if(!channel&&(!endpoint||!secret))reject(503,'PASS_NOT_CONFIGURED','PASS 본인인증 공급자 설정이 필요합니다.');
    const state=randomBytes(32).toString('base64url'),attempt=await this.service.db.identityAttempt.create({data:{state_hash:digest(state),purpose,member_id:member||null,expires_at:new Date(Date.now()+600000)}});
    if(channel){
-    const id='crefans-id-'+attempt.id;
+    const id=channel.provider==='KCP_V2'?'kcp'+attempt.id.replace(/-/g,''):'crefans-id-'+attempt.id;
     await this.service.db.identityAttempt.update({where:{id:attempt.id},data:{provider_reference:id}});
     return {attemptId:attempt.id,state,portOne:{storeId:channel.storeId,channelKey:channel.channelKey,identityVerificationId:id}};
    }
@@ -27,7 +27,7 @@ export class IdentityProvider {
    await this.service.db.identityAttempt.update({where:{id:attempt.id},data:{provider_reference:text(data.reference,191)}});return{attemptId:attempt.id,state,redirectUrl:url.toString()};
  }
  async callback(body:any,signature:string,raw:Buffer){const secret=this.config.get<string>('PASS_CALLBACK_SECRET');if(!secret)reject(503,'PASS_NOT_CONFIGURED','본인인증 설정이 필요합니다.');const expected=createHmac('sha256',secret).update(raw).digest('hex');if(!/^[a-f0-9]{64}$/i.test(signature||'')||!timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(signature,'hex')))reject(403,'INVALID_SIGNATURE','본인인증 콜백을 확인할 수 없습니다.');
-   const attempt=await this.service.db.identityAttempt.findUnique({where:{id:body.attemptId}});if(!attempt||attempt.expires_at<=new Date()||attempt.provider_reference!==body.reference)reject(403,'INVALID_ATTEMPT','본인인증 요청이 만료되었거나 일치하지 않습니다.');if(attempt.status==='verified')return{message:'이미 확인했습니다.'};if(attempt.provider_reference?.startsWith('crefans-id-'))reject(403,'INVALID_ATTEMPT','본인확인 경로를 확인해주세요.');if(body.verified!==true)reject(403,'IDENTITY_FAILED','본인인증에 실패했습니다.');
+   const attempt=await this.service.db.identityAttempt.findUnique({where:{id:body.attemptId}});if(!attempt||attempt.expires_at<=new Date()||attempt.provider_reference!==body.reference)reject(403,'INVALID_ATTEMPT','본인인증 요청이 만료되었거나 일치하지 않습니다.');if(attempt.status==='verified')return{message:'이미 확인했습니다.'};if(attempt.provider_reference?.startsWith('crefans-id-')||attempt.provider_reference==='kcp'+attempt.id.replace(/-/g,''))reject(403,'INVALID_ATTEMPT','본인확인 경로를 확인해주세요.');if(body.verified!==true)reject(403,'IDENTITY_FAILED','본인인증에 실패했습니다.');
    return this.finish(attempt,body);
  }
  private async finish(attempt:{id:string;purpose:string;member_id:string|null;provider_reference:string|null},body:{adultVerified?:boolean;identity?:string;name?:string}){
@@ -36,8 +36,8 @@ export class IdentityProvider {
    const identity=createHmac('sha256',this.config.get('LOCAL_AUTH_SECRET')).update(text(body.identity,1000)).digest('hex');if(attempt.member_id){const member=await this.service.member(attempt.member_id);if(member.identity_hash!==identity)reject(403,'IDENTITY_MISMATCH','계정 소유자의 본인인증이 필요합니다.');}
    const proof=randomBytes(32).toString('base64url');await this.service.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM identity_attempts WHERE id=${attempt.id} FOR UPDATE`;const current=await tx.identityAttempt.findUniqueOrThrow({where:{id:attempt.id}});if(current.status==='verified')return;if(current.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인확인 요청이 만료되었습니다.');await tx.identityProof.create({data:{token_hash:digest(proof),provider_reference:current.provider_reference!,identity_hash:identity,verified_name:text(body.name,80),adult_verified:body.adultVerified===true,member_id:attempt.member_id,purpose:attempt.purpose,attempt_id:attempt.id,expires_at:new Date(Date.now()+1800000)}});await tx.identityAttempt.update({where:{id:attempt.id},data:{status:'verified',proof_encrypted:this.encryption.encrypt(proof)}});});return{message:'본인인증 결과를 확인했습니다.'};
  }
- async status(id:string,state:string,complete=false):Promise<{status:string;proof:string|null;message:string}>{const attempt=await this.service.db.identityAttempt.findUnique({where:{id}});if(!attempt||attempt.state_hash!==digest(text(state,100))||attempt.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인인증 요청을 확인해주세요.');if(complete&&attempt.status==='pending'&&attempt.provider_reference==='crefans-id-'+attempt.id){
-    await this.finish(attempt,await lookupInicisIdentity(this.config,attempt.provider_reference));
+ async status(id:string,state:string,complete=false):Promise<{status:string;proof:string|null;message:string}>{const attempt=await this.service.db.identityAttempt.findUnique({where:{id}});if(!attempt||attempt.state_hash!==digest(text(state,100))||attempt.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인인증 요청을 확인해주세요.');if(complete&&attempt.status==='pending'&&(attempt.provider_reference==='crefans-id-'+attempt.id||attempt.provider_reference==='kcp'+attempt.id.replace(/-/g,''))){
+    await this.finish(attempt,await lookupPortOneIdentity(this.config,attempt.provider_reference));
     return this.status(id,state);
    }
    return{status:attempt.status,proof:attempt.proof_encrypted?this.encryption.decrypt(attempt.proof_encrypted):null,message:attempt.status==='verified'?'본인인증이 완료되었습니다.':'본인인증을 기다리고 있습니다.'};}

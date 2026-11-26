@@ -2,7 +2,7 @@ require('ts-node/register/transpile-only');
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {verifyBillingKey,chargeBilling,refundBillingPart,revokeBilling,billingChannel,developmentStore,identityTestChannel}=require('../src/platform/portone-dev-billing');
-const {lookupInicisIdentity}=require('../src/platform/inicis-identity');
+const {lookupPortOneIdentity}=require('../src/platform/inicis-identity');
 test('development channel ownership, charge, lookup and partial refund',async t=>{
  const config={get:k=>({APP_ENV:'devbox',PORTONE_DEV_API_SECRET:'fixture'})[k]};
  const channel={type:'TEST',key:billingChannel,pgProvider:'INICIS_V2',pgMerchantId:'INIBillTst'};
@@ -20,8 +20,8 @@ test('development channel ownership, charge, lookup and partial refund',async t=
    if(url.pathname.endsWith('/cancel')){assert.equal(body.currentCancellableAmount,1000);p.status='PARTIAL_CANCELLED';p.amount.cancelled=body.amount;}
    return Response.json(p);
  });
- assert.equal((await lookupInicisIdentity(config,'attempt')).adultVerified,true);
- id.channel.type='LIVE';await assert.rejects(lookupInicisIdentity(config,'attempt'));
+ assert.equal((await lookupPortOneIdentity(config,'attempt')).adultVerified,true);
+ id.channel.type='LIVE';await assert.rejects(lookupPortOneIdentity(config,'attempt'));
  assert.equal((await verifyBillingKey(config,'bk','c','r')).billingKey,'portone-dev:bk');
  await assert.rejects(verifyBillingKey(config,'bk','other','r'));await assert.rejects(verifyBillingKey(config,'bk','c','wrong'));
  assert.equal((await chargeBilling(config,'bk','c','order',{amount:1000,snapshot:{name:'test'}})).status,'DONE');

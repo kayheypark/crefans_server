@@ -125,3 +125,6 @@ Chrome 실제 서비스에서 합성 회원 로그인→출금 검토→오답 P
 [포트원 통합인증 가이드](https://developers.portone.io/opi/ko/integration/pg/v2/inicis-unified-identity-verification) · [본인인증 결과 조회](https://developers.portone.io/opi/ko/extra/identity-verification/readme-v2)
 
 2026-11-25 개발 서버는 APP_ENV=devbox와 PORTONE_DEV_API_SECRET이 함께 설정된 경우 별도 테스트 채널을 사용한다. 대표상점 키의 사용 범위는 사업자가 승인했으며 실제 키는 개발 서버 설정에만 둔다. 코드가 개발용 본인인증 키와 INIBillTst 채널을 고정하고 응답에서 TEST를 검사한다. 포트원 V2 SDK 카드 등록의 issueId 및 customerId를 서버가 대조한다. 멤버십과 AI 이용권 월 구독은 저장 카드 결제 및 환불 결과를 조회한다. AI 상품은 기본 카드로 즉시 첫 요금을 결제한다는 명시적 동의가 필요하다. [KG이니시스 카드 등록/정기결제](https://developers.portone.io/opi/ko/integration/pg/v2/inicis-v2)
+
+NHN KCP 휴대폰 본인확인 V2 (2026-11-26 확인). KCP 관리자의 부가서비스 → 휴대폰본인확인에서 신규 연동방식(V2)을 켜고 인증결과 URL에 checkout-service.prod.iamport.co를 등록한다. 포트원에 등록한 본인인증 채널 키를 devbox에서는 PORTONE_DEV_KCP_IDENTITY_CHANNEL_KEY, 운영에서는 PORTONE_KCP_IDENTITY_CHANNEL_KEY로 지정한다. 기존 환경별 포트원 상점과 서버 인증키를 사용한다. KCP 요청번호는 영숫자 35자리이며 결과 조회의 채널 키, KCP_V2, TEST/LIVE, VERIFIED를 확인한다. 실제 계약 승인·채널 개통은 별도 확인이 필요하다.
+근거: https://developers.portone.io/opi/ko/integration/pg/v2/kcp-v2-identity-verification?v=v2
