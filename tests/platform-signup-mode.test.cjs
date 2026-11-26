@@ -25,9 +25,10 @@ test('email-only signup consumes a verified email and records consents without m
  for(const ageAcknowledged of [undefined,false,'true',1])await assert.rejects(client.signup({...data,ageAcknowledged}),code('AGE_ACKNOWLEDGEMENT_REQUIRED'));
  await assert.rejects(client.signup({...data,policyVersions:{}}),code('POLICY_VERSION_CHANGED'));
  assert.equal(await db.member.count({where:{email:data.email}}),0);
- await client.signup({...data,identityVerified:true,adultVerified:true,identityProof:'ignored-client-claim'});
+ await assert.rejects(client.signup({...data,name:'  '}),code('INVALID_INPUT'));
+ await client.signup({...data,name:' 가입 검증 ',identityVerified:true,adultVerified:true,identityProof:'ignored-client-claim'});
  const member=await db.member.findUniqueOrThrow({where:{email:data.email}});members.push(member.id);
- assert.equal(member.email_verified,true);assert.equal(member.identity_hash,null);assert.equal(member.name,'');assert.equal(await db.identityProof.count(),proofs);
+ assert.equal(member.email_verified,true);assert.equal(member.identity_hash,null);assert.equal(member.name,'가입 검증');assert.equal(await db.identityProof.count(),proofs);
  assert.equal(await db.memberConsent.count({where:{member_id:member.id}}),2);assert.equal(await db.signupChallenge.count({where:{email:data.email}}),0);
  await assert.rejects(client.signup(data),code('EMAIL_VERIFICATION_REQUIRED'));
  const service=new PlatformService(db);assert.equal(await service.access({user_sub:randomUUID(),is_sensitive:true},member.id),false);
@@ -94,4 +95,16 @@ test('2026-11-16 phone at signup: with OCTOMO configured, signup needs the verif
  const member=await db.member.findUniqueOrThrow({where:{email:data.email}});members.push(member.id);
  assert.ok(await db.memberPhone.findUnique({where:{member_id:member.id}}),'number bound to the new account');
  await db.memberPhone.deleteMany({where:{member_id:member.id}});
+});
+
+test('signup name must match the verified identity and can be corrected with the same proof',async()=>{
+ const {digest}=require('../dist/src/auth/local/credentials');
+ const client=auth({SIGNUP_IDENTITY_MODE:'required'}),data=await input(client),token=randomUUID(),id=randomUUID();
+ await db.identityProof.create({data:{attempt_id:id,provider_reference:id,token_hash:digest(token),identity_hash:digest(id),verified_name:'김선우',adult_verified:true,expires_at:new Date(Date.now()+600000)}});
+ try{
+  await assert.rejects(client.signup({...data,identityProof:token,name:'다른이름'}),code('IDENTITY_NAME_MISMATCH'));
+  await client.signup({...data,identityProof:token,name:'김선우'});
+  const member=await db.member.findUniqueOrThrow({where:{email:data.email}});members.push(member.id);
+  assert.equal(member.name,'김선우');assert.equal(member.nickname,data.nickname);
+ }finally{await db.identityProof.deleteMany({where:{attempt_id:id}});}
 });
