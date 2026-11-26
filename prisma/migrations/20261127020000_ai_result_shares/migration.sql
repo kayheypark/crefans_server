@@ -1,0 +1,6 @@
+CREATE TABLE ai_result_shares (
+ code CHAR(32) NOT NULL PRIMARY KEY,
+ media_id VARCHAR(191) NOT NULL UNIQUE,
+ presets JSON NOT NULL,
+ campaign VARCHAR(40) NULL
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

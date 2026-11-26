@@ -10,6 +10,8 @@ import {recordLandingUtm} from './landing-utm';
 
 export const FUNNEL_STEPS=[
  ['landing_view','AI 사진 랜딩 방문'],
+ ['shared_result_view','공유 결과 열람'],
+ ['shared_result_create','공유 결과에서 나도 만들어보기'],
  ['landing_view_result_share','AI 사진 결과 공유 링크 방문'],
  ['guest_consent_view','체험 동의 화면'],
  ['guest_consent_agreed','체험 동의 완료'],
@@ -25,7 +27,7 @@ export const FUNNEL_STEPS=[
 ] as const;
 export type FunnelStep=typeof FUNNEL_STEPS[number][0];
 /** Only these may come from the browser; every other step is counted by the server itself. */
-export const CLIENT_FUNNEL_STEPS=new Set<string>(['landing_view','guest_consent_view','signup_view']);
+export const CLIENT_FUNNEL_STEPS=new Set<string>(['shared_result_view','shared_result_create','landing_view','guest_consent_view','signup_view']);
 const KEYS=new Set<string>(FUNNEL_STEPS.map(([key])=>key));
 
 /** Never throws: a counting failure must not change the request it rides on. */
@@ -109,7 +111,7 @@ export async function reportFunnelStep(db:any,input:any,alert?:{operations:{reco
   const source=landingSource(input);
   // 2026-11-21 (유입 분석): the same accepted visit is also counted per UTM combination (aggregate only, never throws).
   await recordLandingUtm(db,source);
-  if(source.utmSource==='crefans_share'&&source.utmCampaign==='ai_photo'&&source.utmContent==='result')await recordFunnelStep(db,'landing_view_result_share');
+  if(source.utmSource==='crefans_share'&&source.utmContent==='result')await recordFunnelStep(db,'landing_view_result_share');
   if(alert)void landingVisitAlert(db,alert.operations,source,alert.userAgent);
  }
  return{recorded};

@@ -102,6 +102,45 @@ export class PlatformMediaController {
  // Guest trial upload (2026-11-15): photos only, owned by the cookie's guest id; no watermark (not an active creator).
  @Post('guest') @UseInterceptors(FileInterceptor('file',{storage:diskStorage({destination:(_req,_file,done)=>{const directory=join(resolve(process.env.MEDIA_ROOT||'.local/media'),'.uploads');mkdirSync(directory,{recursive:true});done(null,directory);},filename:(_req,_file,done)=>done(null,randomUUID())}),limits:{fileSize:300*1024*1024}}))
  async guestUpload(@UploadedFile() file:any,@Req() req:any){const owner=guestFromRequest(req);if(!owner){if(file?.path)void unlink(file.path).catch(()=>undefined);reject(401,'GUEST_SESSION_REQUIRED','체험을 시작하려면 안내에 동의해 주세요.');}req.guestOwner=owner;try{await this.guests.guard('upload',owner);}catch(error){if(file?.path)void unlink(file.path).catch(()=>undefined);throw error;}return this.upload(file,req);}
+ private async shareableResult(id:string,owner?:string){
+  const media=await this.service.db.media.findUnique({where:{id},include:{postings:{include:{posting:true}}}});
+  const meta=media?.metadata as any;
+  if(!media||media.type!=='IMAGE'||media.is_deleted||media.processing_status!=='COMPLETED'||!meta?.aiGenerated||
+    (owner&&media.user_sub!==owner)||meta.sensitivePhoto||isLibraryOriginal(meta)||libraryPostScope(meta)||
+    media.postings.some(({posting:p})=>p.is_sensitive||p.is_membership||p.hidden_at||!p.is_public||p.is_deleted)){
+   reject(404,'RESULT_NOT_FOUND','공유할 수 없는 결과예요.');
+  }
+  return media;
+ }
+ @Post('result-shares')
+ async createResultShare(@Req() req:any,@Body() body:any){
+  const owner=this.guests.require(req);
+  if(typeof body?.mediaId!=='string'||!/^[a-f0-9-]{36}$/.test(body.mediaId))reject(400,'INVALID_RESULT','결과를 선택해 주세요.');
+  await this.shareableResult(body.mediaId,owner);
+  const presets=Array.isArray(body.presets)?body.presets.filter((v:unknown)=>typeof v==='string'&&/^\/brand\/ai-photo\/[a-zA-Z0-9_./-]{1,180}\.(webp|png)$/.test(v)&&!v.includes('..')).slice(0,20):[];
+  const campaign=typeof body.campaign==='string'&&/^[a-zA-Z0-9_.-]{1,40}$/.test(body.campaign)?body.campaign:null;
+  const code=randomUUID().replace(/-/g,'');
+  const db=this.service.db;
+  await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign}) ON DUPLICATE KEY UPDATE media_id=media_id`;
+  const [row]=await db.$queryRaw<{code:string}[]>`SELECT code FROM ai_result_shares WHERE media_id=${body.mediaId}`;
+  return {code:row.code};
+ }
+ private async sharedResult(code:string){
+  if(!/^[a-f0-9]{32}$/.test(code))reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+  const [row]=await this.service.db.$queryRaw<{media_id:string;presets:unknown;campaign:string|null}[]>`SELECT media_id,presets,campaign FROM ai_result_shares WHERE code=${code}`;
+  if(!row)reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+  return {row,media:await this.shareableResult(row.media_id)};
+ }
+ @Get('result-shares/:code')
+ async resultInfo(@Param('code') code:string){
+  const {row}=await this.sharedResult(code);
+  return {presets:typeof row.presets==='string'?JSON.parse(row.presets):row.presets,campaign:row.campaign};
+ }
+ @Get('result-shares/:code/image')
+ async resultImage(@Param('code') code:string,@Req() req:any,@Res() res:any){
+  const {media}=await this.sharedResult(code);
+  return sendMediaFile(this.storage,this.config,media,req,res);
+ }
  /** Public sharing deliberately ignores all sender cookies and checks permissions again after rendering. */
  @Get('posts/:id/share-image')
  async shareImage(@Param('id') id:string,@Res() res:any){

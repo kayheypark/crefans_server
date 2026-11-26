@@ -2488,3 +2488,11 @@ model MemberBalanceSummary {
  @@index([reconciled_at], map: "member_balance_summary_reconciled_at_idx")
  @@map("member_balance_summary")
 }
+
+model AiResultShare {
+  code     String @id @db.Char(32)
+  media_id String @unique
+  presets  Json
+  campaign String? @db.VarChar(40)
+  @@map("ai_result_shares")
+}
