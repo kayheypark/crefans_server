@@ -1,3 +1,8 @@
+## 2026-11-26 게시물 searchIndexable
+
+- Post 응답에 `searchIndexable` 추가(`src/platform/search-index-policy.ts`): 게시됨·공개·멤버십 아님·민감 아님·민감 사진 없음 + 작성자 검색 허용(크리에이터는 활성). 비회원 체험 게시물은 사용자 지시로 true. 프론트가 사진·글 길이·익명 열람을 더해 색인 결정.
+- 검증: build·tsc 0, `tests/search-index-policy.test.cjs` 3/3, 대조(게스트 분기를 항상 true로 → 실패). `test:openapi` 실패 3건(작업 수 334≠332 등)은 수정 전 dev에서도 동일. DB 통합 테스트는 미실행. dev 00596aa 개발서버 API에서 필드 확인. 운영 배포 미실시(프론트보다 먼저 배포해야 함).
+
 ## 2026-11-26 이미지 워터마크 가독성
 
 - 공통 이미지 렌더러의 글자 크기에 비례하는 짙은 회색 외곽선(0.75~3px). 신규 회원·체험 이미지에 적용. 로컬 TypeScript 및 실제 Sharp 흰색·검은색 배경, EXIF 회전 테스트 3건 통과. 운영 검증 예정.
