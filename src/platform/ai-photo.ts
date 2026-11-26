@@ -34,6 +34,7 @@ import {franchiseFields} from './franchise-costume';
 import {ticketSummary,useAiPhotoTicket} from './ai-photo-tickets';
 import {containsPersonalData,looksLikeInjection} from './guide-advisor';
 import {WATERMARK_VERSION,watermarkSiteImage,watermarkText} from './media-watermark-render';
+import {memberPresets,restrictedPreset} from './preset-access';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
 import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel} from './ai-photo-cost';
 import {recordFunnelStep} from './funnel-stats';
@@ -298,6 +299,7 @@ export class AiPhotoService{
   const trace=aiFailureTrace.getStore();
   if(trace && referenceIds.length)trace.costumeIds=referenceIds;
   const backgroundId=backgroundReferenceId(input?.backgroundId,kinds);
+  if(guest&&restrictedPreset(await memberPresets(this.service.db),prompt,referenceIds,backgroundId))reject(403,'MEMBER_ONLY_PRESET','이 프리셋은 회원만 사용할 수 있어요.');
   const library=await photoLibraryReferences(this.service.db,sub,input?.libraryIds,kinds);
   // 2026-11-20 user request: a photo the user uploaded (members and guests) used as the background — sent like a personal
   // background reference (environment and lighting only, never its people or text) and moderation-checked like every reference.
