@@ -1,6 +1,6 @@
 // Real ffmpeg/libvips verification inside the production Linux image. No DB, provider or network calls.
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),{mkdtempSync}=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process'),sharp=require('sharp');
-const {watermarkImage,watermarkVideo}=require('../dist/src/platform/media-watermark-render');
+const {watermarkImage,watermarkSiteImage,watermarkVideo}=require('../dist/src/platform/media-watermark-render');
 const root=mkdtempSync(path.join(os.tmpdir(),'wm-real-')),out=process.env.WATERMARK_EVIDENCE_DIR||root;
 function ff(args){execFileSync('ffmpeg',['-nostdin','-hide_banner','-loglevel','error','-y','-threads','1',...args],{timeout:60000});}
 function probe(file){return JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file],{encoding:'utf8'}));}
@@ -16,4 +16,16 @@ test('EXIF orientation normalized and metadata removed with readable mark',async
 });
 test('40 megapixel photo completes under the configured container memory limit',async()=>{
  const input=path.join(root,'large.webp'),output=path.join(root,'large-marked.webp');await fs.copyFile(path.join(out,'large-input.webp'),input);await watermarkImage(input,output,'creator_qa');const m=await sharp(output).metadata();assert.equal(m.width,2560);assert.equal(m.height,1600);await sharp(output).resize(1200).png().toFile(path.join(out,'large-preview.png'));
+});
+
+for(const background of ['white','black'])test('photo watermark remains visible on '+background,async()=>{
+ const input=path.join(root,background+'.png'),output=path.join(root,background+'-member.webp');
+ await sharp({create:{width:1000,height:700,channels:3,background}}).png().toFile(input);
+ await watermarkImage(input,output,'creator_qa');
+ const guest=await watermarkSiteImage(await fs.readFile(input));
+ for(const image of [output,guest]){
+  const pixels=await sharp(image).extract({left:500,top:645,width:500,height:55}).greyscale().raw().toBuffer();
+  const visible=pixels.filter(value=>background==='white'?value<205:value>65).length;
+  assert.ok(visible>100,background+' contrasting watermark pixels: '+visible);
+ }
 });
