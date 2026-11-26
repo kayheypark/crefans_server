@@ -816,5 +816,6 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 - 판정: 게시물의 삭제되지 않은 첨부 미디어 중 하나라도 표시가 있으면 제한(`src/platform/franchise-costume.ts`). 비회원 체험 글을 계정으로 옮겨도 미디어 metadata가 그대로라 동일하다.
 - 강제: 게시물 후원(`POST /creators/{id}/tips` + postId) → 403 `POST_COMMERCIAL_RESTRICTED` "게임·애니메이션 의상을 사용한 게시물은 저작권 문제로 후원을 받을 수 없어요." / 게시물 저장(`POST /studio/content`)에서 결과가 상품·레벨 지정이면(수정 시 accessLevel 생략으로 기존 레벨이 유지되는 경우 포함) 400 `FRANCHISE_COSTUME_PUBLIC_ONLY` "게임·애니메이션 의상을 사용한 게시물은 전체 공개로만 올릴 수 있어요."
 - 응답: Post `commercialRestricted`(제한이면 `tipsEnabled`도 false), 미디어 `franchiseCostume:true`, 스튜디오 콘텐츠 `commercialRestricted`.
+- 2026-11-26 Post `searchIndexable`: 게시됨·공개·멤버십 아님·민감 아님·민감 사진 없음이고 작성자가 검색 허용(`allow_search`, 크리에이터는 활성)일 때 true. 비회원 AI 체험 게시물은 사용자 결정으로 true(작성자 설정 없음). 규칙은 `src/platform/search-index-policy.ts`, 프론트가 사진·글 길이 기준과 익명 열람 가능 여부를 더해 색인을 정한다.
 - 이전 생성분 보정: `node dist/src/platform/franchise-costume.js`(건수만) / `--apply`(metadata 두 키만 추가, 이미 있는 행은 건드리지 않아 반복 실행해도 같음). 근거는 30일 암호화 AI 요청 기록(2026-11-16부터 성공 요청의 costumeIds·결과 미디어 ID)과 표시된 사진에서 만든 사진(aiSourceId·croppedFrom·watermark.sourceId)뿐이며, 근거가 없는 AI 사진은 '알 수 없음'으로 세고 막지 않는다. 기존 비공개(상품·레벨) 게시물은 바꾸지 않고 게시물 ID·크리에이터 핸들·작성일만 출력한다.
 - 한계: 결과 사진을 내려받아 일반 업로드로 다시 올리면 표시가 없다(파일 내용 판별 안 함).

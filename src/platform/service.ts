@@ -3,6 +3,7 @@ import {releaseWithdrawnIdentifiers} from './member-rejoin';
 import {randomUUID} from 'crypto';
 import {promotionActive} from './advertising-use';
 import {GUEST_PREFIX,guestCutoff,guestProfile,isGuestId} from './guest-policy';
+import {postSearchIndexable} from './search-index-policy';
 import {foundingBadgeVisible,foundingBadgeStatus,claimFoundingBadge,setFoundingBadgeVisibility} from './founding-badge';
 import {profileHandle,handleTaken,lockHandlePolicy} from './handles';
 import {categoryView,categoryOrder,sensitiveFeedId} from './category-catalog';
@@ -79,8 +80,10 @@ export class PlatformService {
    // placeholder instead of silently dropping the photo; the file URL is only fetched once processing ends.
    const media=allowed?p.medias.filter((x:any)=>!x.is_deleted&&!x.media.is_deleted&&['COMPLETED','PROCESSING'].includes(x.media.processing_status)).map((x:any)=>({type:x.media.type==='VIDEO'?'video':'image',url:`/api/v1/media/${x.media.id}/file`,...(x.media.metadata?.sensitivePhoto===true?{sensitivePhoto:true}:{}),...(x.media.processing_status==='PROCESSING'?{processing:true}:{}),...((x.media.metadata as any)?.aiGenerated===true?{aiGenerated:true}:{}),...(isFranchiseMedia(x.media.metadata)?{franchiseCostume:true}:{}) })):[];
    // 2026-11-18: a post with a game/anime costume photo takes no post tips (tipsEnabled false) and says why (commercialRestricted).
+   const guestAuthor=isGuestId(p.user_sub),pref=guestAuthor?null:await this.db.accountPreference.findUnique({where:{member_id:p.user_sub},select:{allow_search:true}});
+   const searchIndexable=postSearchIndexable(p,{guest:guestAuthor,allowSearch:pref?.allow_search!==false,creatorActive:c?!!c.is_active:null},media);
    const commercialRestricted=p.medias.some((x:any)=>!x.is_deleted&&!x.media.is_deleted&&isFranchiseMedia(x.media.metadata));
-   return{id:p.id,creatorId:p.user_sub,category:p.category?.name??null,title:p.title,body:allowed?p.content:'',image:media.find((x:any)=>x.type==='image'&&!x.sensitivePhoto)?.url||'',position:'center',media,likes:p.like_count,comments:p.comment_count,views:p.total_view_count,supporterCount:await postSupporterCount(this.db,p.id),tipsEnabled:!!c&&p.allow_tips!==false&&!commercialRestricted,commercialRestricted,requiredRank:p.is_membership?p.membership_level||1:0,requiredPlanId:p.access_plan_id||undefined,time:p.created_at.toISOString(),commentsEnabled:(c?!!c.comments_enabled:true)&&p.allow_comments,canComment:!!viewer&&!isGuestId(viewer)&&allowed&&(((c?!!c.comments_enabled:true)&&p.allow_comments)||this.officialOnTrial(p,viewer)),canAccess:allowed};}
+   return{id:p.id,creatorId:p.user_sub,category:p.category?.name??null,title:p.title,body:allowed?p.content:'',image:media.find((x:any)=>x.type==='image'&&!x.sensitivePhoto)?.url||'',position:'center',media,likes:p.like_count,comments:p.comment_count,views:p.total_view_count,supporterCount:await postSupporterCount(this.db,p.id),tipsEnabled:!!c&&p.allow_tips!==false&&!commercialRestricted,commercialRestricted,searchIndexable,requiredRank:p.is_membership?p.membership_level||1:0,requiredPlanId:p.access_plan_id||undefined,time:p.created_at.toISOString(),commentsEnabled:(c?!!c.comments_enabled:true)&&p.allow_comments,canComment:!!viewer&&!isGuestId(viewer)&&allowed&&(((c?!!c.comments_enabled:true)&&p.allow_comments)||this.officialOnTrial(p,viewer)),canAccess:allowed};}
  async bootstrap(viewer?:string,collection?:string){
    const feedFilter=await generalFeedFilter(this.db);
    const [creators,plans,posts,documents]=await Promise.all([
