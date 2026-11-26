@@ -2,6 +2,7 @@ require('reflect-metadata');
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
+const testUrl=new URL(process.env.DATABASE_URL);testUrl.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=testUrl.href;
 const {PrismaClient}=require('@prisma/client'),{Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformController}=require('../dist/src/platform/controller'),{EmailChangeService}=require('../dist/src/platform/email-change.service'),{LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
@@ -44,4 +45,17 @@ test('feed, detail and bootstrap expose persisted views, including zero and lock
  }
  const response=await fetch(`${origin}/api/v1/bootstrap`),bootstrap=await response.json();assert.equal(response.status,200);
  for(const index of [0,1]){assert.equal(bootstrap.data.data.posts.find(p=>p.id===posts[index]).views,index*1234);assert.equal((await db.posting.findUnique({where:{id:posts[index]}})).total_view_count,index*1234);}
+});
+
+test('mixed-media NSFW posts disappear before pagination, including bootstrap',async()=>{
+ const id=randomUUID(),owner=owners[0],post=posts[1];
+ try{
+  await db.media.create({data:{id,user_sub:owner,type:'IMAGE',original_name:'test.webp',file_name:id,original_url:'/test',s3_upload_key:'local/'+id,file_size:1,mime_type:'image/webp',processing_status:'COMPLETED',metadata:{sensitivePhoto:true}}});
+  await db.postingMedia.create({data:{posting_id:post,media_id:id,sort_order:1}});
+  for(const q of [{},{category:names[0]},{category:names[0],cursor:posts[0]}]){
+   const result=await get(q);assert.equal(result.status,200);assert.ok(!result.data.posts.some(p=>p.id===post));
+  }
+  assert.ok(!(await service.bootstrap()).data.posts.some(p=>p.id===post));
+  assert.ok((await get({creatorId:owner})).data.posts.some(p=>p.id===post));
+ }finally{await db.postingMedia.deleteMany({where:{media_id:id}});await db.media.deleteMany({where:{id}});}
 });

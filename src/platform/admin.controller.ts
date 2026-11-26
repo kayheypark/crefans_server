@@ -1,3 +1,4 @@
+import {generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
 import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash} from './phone-verification';
 import {beanPolicy} from './bean-policy';
@@ -159,6 +160,8 @@ export class PlatformAdminController{
  @Post('settlement-accounts/:id/reveal') @HttpCode(200) @Header('Cache-Control','private, no-store') @Permit(['revenue','create']) revealAccount(@Param('id') id:string,@Req() req:any){return this.finance.revealAccount(req.admin,id);}
  @Post('settlement-accounts/:id/verify') @Permit(['revenue','create']) verifyAccount(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.finance.manualVerifyAccount(req.admin,id,body);}
  @Post('revenue/:id/receipt') @Permit(['revenue','create']) receipt(@Param('id') id:string,@Body() body:any,@Req() req:any){return confirmSettlementReceipt(this.service.db,req.admin,id,body);}
+ @Get('general-feed-visibility') @Permit(['settings','view']) generalFeedVisibility(){return generalFeedVisibility(this.service.db);}
+ @Put('general-feed-visibility') @Permit(['settings','update']) setGeneralFeedVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible);}
  @Get('financial-policy') @Permit(['settings','view']) async financialPolicy(){return policyView(await this.service.db.financialPolicy.findUnique({where:{id:'platform'}}));}
  @Put('financial-policy') @Permit(['settings','update']) setFinancialPolicy(@Body() body:any,@Req() req:any){return updateFinancialPolicy(this.service.db,req.admin,body);}
  @Get('financial-policy/history') @Permit(['settings','view']) async financialPolicyHistory(@Query('totals') totals?:string){const items=await this.service.db.financialPolicyChange.findMany({orderBy:{version:'desc'},take:100});return totals==='1'?{items,total:await this.service.db.financialPolicyChange.count()}:items;}
