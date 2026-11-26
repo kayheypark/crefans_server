@@ -3849,3 +3849,6 @@
 
 ## 2026-11-26 프리셋 회원 전용 설정
 - 피부 5종 기존 카탈로그 확인. 콘솔 상세에서 개별 설정, 게스트 카드 클릭 시 가입 안내. 서버 생성 전 실제 참조 ID·프롬프트 검증. 기존 항목 기본 허용. 기준 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html (2026-11-26).
+
+## 2026-11-26 개발 회원 목록
+관리자 회원 목록에 가입 이름과 사용자 아이디를 포함하고 검색 지원. TypeScript 통과.
