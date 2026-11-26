@@ -687,6 +687,11 @@ test('input-photo block: PROVIDER_INPUT_BLOCKED, try given back for member and g
   const visitor='guest:'+crypto.randomBytes(20).toString('hex'),guestSource=await media(visitor),left=await photos.guestRemaining(visitor);
   reset();await assert.rejects(photos.edit(visitor,{...request,sourceId:guestSource},await mask(),{ipHash:'input-block-'+tag}),code('PROVIDER_INPUT_BLOCKED'));
   assert.equal(await photos.guestRemaining(visitor),left,'guest credit given back');
+  for(const variant of ['OutputImageSensitiveContentDetected','OutputImageSensitiveContentDetected.PolicyViolation']){
+   providerCode=variant;reset();
+   await assert.rejects(photos.edit(visitor,{...request,sourceId:guestSource},await mask(),{ipHash:'input-block-'+tag}),e=>{assert.equal(e.getStatus(),400);assert.equal(e.getResponse().code,'PROVIDER_OUTPUT_BLOCKED');assert.match(e.getResponse().message,/기회는 차감되지 않았어요/);return true;});
+  }
+  assert.equal(await photos.guestRemaining(visitor),left);
   // Control: an unrelated provider code stays a generic provider error.
   providerCode='InternalServiceError';reset();const other=await makeCreator('aiinput2_'+tag),otherId=await media(other);
   await assert.rejects(photos.edit(other,{...request,sourceId:otherId},await mask()),code('PROVIDER_ERROR'));
