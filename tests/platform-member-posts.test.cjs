@@ -54,12 +54,19 @@ test('a disabled member post leaves the feed and becomes unreadable',async()=>{
 
 test('creator posts are filed under 코스프레, an edit keeps the stored category, and an inactive creator leaves the category feed',async()=>{
  const row=await db.posting.findFirst({where:{user_sub:creator,title:'크리에이터 글 '+tag}});assert.equal(row.category_id,cosplay.id);
- await db.posting.update({where:{id:row.id},data:{category_id:otherCategory.id}});
+ await studio.saveContent(creator,draft({id:row.id,category:otherCategory.name}));
+ await assert.rejects(studio.saveContent(creator,draft({id:row.id,category:'missing-'+tag})),code('INVALID_CATEGORY'));
  await studio.saveContent(creator,draft({id:row.id,title:'크리에이터 글 '+tag,body:'수정한 본문'}));
  const edited=await db.posting.findUnique({where:{id:row.id}});assert.equal(edited.content,'수정한 본문');assert.equal(edited.category_id,otherCategory.id,'an edit does not reset the category');
  assert.ok((await service.postPage(fan,undefined,undefined,otherCategory.name)).posts.some(p=>p.id===row.id));
  await db.creator.update({where:{user_id:creator},data:{is_active:false}});
  try{assert.ok(!(await service.postPage(fan,undefined,undefined,otherCategory.name)).posts.some(p=>p.id===row.id),'inactive creator is excluded from the category feed');}finally{await db.creator.update({where:{user_id:creator},data:{is_active:true}});}
+});
+
+test('a member chooses a category on create and the editor and feed return it',async()=>{
+ const saved=await studio.saveContent(writer,draft({category:otherCategory.name}));
+ assert.equal((await studio.contents(writer)).find(p=>p.id===saved.id).category,otherCategory.name);
+ assert.ok((await service.postPage(fan,undefined,undefined,otherCategory.name)).posts.some(p=>p.id===saved.id&&p.category===otherCategory.name));
 });
 
 test('tips go only to active creators',async()=>{

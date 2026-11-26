@@ -221,7 +221,7 @@ test("guest AI: the 200-a-day guest budget closes trials without touching the me
  }finally{await db.authRateBucket.update({where:{id},data:{count:guestTotal}});}
 });
 
-test('2026-11-16: the guest author edits only the title and body of their own post; others, empty text and deletion stay refused',async()=>{
+test('2026-11-16: the guest author edits the category, title and body of their own post; others, empty text and deletion stay refused',async()=>{
  const g=await startGuest(),other=await startGuest();
  assert.equal((await guestsService.status(g.req,async()=>0)).authorId,g.id,'the session tells the browser its own author id');
  await studio.saveContent(g.id,await aiPost(g.id,{title:'고칠 글 '+tag}),{guest:true});const row=await db.posting.findFirst({where:{user_sub:g.id,title:'고칠 글 '+tag}});
@@ -231,6 +231,12 @@ test('2026-11-16: the guest author edits only the title and body of their own po
  await assert.rejects(studio.updateGuestText(other.id,row.id,{title:'남의 글',body:'x'}),code('POST_NOT_FOUND'),'another visitor cannot edit it');
  await assert.rejects(studio.updateGuestText(g.id,row.id,{title:'',body:'x'}),code('INVALID_INPUT'));await assert.rejects(studio.updateGuestText(g.id,row.id,{title:'x',body:' '}),code('INVALID_INPUT'));
  assert.equal((await db.posting.findUnique({where:{id:row.id}})).title,'새 제목');
+ const category=await db.creatorCategory.create({data:{name:'guest-cat-'+tag}});
+ try{
+  await studio.updateGuestText(g.id,row.id,{title:'새 제목',body:'새 내용',category:category.name});
+  assert.equal((await db.posting.findUnique({where:{id:row.id}})).category_id,category.id);
+  await assert.rejects(studio.updateGuestText(other.id,row.id,{title:'제목',body:'내용',category:category.name}),code('POST_NOT_FOUND'));
+ }finally{await db.posting.update({where:{id:row.id},data:{category_id:null}});await db.creatorCategory.delete({where:{id:category.id}});}
  const routes=Reflect.getMetadataKeys?Object.getOwnPropertyNames(require('../dist/src/platform/guest').GuestController.prototype):[];assert.ok(!routes.some(n=>/delete/i.test(n)),'no guest delete route');
 });
 
