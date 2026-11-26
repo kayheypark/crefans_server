@@ -1,3 +1,8 @@
+## 2026-11-26 searchIndexable 운영 배포
+
+- API 566c818 운영 배포(06:27Z, 뒷정리 정상). 프론트 60ad399 함께 배포. 운영 /api/v1/posts 20건에 searchIndexable 확인. 체험 게시물 색인은 처리방침 17항에 검색엔진 노출 언급이 없는 상태로 사용자 지시에 따라 배포(문구는 사용자 판단).
+- 운영 /opt 에 오래된 백업 폴더가 남아 있음: api-facesrc-20261122·api-successip-20261121(DB 덤프 32M·29M 포함), admin·front 이전 폴더 등. 원인 미조사, 삭제는 후보 확인·승인 후.
+
 ## 2026-11-26 게시물 searchIndexable
 
 - Post 응답에 `searchIndexable` 추가(`src/platform/search-index-policy.ts`): 게시됨·공개·멤버십 아님·민감 아님·민감 사진 없음 + 작성자 검색 허용(크리에이터는 활성). 비회원 체험 게시물은 사용자 지시로 true. 프론트가 사진·글 길이·익명 열람을 더해 색인 결정.
