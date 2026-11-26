@@ -50,6 +50,7 @@ export class PlatformJobsService {
   await run('audit-retention',()=>pruneAuditLogs(this.db,now));
   await run('moderation-retention',()=>pruneModerationRecords(this.db,now));
   await run('post-view-retention',async()=> (await this.db.postViewWindow.deleteMany({where:{expires_at:{lte:now}}})).count);
+  await run('expired-signup-phone',async()=>(await this.db.identityProof.updateMany({where:{expires_at:{lte:now},signup_phone_encrypted:{not:null}},data:{signup_phone_encrypted:null}})).count);
   await run('sessions',async()=>{const sessions=await this.db.memberSession.deleteMany({where:{expires_at:{lt:now}}}),adminSessions=await this.db.adminSession.deleteMany({where:{expires_at:{lt:now}}}),buckets=await this.db.authRateBucket.deleteMany({where:{expires_at:{lt:now}}});return sessions.count+adminSessions.count+buckets.count;});
   await run('member-balance-summary',()=>reconcileMemberBalances(this.db,now));
   await run('member-purge',()=>purgeWithdrawnMembers(this.db,now));

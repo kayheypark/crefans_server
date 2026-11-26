@@ -1245,6 +1245,7 @@ model SignupChallenge {
   @@map("signup_challenges")
 }
 model IdentityProof {
+ signup_phone_encrypted String? @db.Text
  adult_verified Boolean @default(false)
  verified_name String? @db.VarChar(80)
   id String @id @default(uuid())

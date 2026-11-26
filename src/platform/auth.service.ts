@@ -3,7 +3,8 @@ import {ensureBeanWallet} from './bean-ledger';
 import {recordMarketingChoice} from './marketing.service';
 import {marketingRewardOn} from './marketing-reward';
 import {enqueueWelcome,welcomeMailEnabled} from './member-notices';
-import {PhoneVerificationService} from './phone-verification';
+import {PaymentProvider} from './payment-provider';
+import {memberPhoneHash,PhoneVerificationService} from './phone-verification';
 import {LegalDocumentsService} from './legal-documents';
 import {INVITE_REQUIRED_MESSAGE,signupPolicy} from './signup-policy';
 import {consumeInvite} from './signup-invites';
@@ -85,11 +86,13 @@ export class PlatformAuthService {
      await lockHandlePolicy(tx);const challenge=await tx.signupChallenge.findUnique({where:{email}});
      if(!challenge?.verified_at||challenge.expires_at<=new Date()||challenge.proof_hash!==digest(text(input.emailProof,100)))reject(403,'EMAIL_VERIFICATION_REQUIRED','이메일 인증이 필요합니다.');
      let identity_hash:string|null=null,accountName=name;
+     let identityPhone:string|null=null;
      if(policy.identityRequired){
        const proof=await tx.identityProof.findUnique({where:{token_hash:digest(text(input.identityProof,100))}});
        if(!proof||proof.purpose!=='signup'||proof.member_id||proof.consumed_at||proof.expires_at<=new Date())reject(403,'IDENTITY_VERIFICATION_REQUIRED','본인인증이 필요합니다.');
        if(proof.adult_verified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 가입할 수 있습니다.');
-       const consumed=await tx.identityProof.updateMany({where:{id:proof.id,consumed_at:null},data:{consumed_at:new Date()}});if(consumed.count!==1)reject(409,'PROOF_USED','사용된 본인인증입니다.');
+       const consumed=await tx.identityProof.updateMany({where:{id:proof.id,consumed_at:null},data:{consumed_at:new Date(),signup_phone_encrypted:null}});if(consumed.count!==1)reject(409,'PROOF_USED','사용된 본인인증입니다.');
+       if(proof.signup_phone_encrypted)identityPhone=new PaymentProvider(this.config).decrypt(proof.signup_phone_encrypted);
        identity_hash=proof.identity_hash;accountName=text(proof.verified_name,80);
        if(name&&name.normalize('NFC')!==accountName.normalize('NFC'))reject(400,'IDENTITY_NAME_MISMATCH','이전 단계에서 이름을 휴대폰 명의자의 이름과 동일하게 입력해 주세요.');
        // Only accounts that have not withdrawn hold a CI (withdrawal releases it, member-rejoin.ts); one account per person.
@@ -101,6 +104,10 @@ export class PlatformAuthService {
      if(referred&&!await linkReferralSignup(tx,input.referralCode,member.id))reject(400,'INVALID_REFERRAL','초대 링크를 확인해주세요.');
      if(referred)await tx.memberConsent.create({data:{member_id:member.id,kind:REFERRAL_DISCLOSURE_KIND,document_id:`code:referral-disclosure:${REFERRAL_DISCLOSURE.version}`,document_snapshot:{...REFERRAL_DISCLOSURE}}});
      if(this.phones?.enabled())await this.phones.attachSignup(tx,email,input,member.id);
+     else if(identityPhone)await tx.memberPhone.create({data:{
+       member_id:member.id,phone_hash:memberPhoneHash(this.config,identityPhone),
+       phone_encrypted:new PaymentProvider(this.config).encrypt(identityPhone),last_four:identityPhone.slice(-4)
+     }});
      // 2026-11-24 user decision: a withdrawn person signing up again gets a new account, linked for one-time rewards.
      await linkRejoinedMember(tx,member.id);
      if(this.config.get('BEAN_LEDGER_ENABLED')==='true')await ensureBeanWallet(tx,member.id);

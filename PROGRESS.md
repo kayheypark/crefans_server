@@ -3852,3 +3852,6 @@
 
 ## 2026-11-26 개발 회원 목록
 관리자 회원 목록에 가입 이름과 사용자 아이디를 포함하고 검색 지원. TypeScript 통과.
+
+## 2026-11-26 개발 KCP 가입 휴대폰
+서버 검증 응답의 verifiedCustomer.phoneNumber를 가입 시 기존 암호화 번호 저장소에 연결. 임시 암호문은 사용 또는 만료 시 제거. TypeScript와 공급자 대역 테스트 2개 통과. 근거 https://developers.portone.io/opi/ko/extra/identity-verification/readme-v2 (2026-11-26).

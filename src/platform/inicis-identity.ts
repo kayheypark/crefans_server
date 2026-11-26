@@ -42,5 +42,5 @@ export async function lookupPortOneIdentity(config:ConfigService,id:string,now=n
  if(!Number.isFinite(+birthday)||birthday.toISOString().slice(0,10)!==birth||birth>dateOnly(now))
   reject(403,'IDENTITY_FAILED','생년월일을 확인할 수 없습니다.');
  birthday.setUTCFullYear(birthday.getUTCFullYear()+19);
- return {identity:customer.ci,name:customer.name,adultVerified:birthday.toISOString().slice(0,10)<=dateOnly(now)};
+ return {identity:customer.ci,name:customer.name,phoneNumber:customer.phoneNumber,adultVerified:birthday.toISOString().slice(0,10)<=dateOnly(now)};
 }
