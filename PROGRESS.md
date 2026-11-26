@@ -3794,3 +3794,6 @@
 
 ## 2026-11-26 프리셋 회원 전용 설정
 - 피부 5종 기존 카탈로그 확인. 콘솔 상세에서 개별 설정, 게스트 카드 클릭 시 가입 안내. 서버 생성 전 실제 참조 ID·프롬프트 검증. 기존 항목 기본 허용. 기준 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html (2026-11-26).
+
+## 2026-11-26 개발 동탄 미시룩
+일반 의상 ID ca7e53, dongtan-knit-v2.webp. 일반 분류와 영문 설명 연결. 서버 tsc 통과. 별도 포즈 합성 베이스 등록 없음.
