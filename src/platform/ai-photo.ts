@@ -251,16 +251,18 @@ export class AiPhotoService{
   return response.json();
  }
  async createVideo(sub:string,input:any){
-  const motion=new Map([['wave','Fixed camera, unchanged framing. The person looks at the camera, raises one hand beside their shoulder, waves it side to side twice, then lowers it naturally'],['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
+  const motion=new Map([['wave','Fixed camera, unchanged framing. The person looks at the camera, raises one hand beside their shoulder, waves it side to side twice, then lowers it naturally'],['clap','Fixed camera. The subject raises both hands to chest level, claps twice naturally, then relaxes their hands'],['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
   if(!motion||![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   this.videoKey();
-  const result=await this.service.db.media.findFirst({where:{id:input.sourceId,user_sub:sub,type:'IMAGE',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
-  if(!result)reject(404,'RESULT_NOT_FOUND','내가 만든 결과 사진을 선택해 주세요.');
-  const bytes=await sharp(await this.source(sub,result.id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+  const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
   await this.limiter.limit('seedance:user:'+sub,3,86400);
   await this.limiter.limit('seedance:development:total',12,86400);
-  const task=await this.videoApi('',{model:'dreamina-seedance-2-5-260628',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  const imageUrl='data:image/jpeg;base64,'+bytes.toString('base64');
+  const flagged=await this.flagged([{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
+  if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-5-260628',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   return {job:task.id+'.'+this.videoSignature(sub,task.id)};
  }
