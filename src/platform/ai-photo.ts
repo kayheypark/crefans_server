@@ -252,7 +252,7 @@ export class AiPhotoService{
   }
   return response.json();
  }
- async createVideo(sub:string,input:any){
+ async createVideo(sub:string,input:any,guest=false){
   const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
   const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
   // Older clients submit one preset in motion. New clients choose each category independently.
@@ -276,18 +276,19 @@ export class AiPhotoService{
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
   const task=await this.videoApi('',{model:'dreamina-seedance-2-5-260628',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
-  return {job:task.id+'.'+this.videoSignature(sub,task.id)};
+  const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
+  return {job:jobId+'.'+this.videoSignature(sub,jobId)};
  }
  async videoStatus(sub:string,job:unknown,guest=false){
-  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})\.([a-f0-9]{64})$/.exec(job);
-  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1])),Buffer.from(match[2])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.marked)?\.([a-f0-9]{64})$/.exec(job);
+  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||''))),Buffer.from(match[3])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
   const task=await this.videoApi('/'+match[1]);
-  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:guest?await this.guestVideo(sub,match[1],task.content.video_url):task.content.video_url};
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[2])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
   if(['queued','running'].includes(task.status))return {status:'pending'};
   return {status:'failed'};
  }
  private readonly renderingVideos=new Map<string,Promise<string>>();
- private async guestVideo(sub:string,task:string,url:string){
+ private async brandedVideo(sub:string,task:string,url:string){
   const hash=createHash('sha256').update(JSON.stringify(['guest-branded-video',sub,task])).digest('hex');
   const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
   const saved=await this.service.db.media.findUnique({where:{id}});
@@ -297,11 +298,11 @@ export class AiPhotoService{
   }
   const pending=this.renderingVideos.get(id);
   if(pending)return pending;
-  const render=this.saveGuestVideo(sub,id,url);
+  const render=this.saveBrandedVideo(sub,id,url);
   this.renderingVideos.set(id,render);
   try{return await render;}finally{this.renderingVideos.delete(id);}
  }
- private async saveGuestVideo(sub:string,id:string,url:string){
+ private async saveBrandedVideo(sub:string,id:string,url:string){
   const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
   await mkdir(root,{recursive:true});
   const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
