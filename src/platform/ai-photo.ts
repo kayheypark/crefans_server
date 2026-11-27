@@ -246,7 +246,7 @@ export class AiPhotoService{
   return response.json();
  }
  async createVideo(sub:string,input:any){
-  const motion=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
+  const motion=new Map([['wave','Fixed camera, unchanged framing. The person looks at the camera, raises one hand beside their shoulder, waves it side to side twice, then lowers it naturally'],['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
   if(!motion||![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   this.videoKey();
@@ -255,7 +255,7 @@ export class AiPhotoService{
   const bytes=await sharp(await this.source(sub,result.id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
   await this.limiter.limit('seedance:user:'+sub,3,86400);
   await this.limiter.limit('seedance:development:total',12,86400);
-  const task=await this.videoApi('',{model:'seedance-1-5-pro-251215',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  const task=await this.videoApi('',{model:'seedance-1-5-pro-251215',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',...(input.motion==='wave'?{camera_fixed:true}:{}),generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   return {job:task.id+'.'+this.videoSignature(sub,task.id)};
  }

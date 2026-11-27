@@ -3881,3 +3881,8 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 - 2026-11-27 실제 개발 키로 공식 예시 이미지 480p·4초 1건 제출: HTTP 404 InvalidEndpointOrModel.NotFound. 작업 ID·결과 영상 없음. 공식 활성화 조건 문서 https://docs.byteplus.com/en/docs/modelark/seedance-model-activation-usage-and-refund 는 2.0·2.5용. 1.5 Pro 리소스팩 구매 필수 여부는 계정 콘솔에서 별도 확인 필요.
 - 로컬 node /tmp/cf-seedance-contract.cjs 성공(소유권·설정·서명 위조 방어·첫 프레임·완료 상태 공급자 대역). 첫 개발 배포에 빠진 OpenAPI 계약 4개를 234b2e1에서 등록하고 GET/POST × guest/studio 키 검사 통과.
 - 개발 배포 완료. 17:28 KST server 234b2e1 / front 6bcc774, deploy-dev.sh 스모크 실패 0.
+
+- 2026-11-27 맥북 캐시 정리 후 df 여유 29MiB → 2.9GiB. 동의받은 ModelArk 약관 확인 후 Johor 콘솔에서 Log in now를 열었음. 계정 로그인 전이라 1.5 Pro의 계정별 리소스팩 조건 미확인.
+
+- 로그인된 Johor 콘솔 실확인: Model activation > Vision models > 2페이지의 ByteDance-Seedance-1.5-pro는 Not activated, 무료 추론 할당량 2,000,000/2,000,000 tokens, 행 동작 Activate. 활성화 이후 추가 조건은 미검증.
+- 손 흔들기 wave를 허용하고 고정 카메라와 어깨 옆에서 두 번 손을 흔드는 첫 프레임 요청을 구성. node /tmp/cf-wave-contract.cjs 대역 검사 통과.
