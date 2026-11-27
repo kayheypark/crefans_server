@@ -1,5 +1,5 @@
 import {memberPresets,savePresetAccess} from './preset-access';
-import {generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
+import {tipVisibilityKey,generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
 import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash} from './phone-verification';
 import {beanPolicy} from './bean-policy';
@@ -163,6 +163,8 @@ export class PlatformAdminController{
  @Post('revenue/:id/receipt') @Permit(['revenue','create']) receipt(@Param('id') id:string,@Body() body:any,@Req() req:any){return confirmSettlementReceipt(this.service.db,req.admin,id,body);}
  @Get('preset-access') @Permit(['members','view']) presetAccess(){return memberPresets(this.service.db);}
  @Put('preset-access') @Permit(['members','update']) savePresetAccess(@Req() req:any,@Body() input:any){return savePresetAccess(this.service.db,req.admin.id,input);}
+ @Get('tip-visibility') @Permit(['settings','view']) tipVisibility(){return generalFeedVisibility(this.service.db,tipVisibilityKey);}
+ @Put('tip-visibility') @Permit(['settings','update']) setTipVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible,tipVisibilityKey);}
  @Get('general-feed-visibility') @Permit(['settings','view']) generalFeedVisibility(){return generalFeedVisibility(this.service.db);}
  @Put('general-feed-visibility') @Permit(['settings','update']) setGeneralFeedVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible);}
  @Get('financial-policy') @Permit(['settings','view']) async financialPolicy(){return policyView(await this.service.db.financialPolicy.findUnique({where:{id:'platform'}}));}
