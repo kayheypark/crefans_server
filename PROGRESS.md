@@ -3894,3 +3894,7 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 - 2026-11-27 개발 영상 API는 action/camera/prompt를 독립적으로 받아 하나의 생성 요청으로 전달. 이전 motion 요청도 유지하며 조합 문구와 사진을 함께 검사한다.
 - 2026-11-27 비회원 영상 완료 조회는 서버에서 crefans.com 워터마크를 모든 프레임에 합성한 소유자 미디어만 반환한다. 회원 결과는 기존 경로를 유지하고 반복 조회는 같은 파일을 사용한다. 개발 배포 대상.
 - 2026-11-27 영상 워터마크는 회원·비회원 모두 기본 적용. 서버는 회원의 명시적 false만 허용하며, 작업 서명이 생성 당시 워터마크 설정을 보호한다. 기존 작업 서명과 비회원 강제 합성도 유지한다.
+- 2026-11-27 영상 이용권 가격 검토(미적용). 공식 https://docs.byteplus.com/en/docs/modelark/model-pricing 및 https://console.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-model-resource-pack-rules 참조. Seedance 2.5 무영상 입력 720p, 개발 실측 108900토큰 × $0.0107/천 = $1.16523. 운영 공개 상품 API /api/v1/shop/products에서 횟수형 10/50/100장 2200/10450/19800원 확인. 내부 가정 환율 1400원, 5초 480/720/1080p 6/12/30장 권고. 청구서 대조·사업자 확정 전.
+- 2026-11-27 원가 대안(제안만). BytePlus ModelArk 공식 가격 https://docs.byteplus.com/en/docs/modelark/model-pricing 의 사진 입력 16:9·5초 예시: 2.0 Mini 480p $0.18/720p $0.38, 2.5 480p $0.514. 1400원/USD 가정 각 252/532/720원. Mini 계정 활성화·실제 손동작 품질 미검증. 모델별 팩 호환 제한은 https://console.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-model-resource-pack-rules 기준.
+
+- 2026-11-27 개발 영상 요청에 Seedance 2.0 Mini 적용, 480p/720p 허용. https://docs.byteplus.com/en/docs/modelark/seedance-2-0 — 이미지 입력 단가 USD 0.0035/천 토큰. 개발 키로 480p·4초 요청 접수 확인.
