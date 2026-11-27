@@ -3869,3 +3869,5 @@
 
 ## 공유 카드 레터박스
 OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여부 재확인.
+
+2026-11-27T09:12 개발 검증. 웹 2bce12e / API a5fa489. node /tmp/cf-verify-result-invite.cjs 종료 0. 모바일 Chrome 390×844 재공유 URL 단독, KakaoTalk-Scrap UA JPEG 1200×630 좌우 여백, 체험 CTA 캠페인 유지 확인. 카카오 앱 실발송 미검증.
