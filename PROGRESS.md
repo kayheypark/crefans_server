@@ -3878,3 +3878,6 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 ## 2026-11-27 개발 결과 사진 Seedance 연결
 - 결과 사진 소유권과 생성 메타데이터를 확인한 후 기존 BytePlus 키로 Seedance 1.5 Pro 비동기 작업을 제출. 멤버/비회원 각각 현재 세션으로 상태 조회. 개발 호출 상한은 하루 주체별 3회, 전체 12회.
 - 모델 활성화는 BytePlus 계정에서 진행. 공식 규격 https://docs.byteplus.com/en/docs/ModelArk/create-video-generation-task-api (2026-11-27 확인). 실생성 결과는 별도 검증 대상.
+- 2026-11-27 실제 개발 키로 공식 예시 이미지 480p·4초 1건 제출: HTTP 404 InvalidEndpointOrModel.NotFound. 작업 ID·결과 영상 없음. 공식 활성화 조건 문서 https://docs.byteplus.com/en/docs/modelark/seedance-model-activation-usage-and-refund 는 2.0·2.5용. 1.5 Pro 리소스팩 구매 필수 여부는 계정 콘솔에서 별도 확인 필요.
+- 로컬 node /tmp/cf-seedance-contract.cjs 성공(소유권·설정·서명 위조 방어·첫 프레임·완료 상태 공급자 대역). 첫 개발 배포에 빠진 OpenAPI 계약 4개를 234b2e1에서 등록하고 GET/POST × guest/studio 키 검사 통과.
+- 개발 배포 완료. 17:28 KST server 234b2e1 / front 6bcc774, deploy-dev.sh 스모크 실패 0.
