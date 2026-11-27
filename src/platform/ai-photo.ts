@@ -11,7 +11,7 @@ import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
 import {mkdir,readFile,unlink,writeFile} from 'fs/promises';
 import {join,resolve} from 'path';
-import {createHash,randomUUID} from 'crypto';
+import {createHash,createHmac,timingSafeEqual,randomUUID} from 'crypto';
 import {Readable} from 'stream';
 const sharp:typeof import('sharp').default = require('sharp');
 import {PlatformService} from './service';
@@ -226,6 +226,47 @@ export class AiPhotoService{
    if(verdict)this.report(stage,'moderation_blocked',res);return verdict;
   }catch(error){this.report(stage,diagnosticId(error?.cause?.code)||diagnosticId(error?.name)||'MODERATION_UNAVAILABLE');return undefined;}
  }
+ private videoKey(){
+  if(!this.settings.seedreamKey)reject(503,'VIDEO_NOT_CONFIGURED','영상 생성 서비스가 아직 준비되지 않았어요.');
+  return this.settings.seedreamKey;
+ }
+ private videoSignature(sub:string,id:string){
+  return createHmac('sha256',this.videoKey()).update(JSON.stringify(['seedance-job',sub,id])).digest('hex');
+ }
+ private async videoApi(path:string,body?:object){
+  const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks'+path,{
+   method:body?'POST':'GET',headers:{Authorization:'Bearer '+this.videoKey(),'Content-Type':'application/json'},
+   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)
+  });
+  if(!response.ok){
+   if(response.status===429)reject(429,'VIDEO_BUSY','영상 요청이 많아요. 잠시 후 다시 시도해 주세요.');
+   if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
+   reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
+  }
+  return response.json();
+ }
+ async createVideo(sub:string,input:any){
+  const motion=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
+  if(!motion||![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
+   reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
+  this.videoKey();
+  const result=await this.service.db.media.findFirst({where:{id:input.sourceId,user_sub:sub,type:'IMAGE',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
+  if(!result)reject(404,'RESULT_NOT_FOUND','내가 만든 결과 사진을 선택해 주세요.');
+  const bytes=await sharp(await this.source(sub,result.id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+  await this.limiter.limit('seedance:user:'+sub,3,86400);
+  await this.limiter.limit('seedance:development:total',12,86400);
+  const task=await this.videoApi('',{model:'seedance-1-5-pro-251215',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
+  return {job:task.id+'.'+this.videoSignature(sub,task.id)};
+ }
+ async videoStatus(sub:string,job:unknown){
+  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})\.([a-f0-9]{64})$/.exec(job);
+  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1])),Buffer.from(match[2])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  const task=await this.videoApi('/'+match[1]);
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:task.content.video_url};
+  if(['queued','running'].includes(task.status))return {status:'pending'};
+  return {status:'failed'};
+ }
  private async source(sub:string,id:unknown){
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_SOURCE','바꿀 사진을 다시 골라 주세요.');
   const m=await this.service.db.media.findFirst({where:{id,user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}});
@@ -432,6 +473,8 @@ export class AiPhotoController{
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
+ @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
+ @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
