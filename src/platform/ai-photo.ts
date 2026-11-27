@@ -245,7 +245,7 @@ export class AiPhotoService{
    if(response.status===400){
     const detail=await response.json().catch(()=>null);
     if(detail?.error?.code==='InputImageSensitiveContentDetected.PrivacyInformation')
-     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 캐릭터나 마스코트 사진을 선택해 주세요.');
+     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 본인 사진도 영상 모델의 별도 인증이 필요할 수 있어요.');
    }
    if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
    reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
@@ -253,6 +253,7 @@ export class AiPhotoService{
   return response.json();
  }
  async createVideo(sub:string,input:any,guest=false){
+  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
   const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
   const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
   // Older clients submit one preset in motion. New clients choose each category independently.
@@ -274,7 +275,7 @@ export class AiPhotoService{
   const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
   if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
-  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
   return {job:jobId+'.'+this.videoSignature(sub,jobId)};
