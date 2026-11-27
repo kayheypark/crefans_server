@@ -3891,3 +3891,4 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 - 2026-11-27 맥북 BytePlus 실주문 화면에서 Dreamina Seedance 2.5 / 500만 토큰 × 1 / 90일 / USD 32.00 확인. 구매 후 환불 불가. 약관 미체크, Buy now 미실행. 주문 경로 https://console.byteplus.com/common-buy/ModelArk%7C%7Cd7d6aanpgiftptb9ajcg .
 
 - 2026-11-27 개발 API 정식 dreamina-seedance-2-5-260628로 전환. 고정 카메라를 프롬프트로 지정. 얼굴 개인정보 제한 400을 사용자에게 422 안내. 공개 사진 실호출 InputImageSensitiveContentDetected.PrivacyInformation, 마스코트 작업 200 접수. node /tmp/cf-wave25-contract.cjs 통과.
+- 2026-11-27 개발 영상 API는 action/camera/prompt를 독립적으로 받아 하나의 생성 요청으로 전달. 이전 motion 요청도 유지하며 조합 문구와 사진을 함께 검사한다.

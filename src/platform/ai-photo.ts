@@ -251,15 +251,25 @@ export class AiPhotoService{
   return response.json();
  }
  async createVideo(sub:string,input:any){
-  const motion=new Map([['wave','Fixed camera, unchanged framing. The person looks at the camera, raises one hand beside their shoulder, waves it side to side twice, then lowers it naturally'],['clap','Fixed camera. The subject raises both hands to chest level, claps twice naturally, then relaxes their hands'],['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]).get(input?.motion);
-  if(!motion||![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
+  const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
+  const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
+  // Older clients submit one preset in motion. New clients choose each category independently.
+  const legacy=input?.motion;
+  const action=input?.action??(actions.has(legacy)?legacy:undefined);
+  const camera=input?.camera??(cameras.has(legacy)?legacy:undefined);
+  const custom=input?.prompt??'';
+  if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
+     (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
+     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&!camera&&!custom.trim())||
+     ![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
+  const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
   this.videoKey();
   const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
   await this.limiter.limit('seedance:user:'+sub,3,86400);
   await this.limiter.limit('seedance:development:total',12,86400);
   const imageUrl='data:image/jpeg;base64,'+bytes.toString('base64');
-  const flagged=await this.flagged([{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
+  const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
   if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
   const task=await this.videoApi('',{model:'dreamina-seedance-2-5-260628',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
