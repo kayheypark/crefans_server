@@ -109,6 +109,7 @@ add('get','guest/claim','비회원 체험','연동할 체험 게시물 수',{res
 add('post','guest/claim','비회원 체험','로그인 후 체험 게시물·사진을 내 계정으로 연결',{response:object({claimed:integer}),description:'로그인 필요. 같은 브라우저의 cf_guest 게시물·사진을 회원 소유로 옮기고 쿠키를 지움. 이전 24시간 공개 방식으로 게시해 만료된 글만 비공개로 옮김.'});
 add('post','media/result-shares','비회원 체험','내 AI 결과 공유 링크 만들기',{body:object({mediaId:str(),presets:strings,campaign:str()},['mediaId']),response:object({code:str()})});
 add('get','media/result-shares/{code}','비회원 체험','공유 결과 프리셋 조회',{response:object({presets:strings,campaign:nullable(str())})});
+add('get','media/result-shares/{code}/preview.jpg','비회원 체험','공유 미리보기 JPEG',{description:'전체 결과를 여백에 맞춘 1200×630 이미지.'});
 add('get','media/result-shares/{code}/image','비회원 체험','공유가 허용된 결과 이미지 조회',{description:'결과 사진만 표시. 삭제·제한된 결과는 404.'});
 add('post','media/guest','비회원 체험','체험 사진 업로드',{contentType:'multipart/form-data',body:object({file:{type:'string',format:'binary'}},['file']),response:media,description:'cf_guest 필요. 사진(JPEG/PNG/WebP)만(GUEST_IMAGE_ONLY), 워터마크 없음.'});
 add('get','posts','게시물','피드 게시물 페이지',{description:'category=NSFW관은 운영자가 민감 사진으로 지정한 첨부가 있는 게시물을 조회합니다. 기존 열람 권한을 적용합니다.',query:[query('creatorId'),query('cursor'),query('category')],response:object({posts:list(ref('Post')),creators:list(ref('Creator')),nextCursor:nullable(str())})});

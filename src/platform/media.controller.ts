@@ -136,6 +136,15 @@ export class PlatformMediaController {
   const {row}=await this.sharedResult(code);
   return {presets:typeof row.presets==='string'?JSON.parse(row.presets):row.presets,campaign:row.campaign};
  }
+ @Get('result-shares/:code/preview.jpg')
+ async resultPreview(@Param('code') code:string,@Res() res:any){
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+  const {media}=await this.sharedResult(code);
+  const bytes=await this.shareImages.render(media,this.config.get('MEDIA_ROOT')||'.local/media',this.storage);
+  const {media:current}=await this.sharedResult(code);
+  if(current.id!==media.id||+current.updated_at!==+media.updated_at)reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+  return res.type('image/jpeg').send(bytes);
+ }
  @Get('result-shares/:code/image')
  async resultImage(@Param('code') code:string,@Req() req:any,@Res() res:any){
   const {media}=await this.sharedResult(code);
