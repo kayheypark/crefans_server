@@ -240,6 +240,11 @@ export class AiPhotoService{
   });
   if(!response.ok){
    if(response.status===429)reject(429,'VIDEO_BUSY','영상 요청이 많아요. 잠시 후 다시 시도해 주세요.');
+   if(response.status===400){
+    const detail=await response.json().catch(()=>null);
+    if(detail?.error?.code==='InputImageSensitiveContentDetected.PrivacyInformation')
+     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 캐릭터나 마스코트 사진을 선택해 주세요.');
+   }
    if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
    reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
   }
@@ -255,7 +260,7 @@ export class AiPhotoService{
   const bytes=await sharp(await this.source(sub,result.id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
   await this.limiter.limit('seedance:user:'+sub,3,86400);
   await this.limiter.limit('seedance:development:total',12,86400);
-  const task=await this.videoApi('',{model:'seedance-1-5-pro-251215',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',...(input.motion==='wave'?{camera_fixed:true}:{}),generate_audio:false});
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-5-260628',content:[{type:'text',text:motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:'data:image/jpeg;base64,'+bytes.toString('base64')}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   return {job:task.id+'.'+this.videoSignature(sub,task.id)};
  }

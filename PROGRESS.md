@@ -3886,3 +3886,8 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 
 - 로그인된 Johor 콘솔 실확인: Model activation > Vision models > 2페이지의 ByteDance-Seedance-1.5-pro는 Not activated, 무료 추론 할당량 2,000,000/2,000,000 tokens, 행 동작 Activate. 활성화 이후 추가 조건은 미검증.
 - 손 흔들기 wave를 허용하고 고정 카메라와 어깨 옆에서 두 번 손을 흔드는 첫 프레임 요청을 구성. node /tmp/cf-wave-contract.cjs 대역 검사 통과.
+- 2026-11-27 대체 모델 조사. 사용자가 1.5 Pro 활성화 시 신규 개통 중단 문구를 확인. 2.0 mini는 첫 프레임·4~15초·480/720p 지원. 2.x는 실인물 얼굴 직접 전송 제한. 동일 계정의 허용된 수정 전 모델 출력 또는 인증받은 인물 자산 필요. 현재 ai-photo.ts:255는 JPEG 재인코딩, 258은 1.5 Pro. Seedream 5.5 사진편집 결과의 신뢰 입력 자격은 미확인. 공식 모델표 https://docs.byteplus.com/en/docs/modelark/model-list / 인물 입력 https://docs.byteplus.com/en/docs/modelark/seedance-portrait-asset-guide / 등록 https://docs.byteplus.com/en/docs/modelark/upload-real-person-portrait-assets . 구매·모델 교체·실호출 없이 문서와 현 코드 대조.
+
+- 2026-11-27 맥북 BytePlus 실주문 화면에서 Dreamina Seedance 2.5 / 500만 토큰 × 1 / 90일 / USD 32.00 확인. 구매 후 환불 불가. 약관 미체크, Buy now 미실행. 주문 경로 https://console.byteplus.com/common-buy/ModelArk%7C%7Cd7d6aanpgiftptb9ajcg .
+
+- 2026-11-27 개발 API 정식 dreamina-seedance-2-5-260628로 전환. 고정 카메라를 프롬프트로 지정. 얼굴 개인정보 제한 400을 사용자에게 422 안내. 공개 사진 실호출 InputImageSensitiveContentDetected.PrivacyInformation, 마스코트 작업 200 접수. node /tmp/cf-wave25-contract.cjs 통과.
