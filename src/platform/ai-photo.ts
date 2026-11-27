@@ -9,7 +9,9 @@ import {Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGua
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
-import {mkdir,readFile,unlink,writeFile} from 'fs/promises';
+import {mkdir,mkdtemp,readFile,rename,rm,stat,unlink,writeFile} from 'fs/promises';
+import {createWriteStream} from 'fs';
+import {pipeline} from 'stream/promises';
 import {join,resolve} from 'path';
 import {createHash,createHmac,timingSafeEqual,randomUUID} from 'crypto';
 import {Readable} from 'stream';
@@ -33,7 +35,7 @@ import {readCostumeCompositeBase} from './ai-photo-composite-bases';
 import {franchiseFields} from './franchise-costume';
 import {ticketSummary,useAiPhotoTicket} from './ai-photo-tickets';
 import {containsPersonalData,looksLikeInjection} from './guide-advisor';
-import {WATERMARK_VERSION,watermarkSiteImage,watermarkText} from './media-watermark-render';
+import {WATERMARK_VERSION,watermarkSiteImage,watermarkSiteVideo,watermarkText} from './media-watermark-render';
 import {memberPresets,restrictedPreset} from './preset-access';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
 import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel} from './ai-photo-cost';
@@ -276,13 +278,48 @@ export class AiPhotoService{
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   return {job:task.id+'.'+this.videoSignature(sub,task.id)};
  }
- async videoStatus(sub:string,job:unknown){
+ async videoStatus(sub:string,job:unknown,guest=false){
   const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})\.([a-f0-9]{64})$/.exec(job);
   if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1])),Buffer.from(match[2])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
   const task=await this.videoApi('/'+match[1]);
-  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:task.content.video_url};
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:guest?await this.guestVideo(sub,match[1],task.content.video_url):task.content.video_url};
   if(['queued','running'].includes(task.status))return {status:'pending'};
   return {status:'failed'};
+ }
+ private readonly renderingVideos=new Map<string,Promise<string>>();
+ private async guestVideo(sub:string,task:string,url:string){
+  const hash=createHash('sha256').update(JSON.stringify(['guest-branded-video',sub,task])).digest('hex');
+  const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
+  const saved=await this.service.db.media.findUnique({where:{id}});
+  if(saved){
+   if(saved.is_deleted||saved.user_sub!==sub)reject(404,'MEDIA_NOT_FOUND','영상을 찾을 수 없어요.');
+   return saved.original_url;
+  }
+  const pending=this.renderingVideos.get(id);
+  if(pending)return pending;
+  const render=this.saveGuestVideo(sub,id,url);
+  this.renderingVideos.set(id,render);
+  try{return await render;}finally{this.renderingVideos.delete(id);}
+ }
+ private async saveGuestVideo(sub:string,id:string,url:string){
+  const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
+  await mkdir(root,{recursive:true});
+  const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
+  try{
+   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(60000)});
+   if(!response.ok||!response.body)throw Error('VIDEO_DOWNLOAD_FAILED');
+   let size=0;
+   await pipeline(Readable.from(response.body as any),async function*(chunks){
+    for await(const chunk of chunks){size+=chunk.length;if(size>64*1024*1024)throw Error('VIDEO_TOO_LARGE');yield chunk;}
+   },createWriteStream(input,{mode:0o600}));
+   await watermarkSiteVideo(input,output);
+   const bytes=(await stat(output)).size,remote=this.storage.enabled;
+   if(remote)await this.storage.put(id,output,'video/mp4',bytes);else await rename(output,join(root,id));
+   const localUrl=`/api/v1/media/${id}/file`;
+   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:true}}});
+   return localUrl;
+  }catch{reject(503,'VIDEO_WATERMARK_UNAVAILABLE','영상에 워터마크를 넣지 못했어요. 다시 시도해 주세요.');}
+  finally{await rm(dir,{recursive:true,force:true});}
  }
  private async source(sub:string,id:unknown){
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_SOURCE','바꿀 사진을 다시 골라 주세요.');

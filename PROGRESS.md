@@ -3892,3 +3892,4 @@ OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여
 
 - 2026-11-27 개발 API 정식 dreamina-seedance-2-5-260628로 전환. 고정 카메라를 프롬프트로 지정. 얼굴 개인정보 제한 400을 사용자에게 422 안내. 공개 사진 실호출 InputImageSensitiveContentDetected.PrivacyInformation, 마스코트 작업 200 접수. node /tmp/cf-wave25-contract.cjs 통과.
 - 2026-11-27 개발 영상 API는 action/camera/prompt를 독립적으로 받아 하나의 생성 요청으로 전달. 이전 motion 요청도 유지하며 조합 문구와 사진을 함께 검사한다.
+- 2026-11-27 비회원 영상 완료 조회는 서버에서 crefans.com 워터마크를 모든 프레임에 합성한 소유자 미디어만 반환한다. 회원 결과는 기존 경로를 유지하고 반복 조회는 같은 파일을 사용한다. 개발 배포 대상.
