@@ -3,6 +3,8 @@ import {randomInt,randomUUID} from 'crypto';
 import {reject} from './http';
 import {appendAudit} from './audit';
 import {isGuestId,guestHeartLock,grantGuestHeartReward,guestIpHashFromEnv,GUEST_HEART_SCORE,GUEST_HEART_REWARD} from './guest-policy';
+import {timingEvent,settleTimingReward} from './ai-photo-timing';
+export {timingEvent};
 import {requestContext} from './request-context';
 export const AI_HEART_DAILY_CAP=100;
 export const deferHeartSettlement=(success:boolean,input:any)=>success&&(input?.deferGameSettlement===true||input?.deferGameSettlement==='true');
@@ -13,10 +15,11 @@ export const heartBalance=async(db:any,user:string)=>await db.aiHeartWallet.find
 export const lockHeartUser=async(tx:any,user:string)=>{if(isGuestId(user)){await guestHeartLock(tx,user);return;}await tx.$queryRaw`SELECT id FROM members WHERE id=${user} FOR UPDATE`;};
 export async function createHeartGame(db:any,user:string){const unfinished=await db.aiHeartGame.findMany({where:{user_id:user,OR:[{status:'ended'},{status:{in:['ready','active']},created_at:{lt:new Date(Date.now()-600000)}}]},take:100});for(const game of unfinished)await settleHeartGame(db,user,game.id);return db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);const active=await tx.aiHeartGame.findFirst({where:{user_id:user,status:{in:['ready','active']},created_at:{gt:new Date(Date.now()-600000)}}});if(active)reject(409,'GAME_ACTIVE','이미 진행 중인 하트 게임이 있어요.');const kinds=['heart','candy','heart','moon','heart',...Array.from({length:460},()=>{const r=randomInt(100);return r<70?'heart':r<85?'candy':'moon';})];const g=await tx.aiHeartGame.create({data:{id:randomUUID(),user_id:user,kinds,clicks:[]}});return{id:g.id,kinds};});}
 export async function startHeartGame(db:any,user:string,id:unknown){if(id===undefined)return;if(typeof id!=='string')reject(400,'INVALID_GAME','하트 게임을 다시 시작해 주세요.');const r=await db.aiHeartGame.updateMany({where:{id,user_id:user,status:'ready',created_at:{gt:new Date(Date.now()-60000)}},data:{status:'active',started_at:new Date()}});if(r.count!==1)reject(409,'INVALID_GAME','하트 게임을 다시 시작해 주세요.');}
-export async function closeHeartGame(db:any,user:string,id:unknown){if(typeof id!=='string')return;await db.aiHeartGame.updateMany({where:{id,user_id:user,status:{in:['ready','active']}},data:{status:'ended',ended_at:new Date()}});}
+export async function closeHeartGame(db:any,user:string,id:unknown,success=false){if(typeof id!=='string')return;await db.aiHeartGame.updateMany({where:{id,user_id:user,status:{in:['ready','active']}},data:{status:'ended',ended_at:new Date()}});if(success)await db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);const g=await tx.aiHeartGame.findFirst({where:{id,user_id:user}});if(g&&!['settled','ready'].includes(g.status)){const clicks=g.clicks as any[];if(!clicks.some(c=>c.type==='generation'))await tx.aiHeartGame.update({where:{id},data:{clicks:[...clicks,{type:'generation',success:true}]}});}});}
 export async function clickHeart(db:any,user:string,id:string,piece:unknown,eventId:unknown){
  if(!Number.isInteger(piece)||Number(piece)<0||Number(piece)>465||typeof eventId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(eventId))reject(400,'INVALID_CLICK','잘못된 게임 입력이에요.');
  return db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);const g=await tx.aiHeartGame.findFirst({where:{id,user_id:user}});if(!g)reject(404,'GAME_NOT_FOUND','하트 게임을 찾지 못했어요.');const clicks=g.clicks as any[];if(clicks.some(c=>c.event===eventId))return{score:g.score};
+ if(clicks.some(c=>c.type==='timing'))return{score:g.score};
  if(!['active','ended'].includes(g.status)||!g.started_at||Date.now()-g.started_at.getTime()>300000||g.score>=30)return{score:g.score};
  const n=Number(piece),age=Date.now()-g.started_at.getTime(),born=n<=5?0:(n-5)*650;
  if(n&& (age<born||age>born+8000||clicks.some(c=>c.piece===n)))reject(409,'INVALID_CLICK','이미 지나갔거나 선택한 항목이에요.');
@@ -27,6 +30,7 @@ export async function clickHeart(db:any,user:string,id:string,piece:unknown,even
  });
 }
 export async function settleHeartGame(db:any,user:string,id:string){return db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);const g=await tx.aiHeartGame.findFirst({where:{id,user_id:user}});if(!g)reject(404,'GAME_NOT_FOUND','하트 게임을 찾지 못했어요.');if(g.status==='active'&&g.started_at&&Date.now()-g.started_at.getTime()>600000)await tx.aiHeartGame.update({where:{id},data:{status:'ended'}});else if(!['ready','ended','settled'].includes(g.status))reject(409,'GAME_RUNNING','사진 생성이 끝나면 하트가 적립돼요.');
+ const timing=await settleTimingReward(tx,user,g);if(timing)return timing;
  // 2026-11-22 user report: the edit request settles the guest game first, so the client's finish lands here; answer in the guest
  // shape (ticket/capped) or the screen shows the member line '하트 10개를 이용권 1개로 바꿨어요'. converted=1 means the credit was paid.
  if(g.status==='settled')return isGuestId(user)?{hearts:0,credits:0,earned:g.score,converted:0,ticket:g.converted?GUEST_HEART_REWARD:0,capped:g.score>=GUEST_HEART_SCORE&&!g.converted}:{...await heartBalance(tx,user),earned:g.score,converted:g.converted};
