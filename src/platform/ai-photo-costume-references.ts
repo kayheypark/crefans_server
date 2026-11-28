@@ -518,9 +518,27 @@ export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCo
  for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
  return null;
 }
-export async function readCostumeReference(id:string):Promise<Buffer>{
+// Seasonal designs have explicit menswear references; public IDs and registration dates stay unchanged.
+const CHRISTMAS_MALE_ASSETS:Record<string,string>={
+ 'b464fe':'christmas-santa','299249':'christmas-santa','c85aca':'christmas-rudolph-male',
+ '38099f':'christmas-match-boy','799275':'christmas-jean-valjean','3324f9':'christmas-party-male',
+};
+const CHRISTMAS_MALE_DETAILS:Record<string,string>={
+ 'b464fe':'red velvet Santa jacket, matching long trousers, white fur trims, black belt, Santa hat and black boots',
+ '299249':'red velvet Santa jacket, matching long trousers, white fur trims, black belt, Santa hat, gift sack and black boots',
+ 'c85aca':'brown velvet jacket and long trousers, cream waistcoat, antler headband, red ribbon and small gold bell, brown boots',
+ '38099f':'adult storybook match seller: beige shirt, brown waistcoat and long trousers, checked scarf, flat cap, basket of unlit matchboxes and brown boots',
+ '799275':'worn nineteenth-century brown long coat, beige shirt, grey-brown long trousers, flat cap, small cloth bag, bread and brown boots',
+ '3324f9':'burgundy velvet dinner jacket, white dress shirt, black bow tie, black tailored long trousers and black dress shoes',
+};
+export function costumeGenderRule(ids:string[],targetGender?:string):string{
+ if(targetGender!=='male')return '';
+ const details=ids.map(id=>CHRISTMAS_MALE_DETAILS[canonicalId(id)||'']).filter(Boolean);
+ return details.length?'Seasonal menswear: '+details.join('; ')+'. Apply these masculine garment cuts rather than the female dress variant. Keep an adult male presentation, natural male body proportions and the source facial identity, hair color, hairstyle, age, pose and background; never copy the mannequin body or the reference face. Only requested headwear may cover the original hair.':'';
+}
+export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
- try{return await readFile(join(__dirname,'ai-photo-costumes',COSTUME_ASSETS[canonical]+'-v2.webp'));}
+ try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
 
