@@ -3,6 +3,9 @@
 - 사용자 요청: 실사 보강 항상 적용·샘플1728×3072급 출력·개발배포. 공통PHOTO_REALISM_RULE 첫요청/재시도 모두 포함, 코스어 강제스튜디오광 삭제. 명시요청된 광택/화장/조명/소재는 유지. 9:16 1728×3072 등 고정비율 가로세로2배, 원본비율 목표5308416px·긴변4096상한. 회원 일반저장은 resize없으나 비회원 워터마크는2560상한이라 AI전용사이트워터마크만4096으로 상향. 회원 게시물 워터마크 기본2560상한은 보존.
 - 합격: 모든편집종류/재시도 공통규칙 포함·고정비율5개/원본세로가로상한, 빌드/관련검사 통과, 개발 배포소스일치·운영불변. 기준 prod56ae24d. 다음: 검사/개발 통합배포.
 - 근거11/28: BytePlus Seedream5.5/Images API 공식페이지 https://docs.byteplus.com/en/docs/modelark/seedream-5-5 및 https://docs.byteplus.com/en/docs/modelark/image-generation-api (조회본문 JS제한). 실제 Seedream5.5 직접시험1728×3072 HTTP200/PNG크기·SHA검증은 이전기록. 서비스API 실공급자 품질검증과 구분.
+## 2026-11-28 앱전환 중 사진 생성 연결 유실 복구
+- 현재 동기긴POST라 모바일suspend/연결취소 후 결과복구불가. 개발최근2h 집계 공급사timeout0/connection0·proxy context canceled6 (개별이탈과인과확정아님). 기존생성흐름을async영수증접수/소유자조회로분리, 입력/마스크는메모리로만진행·결과/오류영수증24h보관후정리. 동기API호환유지·쿼터/안전검사는기존edit내부그대로. clientJobId유일제약으로중복호출방지, 회원/비회원404격리, 파기시제거.
+- 합격: 접수응답유실/동시재요청1회생성·끊긴연결조회결과·타소유자/잘못된ID거부·프로세스중단자동재생성0, 빌드·개발DBmigration·런타임증거. 원본브라우저강제종료완전자동복구/서버재시작큐재실행은지원아님. 다음:검사/개발통합·배포. 근거11/28 WebKit background suspension https://webkit.org/blog/8970/how-web-content-can-affect-power-usage/ 및 Chrome lifecycle https://developer.chrome.com/docs/web-platform/page-lifecycle-api , OWASP API1 https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ .
 
 ## 2026-11-28 단순 번역의 별도 안전검사 제거·개발 전용 진행
 
