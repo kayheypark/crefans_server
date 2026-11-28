@@ -839,3 +839,6 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 | GET | `/guest/ai-photo/edit-status` | 현재비회원소유 clientJobId를 query job으로조회. 동일상태·소유권계약 |
 
 기존 POST edit 두경로에 multipart async=true/clientJobId(UUIDv4)를넣으면 긴생성연결대신접수영수증을반환한다. 동일번호는같은생성결과만조회하며 재생성/차감하지않는다. 기존동기호출은유지한다. 입력원문/사진/마스크는작업테이블에저장하지않고, 결과와오류영수증만24h보관후worker정리·회원파기시함께제거. API프로세스가재시작돼도공급사자동재시도하지않으며20분지난미완료작업은 AI_JOB_INTERRUPTED로불확실상태를알린다. 내구성있는큐/자동환불을추가한것은아니다.
+
+### 2026-11-28 생성 대기 게임 완료 유예
+AI 사진 편집 FormData `deferGameSettlement=true`는 성공 생성의 하트 게임을 `ended`로 두고 `/ai-photo/hearts`의 `finish`에서 정산한다. 사진 준비 후에도 `ended`에서 기존 소유자·서버종류·출현시각·5분·중복·30점 상한을 검사하며 `settled`에는 입력할 수 없다. 실패/옵션누락은 기존 자동정산. 미정산 ended는 다음 게임 시작 때 복구 정산한다. 10초 게임은 로컬 놀이로 이용권 지급 없음. 단위검사: `tests/ai-photo-game-finish.test.cjs`.
