@@ -845,4 +845,4 @@ AI 사진 편집 FormData `deferGameSettlement=true`는 성공 생성의 하트 
 
 ### 2026-11-28 크레팬스 아케이드 초세기 보상
 기존 회원/비회원 ai-photo/hearts POST에 timing-start, timing-stop, timing-cancel 추가. 동일 서버발급 heartGameId·소유자·실제성공생성과 연결, 두 번째 이후 도전도 적립대상(동일생성 최대100회). stop elapsedMs는 브라우저 단조시간이며 Math.round(ms/10)===1000이고 서버 시작/종료차와750ms이내일 때만 정확 판정. 클라이언트 exact/점수는 받지 않는다. 사람/봇 판별 보장은 없으며 일일한도로 통제한다. finish의 timing={awarded,capped,exact,status}는 서버 지급영수증; 동일게임재시도는 같은값 반환.
-회원계정/비회원브라우저별09시KST기준 하루1회5장. 비회원은 기존IP HMAC 네트워크별도 하루1회; 추가 개인정보수집없음. 회원은 기존AiHeartWallet credits(무기한), 비회원은 AuthRateBucket 당일만/다음09시만료. 비회원 quota limit에5장, 네트워크생성10회에 그 네트워크의실지급5회가산(전체서비스한도는유지). 실패/취소/근접/후속연습0장. 기존하트·리뷰보상별도유지. DB스키마추가없고기존행잠금+일일고유키+지갑+감사원자처리.
+회원계정/비회원브라우저별09시KST기준 하루1회5장. 비회원은 기존IP HMAC 네트워크별도 하루1회; 추가 개인정보수집없음. 회원은 기존AiHeartWallet credits(무기한), 비회원은 AuthRateBucket 당일만/다음09시만료. 비회원 quota limit에5장, 네트워크생성10회에 그 네트워크의실지급5회가산(전체서비스한도는유지). 실패/취소/근접은0장, 재도전성공도대상이며오늘의보상수령후추가적립은0장. 기존하트·리뷰보상별도유지. DB스키마추가없고기존행잠금+일일고유키+지갑+감사원자처리.
