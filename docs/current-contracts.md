@@ -26,6 +26,8 @@
 | GET | `/api/v1/admin/ai-trials/:id` | `src/platform/admin-ai-trials.controller.ts::detail` |
 | POST | `/api/v1/admin/ai-trials/:id/favorite` | `src/platform/admin-ai-trials.controller.ts::favorite` |
 | GET | `/api/v1/admin/ai-trials/:id/media/:mediaId` | `src/platform/admin-ai-trials.controller.ts::media` |
+| POST | `/api/v1/admin/ai-trials/:id/posts/:postId/official-comments` | `src/platform/admin-ai-trials.controller.ts::officialComment` |
+| DELETE | `/api/v1/admin/ai-trials/:id/posts/:postId/official-comments/:commentId` | `src/platform/admin-ai-trials.controller.ts::deleteOfficialComment` |
 | POST | `/api/v1/admin/auth/login` | `src/platform/admin-auth.ts::login` |
 | POST | `/api/v1/admin/auth/logout` | `src/platform/admin-auth.ts::logout` |
 | POST | `/api/v1/admin/auth/refresh` | `src/platform/admin-auth.ts::refresh` |
@@ -72,6 +74,10 @@
 | GET | `/api/v1/admin/financial-policy/history` | `src/platform/admin.controller.ts::financialPolicyHistory` |
 | GET | `/api/v1/admin/funnel-stats` | `src/platform/admin.controller.ts::funnel` |
 | PUT | `/api/v1/admin/funnel-stats/landing-alert-cap` | `src/platform/admin.controller.ts::landingAlertCap` |
+| GET | `/api/v1/admin/general-feed-visibility` | `src/platform/admin.controller.ts::generalFeedVisibility` |
+| PUT | `/api/v1/admin/general-feed-visibility` | `src/platform/admin.controller.ts::setGeneralFeedVisibility` |
+| GET | `/api/v1/admin/guide-advisor-logs` | `src/platform/admin-ai-trials.controller.ts::advisorLogs` |
+| GET | `/api/v1/admin/guide-advisor-logs/:id` | `src/platform/admin-ai-trials.controller.ts::advisorLog` |
 | GET | `/api/v1/admin/inquiries` | `src/platform/admin.controller.ts::inquiries` |
 | POST | `/api/v1/admin/inquiries/:id/reply` | `src/platform/admin.controller.ts::reply` |
 | GET | `/api/v1/admin/invites` | `src/platform/signup-invites.controller.ts::list` |
@@ -96,7 +102,14 @@
 | GET | `/api/v1/admin/members/:id/ai-credits` | `src/platform/admin.controller.ts::aiCredits` |
 | POST | `/api/v1/admin/members/:id/ai-credits` | `src/platform/admin.controller.ts::grantAiCredits` |
 | POST | `/api/v1/admin/members/:id/ai-credits/:grantId/revoke` | `src/platform/admin.controller.ts::revokeAiCredits` |
+| GET | `/api/v1/admin/members/:id/ai-history` | `src/platform/admin-ai-trials.controller.ts::memberHistory` |
+| GET | `/api/v1/admin/members/:id/ai-history/media/:mediaId` | `src/platform/admin-ai-trials.controller.ts::memberMedia` |
+| GET | `/api/v1/admin/members/:id/ai-library` | `src/platform/admin-ai-trials.controller.ts::memberLibrary` |
+| GET | `/api/v1/admin/members/:id/ai-library/:photoId/source-video` | `src/platform/admin-ai-trials.controller.ts::memberLibraryVideo` |
+| GET | `/api/v1/admin/members/:id/ai-library/:photoId/source-video/thumbnail` | `src/platform/admin-ai-trials.controller.ts::memberLibraryThumbnail` |
+| POST | `/api/v1/admin/members/:id/ai-photo-quota-reset` | `src/platform/admin.controller.ts::resetFanAiPhotoQuota` |
 | POST | `/api/v1/admin/members/:id/erase` | `src/platform/moderation.ts::erase` |
+| PUT | `/api/v1/admin/members/:id/favorite` | `src/platform/admin.controller.ts::memberFavorite` |
 | POST | `/api/v1/admin/members/:id/phone` | `src/platform/admin.controller.ts::memberPhone` |
 | POST | `/api/v1/admin/members/:id/referral` | `src/platform/admin.controller.ts::referralLink` |
 | GET | `/api/v1/admin/members/:id/suspension` | `src/platform/moderation.ts::memberHistory` |
@@ -115,8 +128,13 @@
 | GET | `/api/v1/admin/posts` | `src/platform/admin.controller.ts::posts` |
 | GET | `/api/v1/admin/posts/:id/moderation` | `src/platform/moderation.ts::postHistory` |
 | POST | `/api/v1/admin/posts/:id/moderation` | `src/platform/moderation.ts::post` |
+| GET | `/api/v1/admin/posts/:id/photos` | `src/platform/media.controller.ts::photos` |
+| GET | `/api/v1/admin/posts/:id/photos/:photoId` | `src/platform/media.controller.ts::file` |
+| PUT | `/api/v1/admin/posts/:id/photos/:photoId/sensitivity` | `src/platform/media.controller.ts::sensitivity` |
 | POST | `/api/v1/admin/posts/:id/review` | `src/platform/moderation.ts::review` |
 | POST | `/api/v1/admin/posts/:id/visibility` | `src/platform/moderation.ts::visibility` |
+| GET | `/api/v1/admin/preset-access` | `src/platform/admin.controller.ts::presetAccess` |
+| PUT | `/api/v1/admin/preset-access` | `src/platform/admin.controller.ts::savePresetAccess` |
 | GET | `/api/v1/admin/referrals` | `src/platform/admin.controller.ts::referrals` |
 | POST | `/api/v1/admin/referrals/:id/revoke` | `src/platform/admin.controller.ts::revokeReferral` |
 | PUT | `/api/v1/admin/referrals/settings` | `src/platform/admin.controller.ts::referralSettings` |
@@ -141,6 +159,8 @@
 | GET | `/api/v1/admin/subscriptions` | `src/platform/admin.controller.ts::subscriptions` |
 | POST | `/api/v1/admin/subscriptions/:id/cancel-now` | `src/platform/admin.controller.ts::cancelSubscriptionNow` |
 | POST | `/api/v1/admin/subscriptions/:id/refund` | `src/platform/admin.controller.ts::refundSubscription` |
+| GET | `/api/v1/admin/tip-visibility` | `src/platform/admin.controller.ts::tipVisibility` |
+| PUT | `/api/v1/admin/tip-visibility` | `src/platform/admin.controller.ts::setTipVisibility` |
 | GET | `/api/v1/admin/withdrawals` | `src/platform/admin.controller.ts::withdrawals` |
 | POST | `/api/v1/admin/withdrawals/:id/manual-result` | `src/platform/admin.controller.ts::manualResult` |
 | POST | `/api/v1/admin/withdrawals/:id/reject` | `src/platform/admin.controller.ts::rejectWithdrawal` |
@@ -194,11 +214,13 @@
 | POST | `/api/v1/guest/ai-photo/review` | `src/platform/guest.ts::review` |
 | POST | `/api/v1/guest/ai-photo/share-done` | `src/platform/guest.ts::shareDone` |
 | POST | `/api/v1/guest/ai-photo/shop-click` | `src/platform/guest.ts::shopClick` |
+| POST | `/api/v1/guest/ai-photo/translate` | `src/platform/guest.ts::translate` |
 | GET | `/api/v1/guest/claim` | `src/platform/guest.ts::claimable` |
 | POST | `/api/v1/guest/claim` | `src/platform/guest.ts::claim` |
 | POST | `/api/v1/guest/content` | `src/platform/guest.ts::content` |
 | POST | `/api/v1/guest/content/:id` | `src/platform/guest.ts::editContent` |
 | POST | `/api/v1/guest/content/caption` | `src/platform/guest.ts::caption` |
+| GET | `/api/v1/guest/preset-access` | `src/platform/guest.ts::presetAccess` |
 | POST | `/api/v1/guest/replay-session` | `src/platform/guest.ts::replaySession` |
 | GET | `/api/v1/guest/session` | `src/platform/guest.ts::session` |
 | POST | `/api/v1/guest/session` | `src/platform/guest.ts::start` |
@@ -229,8 +251,13 @@
 | GET | `/api/v1/media/:id/library-file` | `src/platform/media.controller.ts::libraryDownload` |
 | GET | `/api/v1/media/:id/origin-file` | `src/platform/media.controller.ts::originDownload` |
 | GET | `/api/v1/media/:id/status` | `src/platform/media.controller.ts::status` |
+| GET | `/api/v1/media/:id/thumbnail` | `src/platform/media.controller.ts::thumbnail` |
 | POST | `/api/v1/media/guest` | `src/platform/media.controller.ts::guestUpload` |
 | GET | `/api/v1/media/posts/:id/share-image` | `src/platform/media.controller.ts::shareImage` |
+| POST | `/api/v1/media/result-shares` | `src/platform/media.controller.ts::createResultShare` |
+| GET | `/api/v1/media/result-shares/:code` | `src/platform/media.controller.ts::resultInfo` |
+| GET | `/api/v1/media/result-shares/:code/image` | `src/platform/media.controller.ts::resultImage` |
+| GET | `/api/v1/media/result-shares/:code/preview.jpg` | `src/platform/media.controller.ts::resultPreview` |
 | PUT | `/api/v1/members/:id/block` | `src/platform/controller.ts::block` |
 | PUT | `/api/v1/members/:id/follow` | `src/platform/controller.ts::follow` |
 | POST | `/api/v1/members/:id/messages` | `src/platform/controller.ts::message` |
@@ -275,10 +302,13 @@
 | POST | `/api/v1/studio/ai-photo/library` | `src/platform/ai-photo.ts::saveLibrary` |
 | GET | `/api/v1/studio/ai-photo/library/source` | `src/platform/ai-photo.ts::librarySource` |
 | POST | `/api/v1/studio/ai-photo/library/source` | `src/platform/ai-photo.ts::rememberLibrarySource` |
+| GET | `/api/v1/studio/ai-photo/prompts` | `src/platform/ai-photo.ts::prompts` |
+| POST | `/api/v1/studio/ai-photo/prompts` | `src/platform/ai-photo.ts::savePrompt` |
 | GET | `/api/v1/studio/ai-photo/quota` | `src/platform/ai-photo.ts::quota` |
 | POST | `/api/v1/studio/ai-photo/reset-ticket` | `src/platform/ai-photo.ts::useResetTicket` |
 | GET | `/api/v1/studio/ai-photo/review` | `src/platform/ai-photo.ts::reviewStatus` |
 | POST | `/api/v1/studio/ai-photo/review` | `src/platform/ai-photo.ts::review` |
+| POST | `/api/v1/studio/ai-photo/translate` | `src/platform/studio.controller.ts::translate` |
 | GET | `/api/v1/studio/bean-finance` | `src/platform/beans.controller.ts::studio` |
 | POST | `/api/v1/studio/bean-withdrawal-quotes` | `src/platform/beans.controller.ts::review` |
 | POST | `/api/v1/studio/bean-withdrawals` | `src/platform/beans.controller.ts::withdraw` |
@@ -300,6 +330,7 @@
 | POST | `/api/v1/studio/partner-request` | `src/platform/studio.controller.ts::partnerRequest` |
 | POST | `/api/v1/studio/pin` | `src/platform/finance.controller.ts::pin` |
 | PUT | `/api/v1/studio/profile` | `src/platform/studio.controller.ts::profile` |
+| POST | `/api/v1/studio/replay-session` | `src/platform/studio.controller.ts::replaySession` |
 | GET | `/api/v1/studio/reports/:id` | `src/platform/studio.controller.ts::report` |
 | GET | `/api/v1/studio/shop/orders` | `src/platform/ai-shop.controller.ts::orders` |
 | POST | `/api/v1/studio/shop/orders` | `src/platform/ai-shop.controller.ts::create` |
@@ -406,7 +437,7 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 | `npm run check:layers` | `node scripts/check-layers.cjs` |
 | `npm run typecheck` | `tsc --noEmit --incremental false` |
 | `npm run test` | `node --test tests/*.test.cjs` |
-| `npm run check` | `npm run check:layers && npm run typecheck && npm test` |
+| `npm run check` | `npm run check:presets && npm run check:layers && npm run typecheck && npm test` |
 | `npm run test:e2e` | `playwright test` |
 | `npm run test:e2e:ui` | `playwright test --ui` |
 | `npm run test:e2e:headed` | `playwright test --headed` |
@@ -417,10 +448,14 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 | `npm run docs:record` | `python3 scripts/check-docs.py --record` |
 | `npm run docs:prove` | `python3 scripts/check-docs.py --prove` |
 | `npm run test:docs` | `python3 scripts/check-docs.py --self-test` |
+| `npm run presets:sync` | `node scripts/sync-ai-photo-releases.cjs` |
+| `npm run check:presets` | `node scripts/sync-ai-photo-releases.cjs --check` |
+| `npm run predev` | `npm run presets:sync` |
+| `npm run prebuild` | `npm run presets:sync` |
 
 ### server
 
-환경 키: `DATABASE_URL`, `AUTH_PROVIDER`, `LOCAL_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `HOST`, `PORT`, `NODE_ENV`, `FRONTEND_ORIGINS`, `ADMIN_ORIGINS`, `PUBLIC_API_ORIGIN`, `MEDIA_ROOT`, `MEMBER_MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `PLATFORM_FEE_BPS`, `SETTLEMENT_HOLD_DAYS`, `REFUND_WINDOW_DAYS`, `RENEWAL_MAX_RETRIES`, `RENEWAL_RETRY_HOURS`, `SIGNUP_IDENTITY_MODE`, `SIGNUP_EMAIL_ALLOWLIST`, `PASS_ADAPTER_URL`, `PASS_ADAPTER_SECRET`, `PASS_CALLBACK_SECRET`, `BANK_ADAPTER_URL`, `BANK_ADAPTER_SECRET`, `BANK_PAYOUTS_ENABLED`, `MEDIA_ORPHAN_GRACE_DAYS`, `MEDIA_DELETE_ENABLED`, `MEDIA_STORAGE`, `S3_MEDIA_BUCKET`, `MEDIA_EDGE_SECRET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_UPLOAD_BUCKET`, `S3_PROCESSED_BUCKET`, `TELEGRAM_OPERATIONS_BOT_TOKEN`, `TELEGRAM_OPERATIONS_CHAT_ID`, `OWNER_HOME_IPS`, `TRUSTED_PROXY_IPS`, `APP_ENV`, `ACCESS_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `APP_RELEASE`, `OPERATIONS_WATCHDOG_ENABLED`, `DISK_ALERT_WARNING_PERCENT`, `DISK_ALERT_CRITICAL_PERCENT`, `DISK_ALERT_INTERVAL_MINUTES`, `DISK_ALERT_PATH`, `BETA_MODE`, `ADULT_CONTENT_BLOCKED`, `SIGNUP_OPEN`, `SIGNUP_MAIL_DAILY_TOTAL`, `MARKETING_MAIL_ENABLED`, `WELCOME_MAIL_ENABLED`, `MARKETING_PUBLIC_ORIGIN`, `MARKETING_UNSUBSCRIBE_SECRET`, `BEAN_LEDGER_ENABLED`, `BEAN_LIVE_PAYMENTS_APPROVED`, `CREFANS_PREVIEW_LOGIN_HASH`, `GUIDE_ADVISOR_OPENAI_API_KEY`, `GUIDE_ADVISOR_MODEL`, `GUIDE_ADVISOR_REASONING_EFFORT`, `GUIDE_ORIGINS`, `GUIDE_ADVISOR_INDEX_URL`, `GUIDE_ADVISOR_MIN_SIMILARITY`, `GUIDE_ADVISOR_PER_MINUTE`, `GUIDE_ADVISOR_PER_DAY`, `GUIDE_ADVISOR_PER_CLIENT_DAY`, `GUIDE_ADVISOR_DAILY_TOTAL`, `GUIDE_ADVISOR_MAX_OUTPUT_TOKENS`, `GUIDE_ADVISOR_TIMEOUT_MS`, `AI_PHOTO_BYTEPLUS_MODEL`, `AI_PHOTO_BYTEPLUS_API_KEY`, `AI_PHOTO_OPENAI_API_KEY`, `AI_PHOTO_PER_DAY`, `AI_PHOTO_DAILY_TOTAL`, `X_PIXEL_TOKEN`
+환경 키: `DATABASE_URL`, `AUTH_PROVIDER`, `LOCAL_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `HOST`, `PORT`, `NODE_ENV`, `FRONTEND_ORIGINS`, `ADMIN_ORIGINS`, `PUBLIC_API_ORIGIN`, `MEDIA_ROOT`, `MEMBER_MAIL_PROVIDER`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `PLATFORM_FEE_BPS`, `SETTLEMENT_HOLD_DAYS`, `REFUND_WINDOW_DAYS`, `RENEWAL_MAX_RETRIES`, `RENEWAL_RETRY_HOURS`, `SIGNUP_IDENTITY_MODE`, `SIGNUP_EMAIL_ALLOWLIST`, `PASS_ADAPTER_URL`, `PASS_ADAPTER_SECRET`, `PASS_CALLBACK_SECRET`, `BANK_ADAPTER_URL`, `BANK_ADAPTER_SECRET`, `BANK_PAYOUTS_ENABLED`, `MEDIA_ORPHAN_GRACE_DAYS`, `MEDIA_DELETE_ENABLED`, `MEDIA_STORAGE`, `S3_MEDIA_BUCKET`, `MEDIA_EDGE_SECRET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `S3_UPLOAD_BUCKET`, `S3_PROCESSED_BUCKET`, `TELEGRAM_OPERATIONS_BOT_TOKEN`, `TELEGRAM_OPERATIONS_CHAT_ID`, `OWNER_HOME_IPS`, `TRUSTED_PROXY_IPS`, `APP_ENV`, `ACCESS_LOG_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `APP_RELEASE`, `OPERATIONS_WATCHDOG_ENABLED`, `DISK_ALERT_WARNING_PERCENT`, `DISK_ALERT_CRITICAL_PERCENT`, `DISK_ALERT_INTERVAL_MINUTES`, `DISK_ALERT_PATH`, `BETA_MODE`, `ADULT_CONTENT_BLOCKED`, `SIGNUP_OPEN`, `SIGNUP_MAIL_DAILY_TOTAL`, `MARKETING_MAIL_ENABLED`, `WELCOME_MAIL_ENABLED`, `MARKETING_PUBLIC_ORIGIN`, `MARKETING_UNSUBSCRIBE_SECRET`, `BEAN_LEDGER_ENABLED`, `BEAN_LIVE_PAYMENTS_APPROVED`, `CREFANS_PREVIEW_LOGIN_HASH`, `CREFANS_OFFICIAL_ACCOUNT_ID`, `GUIDE_ADVISOR_OPENAI_API_KEY`, `GUIDE_ADVISOR_MODEL`, `GUIDE_ADVISOR_REASONING_EFFORT`, `GUIDE_ORIGINS`, `GUIDE_ADVISOR_INDEX_URL`, `GUIDE_ADVISOR_MIN_SIMILARITY`, `GUIDE_ADVISOR_PER_MINUTE`, `GUIDE_ADVISOR_PER_DAY`, `GUIDE_ADVISOR_PER_CLIENT_DAY`, `GUIDE_ADVISOR_DAILY_TOTAL`, `GUIDE_ADVISOR_MAX_OUTPUT_TOKENS`, `GUIDE_ADVISOR_TIMEOUT_MS`, `AI_PHOTO_BYTEPLUS_MODEL`, `AI_PHOTO_BYTEPLUS_API_KEY`, `AI_PHOTO_OPENAI_API_KEY`, `AI_PHOTO_PER_DAY`, `AI_PHOTO_DAILY_TOTAL`, `X_PIXEL_TOKEN`
 
 | 명령 | package.json 실행문 |
 | --- | --- |
@@ -532,8 +567,19 @@ GET 라우트의 Express HEAD 처리 및 OPTIONS/CORS는 별도 명시 decorator
 - `20261124010000_ai_record_retention_10y`
 - `20261124120000_ai_photo_credit_grants`
 - `20261124120000_library_post_media_copy`
+- `20261124130000_comment_official_by`
+- `20261124140000_posting_category`
+- `20261124150000_guide_advisor_logs`
+- `20261124160000_member_rejoin`
+- `20261124170000_member_suspension_from`
+- `20261124193000_member_balance_summary`
+- `20261124235000_member_media_favorite`
+- `20261124235500_media_guest_origin`
+- `20261126001000_guest_ongoing_public`
+- `20261126015000_managed_sensitive_feed`
+- `20261127020000_ai_result_shares`
 
-## Prisma 전체 정의 (118 models · 15 enums)
+## Prisma 전체 정의 (121 models · 15 enums)
 
 아래는 `prisma/schema.prisma` 원문이다. 필드·관계·제약·인덱스를 생략하지 않는다. 기존 모델의 Cognito 주석은 과거 호환 필드 이름이며 플랫폼 인증 방식은 Member 자체 세션이다. 배포된 DB 스키마와 일치하는지는 대상 DB에서 별도 검증한다.
 
@@ -706,6 +752,7 @@ model CreatorCategory {
   /// 수정 일시
   updated_at  DateTime  @updatedAt
   creators    Creator[]
+  postings    Posting[]
 
   @@index([sort_order])
   @@index([is_active])
@@ -852,6 +899,7 @@ model Subscription {
 /// 미디어
 /// 포스팅에 첨부되는 미디어 파일 정보
 model Media {
+  origin_guest_trial String? @db.VarChar(46)
   /// 미디어 고유 식별자
   id                String            @id @default(uuid())
   /// 미디어 타입
@@ -953,6 +1001,7 @@ model Posting {
   /// 댓글 수
   comment_count             Int            @default(0)
   /// 발행 일시
+  guest_ongoing_public      Boolean        @default(false)
   published_at              DateTime?
   /// 보관 일시
   archived_at               DateTime?
@@ -988,6 +1037,9 @@ model Posting {
   allow_comments            Boolean        @default(true)
   access_plan_id String?
   scheduled_at DateTime?
+  /// 게시글 카테고리(2026-11-24). 피드 카테고리 필터 기준. 새 글은 서버가 '코스프레'로 저장, 수정 시 유지
+  category_id               String?
+  category                  CreatorCategory? @relation(fields: [category_id], references: [id])
   comments                  Comment[]
   likes                     PostingLike[]
   medias                    PostingMedia[]
@@ -996,6 +1048,7 @@ model Posting {
   views                     PostingView[]
 
   @@index([status, is_deleted, reviewed_at, created_at], map: "postings_review_queue_idx")
+  @@index([category_id])
   @@map("postings")
 }
 
@@ -1055,6 +1108,8 @@ model Comment {
   mentions Json?
   /// Set when the author edits the body; shown as "수정됨".
   edited_at DateTime?
+  /// 운영자가 '크레팬스 공식 계정' 명의로 AI 체험 게시물에 쓴 댓글이면 작성 운영자 ID(admins.id). null=일반 댓글 (2026-11-24)
+  official_by String? @db.VarChar(191)
   likes          CommentLike[]
   parent         Comment?      @relation("CommentToComment", fields: [parent_id], references: [id])
   children       Comment[]     @relation("CommentToComment")
@@ -1629,12 +1684,24 @@ model Member {
   // Withdrawal (decision 2026-10-29): personal data is purged 30 days after withdrawn_at; purged_at marks completion.
   withdrawn_at       DateTime?
   purged_at          DateTime?
+  media_favorite      Boolean @default(false)
   founding_badge_claimed_at DateTime?
   founding_badge_visible Boolean @default(false)
+  // 2026-11-24 user decision (탈퇴한 사람 재가입 허용): withdrawal frees email / identity_hash for a new signup and keeps the
+  // original values here for operators and reward-abuse checks (member-rejoin.ts). Cleared by the console erase (purgeMember).
+  released_email         String?  @db.VarChar(191)
+  released_identity_hash String?  @db.Char(64)
+  // First withdrawn account of the same person (matched by released email / CI / phone at signup), for the console and rewards.
+  rejoined_from          String?  @db.VarChar(191)
+  // 2026-11-24 user decision: the earlier account whose active restriction this account took over at signup (cleared on lift).
+  suspension_from        String?  @db.VarChar(191)
   sessions           MemberSession[]
   challenges         MemberChallenge[]
   @@index([nickname])
   @@index([withdrawn_at, purged_at])
+  @@index([released_email])
+  @@index([released_identity_hash])
+  @@index([rejoined_from])
   @@map("members")
 }
 
@@ -2854,6 +2921,9 @@ model MemberPhone {
   phone_encrypted String? @db.Text
   last_four   String?  @db.Char(4)
   verified_at DateTime @default(now())
+  /// 2026-11-24: the number's hash while its account is withdrawn (phone_hash then holds a placeholder so the number is free).
+  released_phone_hash String? @db.VarChar(64)
+  @@index([released_phone_hash])
   @@map("member_phones")
 }
 
@@ -2952,5 +3022,63 @@ model LandingLink {
   archived_at  DateTime?
   @@index([created_at])
   @@map("landing_links")
+}
+
+/// 2026-11-24 user request: every AI guide advisor question and answer (guide.crefans.com and the service support page) for the
+/// console "AI 가이드 질문 기록". Kept without a time limit (user decision, no expiry job); removed with the account (member-purge.ts).
+/// No IP: ip_hash is the HMAC used for guest trials (guestIpHash). client_key is the SHA-256 of the browser's random advisor id.
+model GuideAdvisorLog {
+  id                String   @id @default(uuid())
+  created_at        DateTime @default(now())
+  /// 'guide' (guide.crefans.com) or 'service' (crefans.com support page), from the request Origin.
+  source            String   @db.VarChar(16)
+  /// answered | not_found | blocked (output guard replaced the answer) | refused (input refused) | limited | error
+  result            String   @db.VarChar(16)
+  /// Error code sent to the browser for refused/limited/error (e.g. UNSAFE_INPUT, PERSONAL_DATA, DAILY_LIMIT).
+  error_code        String?  @db.VarChar(64)
+  /// Question as asked; e-mail addresses and long digit runs are masked when the question was refused for personal data.
+  question          String   @db.Text
+  /// Answer shown to the visitor (NULL when no answer was given).
+  answer            String?  @db.Text
+  /// Model output that the output guard replaced (result=blocked) only.
+  model_answer      String?  @db.Text
+  sources           Json?
+  member_id         String?  @db.VarChar(191)
+  guest_id          String?  @db.VarChar(64)
+  client_key        String?  @db.VarChar(64)
+  replay_session_id String?  @db.VarChar(36)
+  replay_visitor_id String?  @db.VarChar(36)
+  ip_hash           String?  @db.VarChar(64)
+  request_id        String?  @db.VarChar(36)
+  duration_ms       Int?
+  @@index([created_at])
+  @@index([member_id, created_at])
+  @@index([guest_id, created_at])
+  @@index([client_key, created_at])
+  @@index([replay_session_id])
+  @@index([replay_visitor_id])
+  @@map("guide_advisor_logs")
+}
+
+/// Read model for the operator member list. The original ledgers govern all spending.
+model MemberBalanceSummary {
+ member_id String @id @db.VarChar(191)
+ bean_expiries Json?
+ paid_expiries Json?
+ reward_remaining Float @default(0)
+ free_day Int?
+ used_today Float @default(0)
+ reconciled_at DateTime? @db.DateTime(3)
+
+ @@index([reconciled_at], map: "member_balance_summary_reconciled_at_idx")
+ @@map("member_balance_summary")
+}
+
+model AiResultShare {
+  code     String @id @db.Char(32)
+  media_id String @unique
+  presets  Json
+  campaign String? @db.VarChar(40)
+  @@map("ai_result_shares")
 }
 ```
