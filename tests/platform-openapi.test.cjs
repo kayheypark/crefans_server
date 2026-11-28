@@ -221,3 +221,9 @@ test('prompt tools expose the four versioned contracts with bounded input and me
  }
  const library=document.paths['/api/v1/studio/ai-photo/prompts'];assert.ok(library.get&&library.post);assert.deepEqual(library.get.security,[{memberSession:[]}]);assert.deepEqual(library.post.security,[{memberSession:[]}]);
 });
+
+test('photo recovery receipt routes are registered before server listen and document job queries',()=>{
+ for(const scope of ['guest','studio']){
+  const route=document.paths['/api/v1/'+scope+'/ai-photo/edit-status'];assert.ok(route?.get,'runtime status route exists');assert.ok(route.get.parameters.some(p=>p.in==='query'&&p.name==='job'));
+ }
+});
