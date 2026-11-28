@@ -494,8 +494,8 @@ test('approved Beam wear reference reaches the provider as the second image',asy
  const {readCostumeCompositeBase}=require('../dist/src/platform/ai-photo-composite-bases');
  const {readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
  const owner=await makeCreator('beam_ref_'+tag),source=await media(owner);
- const request={...compositeRequest(source),kind:'outfit',editKinds:undefined,costumeIds:[id],prompt:'의상 참조 사진 1의 코디를 적용해줘.'};
- const shared=await readCostumeCompositeBase(id,request.prompt,false);
+ const request={...compositeRequest(source),targetGender:'female',kind:'outfit',editKinds:undefined,costumeIds:[id],prompt:'의상 참조 사진 1의 코디를 적용해줘.'};
+ const shared=await readCostumeCompositeBase(id,request.prompt,false,'female');
  assert.ok(shared);
  assert.notDeepEqual(shared,await readCostumeReference(id));
  assert.equal(await readCostumeCompositeBase(id,floorPose,true),null);

@@ -50,7 +50,7 @@ async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바�
     faces.push(await receipt(name+'-output',...prepared.references,prepared.prompt));
   }
   const reviewFile=path.join(dir,'review.json');
-  const review={costumeId,pose,base,faces};
+  const review={costumeId,pose,targetGender:'female',base,faces};
   await writeJson(reviewFile,review);
   return {dir,settings,manifest,images,review,reviewFile,candidate,garment};
 }
@@ -62,7 +62,7 @@ test('two inspected fittings of one candidate publish exactly the mannequin-deri
   const entry=await approve(f.reviewFile,f.settings);
   assert.deepEqual(await approve(f.reviewFile,f.settings),entry);
   const webp=await fs.readFile(path.join(f.candidate,'base.webp'));
-  assert.deepEqual(await readJson(f.manifest),[{costumeId,pose:f.review.pose,storedWebpSha256:hash(webp)}]);
+  assert.deepEqual(await readJson(f.manifest),[{costumeId,pose:f.review.pose,targetGender:'female',storedWebpSha256:hash(webp)}]);
   assert.deepEqual(await fs.readFile(path.join(f.settings.catalog,entry.storedWebpSha256+'.webp')),webp);
   assert.deepEqual((await fs.readdir(f.settings.catalog)).sort(),[entry.storedWebpSha256+'.webp','approved.json'].sort());
 });
@@ -127,4 +127,13 @@ test('rejects user uploads, failed generation receipts, a different base, modifi
   await fs.copyFile(f.images['base-output'],f.images['jiwoo-output']);
   await assert.rejects(approve(f.reviewFile,f.settings),/studio receipt/);
   assert.deepEqual(await readJson(f.manifest),[]);
+});
+
+test('approval requires explicit reviewed gender and cannot replace the opposite gender entry',async t=>{
+ const f=await fixture(t);delete f.review.targetGender;await writeJson(f.reviewFile,f.review);
+ await assert.rejects(approve(f.reviewFile,f.settings),/targetGender/);
+ f.review.targetGender='female';await writeJson(f.reviewFile,f.review);
+ const male={costumeId,pose:f.review.pose,targetGender:'male',storedWebpSha256:'a'.repeat(64)};
+ await writeJson(f.manifest,[male]);await approve(f.reviewFile,f.settings);
+ const entries=await readJson(f.manifest);assert.equal(entries.length,2);assert.deepEqual(entries[0],male);assert.equal(entries[1].targetGender,'female');
 });
