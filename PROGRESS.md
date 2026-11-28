@@ -3978,3 +3978,6 @@ API 702bd93 / front 0805847, deploy-dev.sh server/front 종료0·스모크 실�
 ## 2026-11-28 사진 완료 후 하트 한 판 지속
 요청: 사진 완성 시 게임 도중 화면 전환 금지. 새 클라이언트 deferGameSettlement=true만 성공 생성 정산을 finish까지 유예. 종료 상태 ended를 사진 생성 종료/클릭 가능으로 사용하되 settled는 입력 불가, 기존5분/465종/출현/중복/소유자/서버점수/상한 그대로. 실패·기존클라이언트는 자동정산 유지. 다음게임 시작 시 미정산 ended 정산 복구 유지. DB스키마 변경 없음. 합격: ended 클릭·settled/기한/중복/다른소유 거절, 기존 정산 보존, 빌드·개발 배포. 실제 이용권 지급/실공급자 호출 제외.
 공식검토2026-11-28: OWASP Input Validation Cheat Sheet(https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Input_Validation_Cheat_Sheet.md) 서버검증 유지 원칙 적용. 보상금액/상한 정책은 변경하지 않음. 제어 DB대역 ended/settled/소유/시간/중복 2개 검사 통과, Nest 빌드 통과. 실제 DB/공급사/이용권 지급 미실행.
+
+## 2026-11-28 아케이드 5장 실제 지급·개발/운영 요청
+사용자 추천안 승인: 정확10.00 회원/비회원5장·09시기준하루1회, 생성당첫도전만보상/이후연습. 회원기존보상지갑무기한·비회원다음09시만료. 서버소유게임/실제성공생성/서버시각개연성/원자적일일원장/지급영수증멱등검증. 게스트네트워크한도에실보상5장을가산. AI동영상운영제외보존. 합격: 성공/실패/근접/중복/타인/연습/한도/09시/소진경로·API/UI계약·타입/빌드·개발후운영. OWASP API6:2023(2026-11-28 재조회) https://api-security.owasp.org/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/ 근거로업무한도+서버상태검증. 클라이언트단조시간+서버750ms개연성은사람증명아님; 네트워크차이초과시보상없음. 다음구현·검증·배포.
