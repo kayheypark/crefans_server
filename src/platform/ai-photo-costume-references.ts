@@ -520,11 +520,10 @@ export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCo
 }
 // Seasonal designs have explicit menswear references; public IDs and registration dates stay unchanged.
 const CHRISTMAS_MALE_ASSETS:Record<string,string>={
- 'b464fe':'christmas-santa','299249':'christmas-santa','c85aca':'christmas-rudolph-male',
+ '299249':'christmas-santa','c85aca':'christmas-rudolph-male',
  '38099f':'christmas-match-boy','799275':'christmas-jean-valjean','3324f9':'christmas-party-male',
 };
 const CHRISTMAS_MALE_DETAILS:Record<string,string>={
- 'b464fe':'red velvet Santa jacket, matching long trousers, white fur trims, black belt, Santa hat and black boots',
  '299249':'red velvet Santa jacket, matching long trousers, white fur trims, black belt, Santa hat, gift sack and black boots',
  'c85aca':'brown velvet jacket and long trousers, cream waistcoat, antler headband, red ribbon and small gold bell, brown boots',
  '38099f':'adult storybook match seller: beige shirt, brown waistcoat and long trousers, checked scarf, flat cap, basket of unlit matchboxes and brown boots',
@@ -538,6 +537,7 @@ export function costumeGenderRule(ids:string[],targetGender?:string):string{
 }
 export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
+ if(canonical==='b464fe'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타걸은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
