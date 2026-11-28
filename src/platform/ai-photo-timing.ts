@@ -10,16 +10,17 @@ const rewardKey=(actor:string,network=false,now=Date.now())=>digest(`ai-photo:ti
 export async function timingRewardTotal(db:any,actor:string,network=false,now=Date.now()){
  const row=await db.authRateBucket.findUnique({where:{id:rewardKey(actor,network,now)}});return row?TIMING_REWARD:0;
 }
-/** One reward attempt per real generation; remaining local rounds are practice. Never accept a client exact/score flag. */
+/** All bounded attempts may win; daily actor/network grant remains once. Never accept a client exact/score flag. */
 export async function timingEvent(db:any,user:string,id:string,action:string,elapsed:unknown){
  return db.$transaction(async(tx:any)=>{
   await lockHeartUser(tx,user);const g=await tx.aiHeartGame.findFirst({where:{id,user_id:user}});
   if(!g)reject(404,'GAME_NOT_FOUND','게임을 찾지 못했어요.');
-  const clicks=g.clicks as any[],attempt=clicks.find(c=>c.type==='timing');
-  if(action==='timing-start'&&attempt)return{timing:{status:attempt.status,practice:true}};
+  const clicks=g.clicks as any[],attempts=clicks.filter(c=>c.type==='timing'),attempt=attempts[attempts.length-1];
+  if(action==='timing-start'&&(attempt?.status==='running'||g.status==='settled'))return{timing:{status:attempt?.status||'settled'}};
   if(action!=='timing-start'&&attempt?.status!=='running')return{timing:{status:attempt?.status||'practice'}};
   if(!['ready','active','ended'].includes(g.status)||Date.now()-(g.started_at||g.created_at).getTime()>300000)reject(409,'INVALID_GAME','보상 도전 시간이 지났어요.');
   if(action==='timing-start'){
+   if(attempts.length>=100)reject(429,'GAME_LIMIT','이번 사진의 도전 횟수를 모두 사용했어요.');
    if(g.score||clicks.some(c=>c.event))reject(409,'INVALID_GAME','이미 다른 게임을 시작했어요.');
    await tx.aiHeartGame.update({where:{id},data:{clicks:[...clicks,{type:'timing',status:'running',started:Date.now()}]}});
    return{timing:{status:'running'}};
@@ -35,8 +36,9 @@ export async function timingEvent(db:any,user:string,id:string,action:string,ela
 }
 /** Under the existing actor lock and the same transaction as wallet credit and audit. Receipts survive all retries. */
 export async function settleTimingReward(tx:any,user:string,g:any){
- const clicks=g.clicks as any[],attempt=clicks.find(c=>c.type==='timing');if(!attempt)return null;
- if(attempt.receipt)return{hearts:0,earned:0,converted:0,timing:attempt.receipt};
+ const clicks=g.clicks as any[],attempts=clicks.filter(c=>c.type==='timing');if(!attempts.length)return null;
+ const previous=attempts.find(c=>c.receipt)?.receipt;if(previous)return{hearts:0,earned:0,converted:0,timing:previous};
+ const attempt=attempts.find(c=>c.exact)||attempts[attempts.length-1];
  let awarded=0,capped=false;
  if(attempt.exact&&clicks.some(c=>c.type==='generation'&&c.success)){
   const now=Date.now(),keys=[rewardKey(user,false,now)];
