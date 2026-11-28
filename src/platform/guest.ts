@@ -140,8 +140,6 @@ export class GuestController{
  // 2026-11-16 user decision: the signed-out author may edit only the title and body of their own post; deleting stays unavailable.
  // Declared after content/caption so that literal route wins.
  @Post('content/:id') async editContent(@Req() req:any,@Param('id') postId:string,@Body() body:any){const id=this.guests.require(req);await this.guests.guard('edit',id);return this.studio.updateGuestText(id,postId,body);}
- @Post('ai-photo/video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(this.guests.require(req),body,true);}
- @Get('ai-photo/video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(this.guests.require(req),job,true);}
  @Get('ai-photo/edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(this.guests.require(req),job,true);}
  @Post('ai-photo/edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
  edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req),guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}

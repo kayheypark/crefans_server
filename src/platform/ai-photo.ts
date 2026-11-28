@@ -11,11 +11,9 @@ import {Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
-import {mkdir,mkdtemp,readFile,rename,rm,stat,unlink,writeFile} from 'fs/promises';
-import {createWriteStream} from 'fs';
-import {pipeline} from 'stream/promises';
+import {mkdir,readFile,unlink,writeFile} from 'fs/promises';
 import {join,resolve} from 'path';
-import {createHash,createHmac,timingSafeEqual,randomUUID} from 'crypto';
+import {createHash,randomUUID} from 'crypto';
 import {Readable} from 'stream';
 const sharp:typeof import('sharp').default = require('sharp');
 import {PlatformService} from './service';
@@ -230,101 +228,6 @@ export class AiPhotoService{
    if(typeof verdict!=='boolean'){this.report(stage,body?.error?.code||'MODERATION_UNAVAILABLE',res);return undefined;}
    if(verdict)this.report(stage,'moderation_blocked',res);return verdict;
   }catch(error){this.report(stage,diagnosticId(error?.cause?.code)||diagnosticId(error?.name)||'MODERATION_UNAVAILABLE');return undefined;}
- }
- private videoKey(){
-  if(!this.settings.seedreamKey)reject(503,'VIDEO_NOT_CONFIGURED','영상 생성 서비스가 아직 준비되지 않았어요.');
-  return this.settings.seedreamKey;
- }
- private videoSignature(sub:string,id:string){
-  return createHmac('sha256',this.videoKey()).update(JSON.stringify(['seedance-job',sub,id])).digest('hex');
- }
- private async videoApi(path:string,body?:object){
-  const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks'+path,{
-   method:body?'POST':'GET',headers:{Authorization:'Bearer '+this.videoKey(),'Content-Type':'application/json'},
-   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)
-  });
-  if(!response.ok){
-   if(response.status===429)reject(429,'VIDEO_BUSY','영상 요청이 많아요. 잠시 후 다시 시도해 주세요.');
-   if(response.status===400){
-    const detail=await response.json().catch(()=>null);
-    if(detail?.error?.code==='InputImageSensitiveContentDetected.PrivacyInformation')
-     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 본인 사진도 영상 모델의 별도 인증이 필요할 수 있어요.');
-   }
-   if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
-   reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
-  }
-  return response.json();
- }
- async createVideo(sub:string,input:any,guest=false){
-  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
-  const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
-  const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
-  // Older clients submit one preset in motion. New clients choose each category independently.
-  const legacy=input?.motion;
-  const action=input?.action??(actions.has(legacy)?legacy:undefined);
-  const camera=input?.camera??(cameras.has(legacy)?legacy:undefined);
-  const custom=input?.prompt??'';
-  if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
-     (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
-     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&!camera&&!custom.trim())||
-     ![480,720].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
-   reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
-  const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
-  this.videoKey();
-  const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
-  await this.limiter.limit('seedance:user:'+sub,3,86400);
-  await this.limiter.limit('seedance:development:total',12,86400);
-  const imageUrl='data:image/jpeg;base64,'+bytes.toString('base64');
-  const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
-  if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
-  if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
-  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
-  if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
-  const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
-  return {job:jobId+'.'+this.videoSignature(sub,jobId)};
- }
- async videoStatus(sub:string,job:unknown,guest=false){
-  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.marked)?\.([a-f0-9]{64})$/.exec(job);
-  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||''))),Buffer.from(match[3])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
-  const task=await this.videoApi('/'+match[1]);
-  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[2])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
-  if(['queued','running'].includes(task.status))return {status:'pending'};
-  return {status:'failed'};
- }
- private readonly renderingVideos=new Map<string,Promise<string>>();
- private async brandedVideo(sub:string,task:string,url:string){
-  const hash=createHash('sha256').update(JSON.stringify(['guest-branded-video',sub,task])).digest('hex');
-  const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
-  const saved=await this.service.db.media.findUnique({where:{id}});
-  if(saved){
-   if(saved.is_deleted||saved.user_sub!==sub)reject(404,'MEDIA_NOT_FOUND','영상을 찾을 수 없어요.');
-   return saved.original_url;
-  }
-  const pending=this.renderingVideos.get(id);
-  if(pending)return pending;
-  const render=this.saveBrandedVideo(sub,id,url);
-  this.renderingVideos.set(id,render);
-  try{return await render;}finally{this.renderingVideos.delete(id);}
- }
- private async saveBrandedVideo(sub:string,id:string,url:string){
-  const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
-  await mkdir(root,{recursive:true});
-  const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
-  try{
-   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(60000)});
-   if(!response.ok||!response.body)throw Error('VIDEO_DOWNLOAD_FAILED');
-   let size=0;
-   await pipeline(Readable.from(response.body as any),async function*(chunks){
-    for await(const chunk of chunks){size+=chunk.length;if(size>64*1024*1024)throw Error('VIDEO_TOO_LARGE');yield chunk;}
-   },createWriteStream(input,{mode:0o600}));
-   await watermarkSiteVideo(input,output);
-   const bytes=(await stat(output)).size,remote=this.storage.enabled;
-   if(remote)await this.storage.put(id,output,'video/mp4',bytes);else await rename(output,join(root,id));
-   const localUrl=`/api/v1/media/${id}/file`;
-   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:true}}});
-   return localUrl;
-  }catch{reject(503,'VIDEO_WATERMARK_UNAVAILABLE','영상에 워터마크를 넣지 못했어요. 다시 시도해 주세요.');}
-  finally{await rm(dir,{recursive:true,force:true});}
  }
  private async source(sub:string,id:unknown){
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_SOURCE','바꿀 사진을 다시 골라 주세요.');
@@ -541,8 +444,6 @@ export class AiPhotoController{
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
- @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
- @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
