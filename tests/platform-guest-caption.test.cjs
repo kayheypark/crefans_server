@@ -145,3 +145,14 @@ test('2026-11-24 polish failures never return the template: harmful text, limits
  assert.equal(parseCaption(JSON.stringify({title:'제목',body:'가'.repeat(1500)}),POLISH_LIMITS).body.length,1500);
  assert.throws(()=>captionInput({title:5}),e=>code(e)==='INVALID_CAPTION_INPUT');
 });
+
+test('partial caption preserves the written field and fills the other for guests and members',async()=>{
+ for(const call of [(s,raw)=>s.memberCaption('m',raw),(s,raw)=>s.caption('guest:g',raw,'ip')]){
+  for(const raw of [{title:'내가 쓴 제목'},{body:'내가 쓴 본문\n두 번째 문단'}]){
+   const p=polishProvider({text:JSON.stringify({title:'생성 제목',body:'생성 본문'})}),out=await call(service(p),raw);
+   assert.equal(out.title,raw.title||'생성 제목');assert.equal(out.body,raw.body||'생성 본문');
+   assert.equal(p.calls.at(-1).body.input,out.title+'\n'+out.body,'moderate the actual final text');
+   assert.match(p.calls[1].body.instructions,/입력된 쪽은 그대로/);
+  }
+ }
+});
