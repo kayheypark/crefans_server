@@ -1,3 +1,9 @@
+## 2026-11-28 Seedream 공통 실사·고해상도 개발 반영
+
+- 사용자 요청: 실사 보강 항상 적용·샘플1728×3072급 출력·개발배포. 공통PHOTO_REALISM_RULE 첫요청/재시도 모두 포함, 코스어 강제스튜디오광 삭제. 명시요청된 광택/화장/조명/소재는 유지. 9:16 1728×3072 등 고정비율 가로세로2배, 원본비율 목표5308416px·긴변4096상한. 회원 일반저장은 resize없으나 비회원 워터마크는2560상한이라 AI전용사이트워터마크만4096으로 상향. 회원 게시물 워터마크 기본2560상한은 보존.
+- 합격: 모든편집종류/재시도 공통규칙 포함·고정비율5개/원본세로가로상한, 빌드/관련검사 통과, 개발 배포소스일치·운영불변. 기준 prod56ae24d. 다음: 검사/개발 통합배포.
+- 근거11/28: BytePlus Seedream5.5/Images API 공식페이지 https://docs.byteplus.com/en/docs/modelark/seedream-5-5 및 https://docs.byteplus.com/en/docs/modelark/image-generation-api (조회본문 JS제한). 실제 Seedream5.5 직접시험1728×3072 HTTP200/PNG크기·SHA검증은 이전기록. 서비스API 실공급자 품질검증과 구분.
+
 ## 2026-11-28 단순 번역의 별도 안전검사 제거·개발 전용 진행
 
 - 사용자 명시 지시: 자연어 언어 변경에서는 안전검사를 하지 않음. 기준 origin/prod e9e2245, fix/translation-only. 회원/비회원 translate 경로의 입력/출력 moderation 호출2곳만 제거. 사진 생성·caption 작성/다듬기는 그대로.

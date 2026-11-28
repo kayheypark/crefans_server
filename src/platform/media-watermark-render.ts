@@ -16,11 +16,11 @@ export async function watermarkImage(input:string,output:string,handle:string){
 /** 2026-11-23 user decision: signed-out (guest) AI results carry the same mark without a handle. Fixed server text. */
 export const SITE_WATERMARK_TEXT='https://crefans.com';
 /** Guest AI result: the same position, size and opacity as the member mark, rendered before the file is first stored. */
-export async function watermarkSiteImage(input:Buffer){return (await watermarkPipeline(input,SITE_WATERMARK_TEXT)).toBuffer();}
-async function watermarkPipeline(input:string|Buffer,text:string){
+export async function watermarkSiteImage(input:Buffer){return (await watermarkPipeline(input,SITE_WATERMARK_TEXT,4096)).toBuffer();}
+async function watermarkPipeline(input:string|Buffer,text:string,maxSide=MAX_WATERMARK_IMAGE_SIDE){
  const source=sharp(input,{limitInputPixels:40000000}),metadata=await source.metadata();
  const rotated=(metadata.orientation||0)>=5,originalWidth=rotated?metadata.height!:metadata.width!,originalHeight=rotated?metadata.width!:metadata.height!;
- const ratio=Math.min(1,MAX_WATERMARK_IMAGE_SIDE/Math.max(originalWidth,originalHeight)),width=Math.round(originalWidth*ratio),height=Math.round(originalHeight*ratio);
+ const ratio=Math.min(1,maxSide/Math.max(originalWidth,originalHeight)),width=Math.round(originalWidth*ratio),height=Math.round(originalHeight*ratio);
  const pad=Math.max(2,Math.round(Math.min(width,height)*0.03)),font=Math.max(1,Math.min(Math.min(width,height)*0.02,(width-2*pad)/(text.length*0.65)));
  // A small transparent strip avoids allocating a second full-size raster for large creator photos.
  const outline=Math.min(3,Math.max(0.75,font*0.09));
