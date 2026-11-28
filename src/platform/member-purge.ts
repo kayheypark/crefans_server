@@ -45,6 +45,7 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
   // 2026-11-23 user decision: AI request records (prompt + options) and AI photo reviews are kept 10 years but go with the account
   // (privacy policy 7조), together with those of guest trials this member linked by signing in (guest.claimed).
   const guests=(await tx.platformAuditLog.findMany({where:{action:'guest.claimed',entity_id:id},select:{metadata:true}})).map((r:any)=>r.metadata?.guest).filter((g:unknown):g is string=>typeof g==='string');
+  await tx.aiPhotoEditJob.deleteMany({where:{owner_id:{in:[id,...guests]}}});
   await tx.aiPhotoFailureDetail.deleteMany({where:{actor_id:{in:[id,...guests]}}});
   await tx.aiPhotoReview.deleteMany({where:{user_id:{in:[id,...guests]}}});
   // 2026-11-24: AI guide questions asked while signed in or from those linked trials go with the account too (guide-advisor.ts).

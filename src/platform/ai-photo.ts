@@ -1,3 +1,4 @@
+import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
 import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
 import {heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
@@ -268,6 +269,11 @@ export class AiPhotoService{
   const cropMeta={...meta};delete cropMeta.aiLibrary;
   return this.save(sub,cropped,{...cropMeta,aiGenerated:true,croppedFrom:input.sourceId});
  }
+ async startEditJob(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
+  if(!guest)await this.service.member(sub);
+  return beginPhotoJob(this.service.db,sub,input?.clientJobId,()=>this.edit(sub,input,mask,guest),new Date(),()=>this.limiter.limit('ai-photo:job-start:'+sub,12,600));
+ }
+ async editJobStatus(sub:string,id:unknown,guest=false){if(!guest)await this.service.member(sub);return photoJobStatus(this.service.db,sub,id);}
  async edit(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
   const mode=input?.mode??'general',selectedProvider='seedream',method=resolveAiPhotoMethod(input?.generationMethod,this.settings.model);
   const trace:AiFailureTrace={requestId:requestContext.getStore()?.requestId||randomUUID(),actorId:sub,selectedProvider,selectedModel:method?.model,selectedUnits:method?.units,sequence:0,stage:'validation',provider:'local'},started=Date.now();
@@ -443,6 +449,7 @@ export class AiPhotoController{
  @Post('review') review(@Req() req:any,@Body() body:any){return this.photos.review(req.user.sub,body);}
  @Get('quota') quota(@Req() req:any){return this.photos.quota(req.user.sub);}
  @Post('reset-ticket') useResetTicket(@Req() req:any){return this.photos.useResetTicket(req.user.sub);}
+ @Get('edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(req.user.sub,job);}
  @Post('edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
- edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return this.photos.edit(req.user.sub,body,mask);}
+ edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return body?.async==='true'?this.photos.startEditJob(req.user.sub,body,mask):this.photos.edit(req.user.sub,body,mask);}
 }

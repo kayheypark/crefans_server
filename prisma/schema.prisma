@@ -2495,3 +2495,17 @@ model AiResultShare {
   campaign String? @db.VarChar(40)
   @@map("ai_result_shares")
 }
+
+// Recovery receipt only: no source bytes, mask or prompt is stored here.
+model AiPhotoEditJob {
+ id String @id @db.VarChar(36)
+ owner_id String @db.VarChar(191)
+ status String @db.VarChar(16)
+ result Json?
+ error Json?
+ created_at DateTime @default(now())
+ expires_at DateTime
+ @@index([expires_at])
+ @@index([owner_id,created_at])
+ @@map("ai_photo_edit_jobs")
+}
