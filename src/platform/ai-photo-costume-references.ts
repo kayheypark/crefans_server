@@ -4,6 +4,13 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "b464fe": "christmas-santa-girl",
+ "299249": "christmas-santa",
+ "c85aca": "christmas-rudolph",
+ "38099f": "christmas-match-girl",
+ "799275": "christmas-jean-valjean",
+ "3324f9": "christmas-party",
+
  "d6a3c9": "chainsaw-denji",
  "1f03a5": "chainsaw-makima",
  "f02eb4": "chainsaw-aki",
@@ -495,11 +502,11 @@ export function costumeReferenceIds(value:unknown,kinds:string[],style:string):s
  if(new Set(canonical).size!==canonical.length)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
  return canonical;
 }
-// 2026-11-18 user decision: costumes from games and anime (every catalog category except 'general' / 기본) may carry copyright,
+// 2026-11-18 user decision: costumes from games and anime (excluding general basics and seasonal originals) may carry copyright,
 // so photos made with them cannot be used commercially — posts with them take no bean tips and stay fully public.
 // Categories follow the front catalog (lib/crefans/ai-photo-costumes.ts); the asset file prefix identifies the work.
 const GENERAL_COSTUME_ASSETS=new Set(['maid','sailor','gothic','mage','cyber','idol','cheer','beach','dongtan-knit','white-tube-set']);
-const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
+const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={christmas:'christmas',nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
 /** Catalog category of a costume ID; an asset with an unknown prefix counts as a franchise costume (never as 'general'). */
 export function costumeCategory(id:string):string|undefined{
  const canonical=canonicalId(id);if(!canonical)return undefined;const asset=COSTUME_ASSETS[canonical];
@@ -508,7 +515,7 @@ export function costumeCategory(id:string):string|undefined{
 }
 /** Metadata for a generated photo: set only when a franchise costume was used (first franchise category in selection order). */
 export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCostumeCategory:string}|null{
- for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
+ for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
  return null;
 }
 export async function readCostumeReference(id:string):Promise<Buffer>{
