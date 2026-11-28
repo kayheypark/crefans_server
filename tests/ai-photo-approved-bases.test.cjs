@@ -10,7 +10,7 @@ const pose = '바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.';
 const id = 'd63f76';
 const pixels = Buffer.from('approved test fixture');
 const digest = createHash('sha256').update(pixels).digest('hex');
-const entry = {costumeId:id, pose, storedWebpSha256:digest};
+const entry = {costumeId:id, pose, targetGender:'female', storedWebpSha256:digest};
 
 async function fixture(t, approved) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'crefans-approved-test-'));
@@ -38,14 +38,14 @@ test('Nest packages the approved catalog and content-addressed images', async ()
 test('returns only the intact approved image for a matching costume and entire pose line', async t => {
   const {assets, lookup} = await fixture(t, [entry]);
   const image = path.join(assets, digest + '.webp');
-  assert.equal(await lookup(id, pose), null);
+  assert.equal(await lookup(id, pose, true, 'female'), null);
   await fs.writeFile(image, pixels);
-  assert.deepEqual(await lookup(id, '의상을 변경해줘.\r\n ' + pose + ' '), pixels);
-  assert.equal(await lookup('abcdef', pose), null);
-  assert.equal(await lookup(id, pose + ' 추가 요청'), null);
-  assert.equal(await lookup(id, pose, false), null);
+  assert.deepEqual(await lookup(id, '의상을 변경해줘.\r\n ' + pose + ' ', true, 'female'), pixels);
+  assert.equal(await lookup('abcdef', pose, true, 'female'), null);
+  assert.equal(await lookup(id, pose + ' 추가 요청', true, 'female'), null);
+  assert.equal(await lookup(id, pose, false, 'female'), null);
   await fs.writeFile(image, 'modified');
-  assert.equal(await lookup(id, pose), null);
+  assert.equal(await lookup(id, pose, true, 'female'), null);
 });
 
 test('a costume-only choice selects only the original-pose entry', async t => {
@@ -54,11 +54,11 @@ test('a costume-only choice selects only the original-pose entry', async t => {
   const {assets, lookup} = await fixture(t, [entry, {...entry, pose:'', storedWebpSha256:originalDigest}]);
   await fs.writeFile(path.join(assets, digest + '.webp'), pixels);
   await fs.writeFile(path.join(assets, originalDigest + '.webp'), standing);
-  assert.deepEqual(await lookup(id, '의상만 변경해줘.', false), standing);
-  assert.deepEqual(await lookup(id, pose, false), standing);
-  assert.deepEqual(await lookup(id, pose, true), pixels);
-  assert.equal(await lookup(id, '다른 포즈', true), null);
-  assert.equal(await lookup(id, '', true), null);
+  assert.deepEqual(await lookup(id, '의상만 변경해줘.', false, 'female'), standing);
+  assert.deepEqual(await lookup(id, pose, false, 'female'), standing);
+  assert.deepEqual(await lookup(id, pose, true, 'female'), pixels);
+  assert.equal(await lookup(id, '다른 포즈', true, 'female'), null);
+  assert.equal(await lookup(id, '', true, 'female'), null);
 });
 
 test('files outside the approval list and ambiguous pose matches are ignored', async t => {
@@ -67,10 +67,35 @@ test('files outside the approval list and ambiguous pose matches are ignored', a
   const legacy = path.join(unapproved.assets, id + '-85db1f3d0a66442d-' + digest);
   await fs.mkdir(legacy);
   await fs.writeFile(path.join(legacy, 'base.webp'), pixels);
-  assert.equal(await unapproved.lookup(id, pose), null);
+  assert.equal(await unapproved.lookup(id, pose, true, 'female'), null);
 
   const otherPose = '벽에 기대어 서 있는 포즈로 바꿔줘.';
   const ambiguous = await fixture(t, [entry, {...entry, pose:otherPose}]);
   await fs.writeFile(path.join(ambiguous.assets, digest + '.webp'), pixels);
-  assert.equal(await ambiguous.lookup(id, [pose,otherPose].join('\n')), null);
+  assert.equal(await ambiguous.lookup(id, [pose,otherPose].join('\n'), true, 'female'), null);
+});
+
+test('gender mismatch, unknown gender and legacy untyped bases fall back; each gender keeps its own approval',async t=>{
+ const {assets,lookup}=await fixture(t,[entry,{...entry,targetGender:'male',storedWebpSha256:createHash('sha256').update('male base').digest('hex')}]);
+ await fs.writeFile(path.join(assets,digest+'.webp'),pixels);
+ const maleDigest=createHash('sha256').update('male base').digest('hex');await fs.writeFile(path.join(assets,maleDigest+'.webp'),'male base');
+ assert.deepEqual(await lookup(id,pose,true,'female'),pixels);
+ assert.equal((await lookup(id,pose,true,'male')).toString(),'male base');
+ for(const gender of [undefined,'both','invalid'])assert.equal(await lookup(id,pose,true,gender),null);
+ const femaleOnly=await fixture(t,[entry]);await fs.writeFile(path.join(femaleOnly.assets,digest+'.webp'),pixels);
+ assert.equal(await femaleOnly.lookup(id,pose,true,'male'),null);
+ const {targetGender,...legacy}=entry;const untyped=await fixture(t,[legacy]);
+ await fs.writeFile(path.join(untyped.assets,digest+'.webp'),pixels);
+ assert.equal(await untyped.lookup(id,pose,true,'male'),null);assert.equal(await untyped.lookup(id,pose,true,'female'),null);
+});
+
+test('real Beam registry never supplies its female base to a male or unspecified request',async()=>{
+ const {readCostumeCompositeBase}=require(builtModule);
+ const {readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
+ assert.ok(await readCostumeCompositeBase('ea4443','',false,'female'));
+ for(const gender of ['male',undefined]){
+  const base=await readCostumeCompositeBase('ea4443','',false,gender);assert.equal(base,null);
+  const references=base?[base]:[await readCostumeReference('ea4443',gender)];
+  assert.ok(references[0].length>0);assert.deepEqual(references[0],await readCostumeReference('ea4443',gender));
+ }
 });

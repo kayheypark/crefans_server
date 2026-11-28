@@ -4012,3 +4012,6 @@ API 702bd93 / front 0805847, deploy-dev.sh server/front 종료0·스모크 실�
 
 ## 2026-11-29 AI 글 작성 한쪽 빈칸 자동 채우기
 최신origin/prod 기반 fix/ai-caption-missing-field. AI로 내용 작성에서 제목/본문 한쪽만 입력했으면 확인창 없이 입력내용을서버에보내고빈쪽만채움, 기존입력은프론트/서버에서보존. 둘다있으면기존다듬기확인, 둘다비었으면기존새글생성. 공백만있는입력은빈칸, 오류시원문유지. 서버최종반환글대상안전검사/횟수제한유지. 프론트해당회귀2/2·typecheck exit0, 서버11/11·Nest빌드exit0. 프론트넓은검사는샘플/안내문구불일치·window.addEventListener대역오류로실패및잔여타이머종료, 전체통과로간주하지않음. 증거 .local/caption-missing-verification.json 및 caption-missing-*.log. 공급자대역검증이며실AI호출/개발·운영배포미실행. 다음: 사용자배포요청시dev통합/검증후운영선별승격(AI동영상운영제외). 미결정정책없음.
+
+## 2026-11-29 1차 모델 성별 일치·마네킹 폴백 구현
+사용자구조보완승인, origin/prod f624131기반fix/costume-base-gender. approvedBase에targetGender키, costume+pose+gender정확일치시만사용; 불일치/미지정/구형무성별항목은null→기존readCostumeReference(id,targetGender)경로. 실제요청targetGender전달, 기존빔ea4443여성형베이스를female로명시. 남성베이스신규승인/생성없음. 등록도구review.targetGender필수/성별별승인항목분리하여상대성별덮어쓰기방지. 여성정상선택·남성/무성별/구형거절·해시/포즈·승인필수/분리검사12/12, Nest빌드exit0. 이전남성/공용99개인벤토리로컴파일함수순회:99/99여성베이스선택없음/마네킹버퍼읽기통과. DB통합테스트기존빔요청명시female로조정했으나해당DB스위트미실행. 모든마네킹남성형전환이나99종실합성품질보장을뜻하지않음. 증거 .local/base-gender/{verification.json,build.log,tests.log}. 유료호출0/배포미실행. 다음배포요청시dev통합검증후운영선별승격, 전체남성실Seedream검증은별도호출예산합의필요.

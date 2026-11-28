@@ -425,7 +425,7 @@ export class AiPhotoService{
   const hasPose=kinds.includes('pose');
   const reviewTarget=canUseCompositeBase ? costumeReviewTarget(referenceIds[0],prompt,hasPose) : undefined;
   if(trace)trace.costumeReview=reviewTarget;
-  const compositeBase=reviewTarget ? await readCostumeCompositeBase(reviewTarget.costumeId,prompt,hasPose) : null;
+  const compositeBase=reviewTarget ? await readCostumeCompositeBase(reviewTarget.costumeId,prompt,hasPose,targetGender) : null;
   if(trace && compositeBase)trace.approvedCostumeSha256=createHash('sha256').update(compositeBase).digest('hex');
   const references = compositeBase ? [compositeBase] : await Promise.all(referenceIds.map(id=>readCostumeReference(id,targetGender)));
   for(const item of library){const bytes=await this.source(sub,item.id);try{references.push(await sharp(bytes,{limitInputPixels:40000000}).rotate().resize({width:MAX_SIDE,height:MAX_SIDE,fit:'inside',withoutEnlargement:true}).webp().toBuffer());}catch{reject(400,'INVALID_IMAGE','보관함 사진을 처리하지 못했어요.');}}

@@ -4,7 +4,7 @@
 // --approve REVIEW.json                       -> validates the base and two different face receipts before publication.
 // An explicit empty POSE ('') means the outfit-only studio prompt, preserving image 1's pose.
 // Review paths are relative to REVIEW.json. Copy each PNG's actual digest into its reviewed entry:
-// { "costumeId":"...", "pose":"...", "base":{"receipt":"base.png.json","sha256":"...","verdict":"pass","reason":"..."},
+// { "costumeId":"...", "pose":"...", "targetGender":"female", "base":{"receipt":"base.png.json","sha256":"...","verdict":"pass","reason":"..."},
 //   "faces":[{"receipt":"jiwoo.png.json","sha256":"...","verdict":"pass","reason":"..."},{...}] }
 // A pass records visual inspection of outfit, props and pose, and both original faces and backgrounds for fittings.
 // --candidate snapshots both verified input images. Archive the two fitting receipts/inputs/outputs with the review.
@@ -124,7 +124,8 @@ async function prepareFace(dir, sourceFile, settings = operator) {
 
 async function approve(reviewFile, settings = operator) {
   const review = await readJson(reviewFile);
-  const {costumeId, pose, faces} = review;
+  const {costumeId, pose, faces, targetGender} = review;
+  assert(['male','female'].includes(targetGender), 'Review must explicitly confirm the base and fittings targetGender');
   assert(Array.isArray(faces) && faces.length === 2, 'Two visually approved fittings are required');
   for (const entry of [review.base, ...faces]) {
     assert(entry?.verdict === 'pass' && typeof entry.reason === 'string' && entry.reason.trim() &&
@@ -145,7 +146,7 @@ async function approve(reviewFile, settings = operator) {
     outputs.add(face.receipt.sha256);
   }
 
-  const entry = {costumeId, pose:pose.trim(), storedWebpSha256:base.storedWebpSha256};
+  const entry = {costumeId, pose:pose.trim(), targetGender, storedWebpSha256:base.storedWebpSha256};
   const manifest = path.join(settings.catalog, 'approved.json');
   // A single writer prevents parallel operators from silently dropping one another's approvals.
   const lock = path.join(settings.catalog,'.approve-lock');
@@ -153,7 +154,7 @@ async function approve(reviewFile, settings = operator) {
   try {
     const entries = await readJson(manifest);
     assert(Array.isArray(entries), 'Expected an existing approval manifest');
-    const old = entries.findIndex(item => item.costumeId === costumeId && item.pose === entry.pose);
+    const old = entries.findIndex(item => item.costumeId === costumeId && item.pose === entry.pose && item.targetGender === targetGender);
     if (old < 0) entries.push(entry); else entries[old] = entry;
     await fs.writeFile(path.join(lock,'base.webp'),base.webp);
     await fs.rename(path.join(lock,'base.webp'),path.join(settings.catalog,entry.storedWebpSha256+'.webp'));
