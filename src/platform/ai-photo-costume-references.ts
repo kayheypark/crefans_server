@@ -34,6 +34,7 @@ const COSTUME_ASSETS:Record<string,string>={
  "190513": "cheer",
  "ab36e8": "beach",
  "ca7e53": "dongtan-knit",
+ "c09d74": "white-tube-set",
  "313a28": "nikke-rapi",
  "1947f3": "nikke-anis",
  "173f1e": "nikke-helm",
@@ -497,7 +498,7 @@ export function costumeReferenceIds(value:unknown,kinds:string[],style:string):s
 // 2026-11-18 user decision: costumes from games and anime (every catalog category except 'general' / 기본) may carry copyright,
 // so photos made with them cannot be used commercially — posts with them take no bean tips and stay fully public.
 // Categories follow the front catalog (lib/crefans/ai-photo-costumes.ts); the asset file prefix identifies the work.
-const GENERAL_COSTUME_ASSETS=new Set(['maid','sailor','gothic','mage','cyber','idol','cheer','beach','dongtan-knit']);
+const GENERAL_COSTUME_ASSETS=new Set(['maid','sailor','gothic','mage','cyber','idol','cheer','beach','dongtan-knit','white-tube-set']);
 const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
 /** Catalog category of a costume ID; an asset with an unknown prefix counts as a franchise costume (never as 'general'). */
 export function costumeCategory(id:string):string|undefined{
