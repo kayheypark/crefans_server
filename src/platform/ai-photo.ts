@@ -1,7 +1,7 @@
 import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
 import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
-import {heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
+import {deferHeartSettlement,heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
 import {paidPhotoCount} from './ai-shop';
 import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-usage';
 // Studio AI photo editor (2026-11-08 user request): outfit (masked), makeup, expression, pose or background edits of the creator's own uploaded photo.
@@ -432,7 +432,7 @@ export class AiPhotoService{
    // A blocked input or output still counts, so repeated unsafe requests use up the day.
    if(!settled)await finishPhotoUsage(this.service.db,usage,false,charged);
    throw error;
-  }finally{if(gameStarted){try{await closeHeartGame(this.service.db,sub,input.heartGameId);await settleHeartGame(this.service.db,sub,input.heartGameId);}catch{this.logger.warn({event:'ai-photo.heart_settlement_pending',requestId:aiFailureTrace.getStore()?.requestId});}}}
+  }finally{if(gameStarted){try{await closeHeartGame(this.service.db,sub,input.heartGameId);if(!deferHeartSettlement(settled,input))await settleHeartGame(this.service.db,sub,input.heartGameId);}catch{this.logger.warn({event:'ai-photo.heart_settlement_pending',requestId:aiFailureTrace.getStore()?.requestId});}}}
  }
 }
 

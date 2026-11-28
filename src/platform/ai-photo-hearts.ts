@@ -5,6 +5,7 @@ import {appendAudit} from './audit';
 import {isGuestId,guestHeartLock,grantGuestHeartReward,guestIpHashFromEnv,GUEST_HEART_SCORE,GUEST_HEART_REWARD} from './guest-policy';
 import {requestContext} from './request-context';
 export const AI_HEART_DAILY_CAP=100;
+export const deferHeartSettlement=(success:boolean,input:any)=>success&&(input?.deferGameSettlement===true||input?.deferGameSettlement==='true');
 export const heartConversion=(hearts:number)=>hearts>=100?{hearts:hearts%10,credits:Math.floor(hearts/10)}:{hearts,credits:0};
 export const heartBalance=async(db:any,user:string)=>await db.aiHeartWallet.findUnique({where:{user_id:user}})||{hearts:0,credits:0};
 // 2026-11-17: member row, not creators — non-creator members also use AI photo (see ai-photo-grants).
@@ -16,7 +17,7 @@ export async function closeHeartGame(db:any,user:string,id:unknown){if(typeof id
 export async function clickHeart(db:any,user:string,id:string,piece:unknown,eventId:unknown){
  if(!Number.isInteger(piece)||Number(piece)<0||Number(piece)>465||typeof eventId!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(eventId))reject(400,'INVALID_CLICK','잘못된 게임 입력이에요.');
  return db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);const g=await tx.aiHeartGame.findFirst({where:{id,user_id:user}});if(!g)reject(404,'GAME_NOT_FOUND','하트 게임을 찾지 못했어요.');const clicks=g.clicks as any[];if(clicks.some(c=>c.event===eventId))return{score:g.score};
- if(g.status!=='active'||!g.started_at||Date.now()-g.started_at.getTime()>300000||g.score>=30)return{score:g.score};
+ if(!['active','ended'].includes(g.status)||!g.started_at||Date.now()-g.started_at.getTime()>300000||g.score>=30)return{score:g.score};
  const n=Number(piece),age=Date.now()-g.started_at.getTime(),born=n<=5?0:(n-5)*650;
  if(n&& (age<born||age>born+8000||clicks.some(c=>c.piece===n)))reject(409,'INVALID_CLICK','이미 지나갔거나 선택한 항목이에요.');
  const delta=n&&(g.kinds as string[])[n-1]==='heart'?1:-1,score=Math.max(0,Math.min(30,g.score+delta));

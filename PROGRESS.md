@@ -3974,3 +3974,7 @@ API 702bd93 / front 0805847, deploy-dev.sh server/front 종료0·스모크 실�
 
 ### 산타 성별 정정 개발 배포 완료 — 2026-11-28
 개발 front 0303590 / API 80bfaf3. 배포 server/front 종료0·스모크 실패0·마지막 성공SHA 일치. 프론트 관련11/11·타입 검사, 서버2/2·build, 등록기686항목 보존 확인. 실행 API에서 산타걸 female허용/male거절·산타할아버지 양쪽 참조 읽기 확인. www-dev /design-system 실제 배포 컴포넌트에서 여성6종·남성5종, 산타걸 선택→남성 전환 시 제외/해제→여성 복귀 시 미선택, 산타할아버지 여성선택→남성 전환 시 선택 유지 확인. 예시 데이터 검증이며 유료 생성/회원생성API는 미실행. 운영 미배포. 명령/시각/커밋/상태/한계는 .local/santa-gender/verification.json. 다음 필수 작업 없음, 기록 커밋은 로컬 보존.
+
+## 2026-11-28 사진 완료 후 하트 한 판 지속
+요청: 사진 완성 시 게임 도중 화면 전환 금지. 새 클라이언트 deferGameSettlement=true만 성공 생성 정산을 finish까지 유예. 종료 상태 ended를 사진 생성 종료/클릭 가능으로 사용하되 settled는 입력 불가, 기존5분/465종/출현/중복/소유자/서버점수/상한 그대로. 실패·기존클라이언트는 자동정산 유지. 다음게임 시작 시 미정산 ended 정산 복구 유지. DB스키마 변경 없음. 합격: ended 클릭·settled/기한/중복/다른소유 거절, 기존 정산 보존, 빌드·개발 배포. 실제 이용권 지급/실공급자 호출 제외.
+공식검토2026-11-28: OWASP Input Validation Cheat Sheet(https://github.com/OWASP/CheatSheetSeries/blob/master/cheatsheets/Input_Validation_Cheat_Sheet.md) 서버검증 유지 원칙 적용. 보상금액/상한 정책은 변경하지 않음. 제어 DB대역 ended/settled/소유/시간/중복 2개 검사 통과, Nest 빌드 통과. 실제 DB/공급사/이용권 지급 미실행.
