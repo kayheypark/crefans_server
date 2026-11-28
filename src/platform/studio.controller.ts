@@ -23,6 +23,7 @@ export class PlatformStudioController {
  // 2026-11-18 funnel: a new post published right away is counted; edits, drafts and schedules are not.
  @Post('content') async saveContent(@Body() b:any,@Req() r:any){const saved=await this.studio.saveContent(r.user.sub,b);if(b?.status==='published'&&!b?.id)await recordFunnelStep(this.studio.db,'post_published_member');return saved;}
  // 2026-11-24: the guest trial's 'AI로 내용 작성' for signed-in members (guest-caption.ts memberCaption). Not a trial funnel step.
+ @Post('ai-photo/translate') translate(@Body() b:any,@Req() r:any){return this.captions.memberTranslate(r.user.sub,b);}
  @Post('content/caption') caption(@Body() b:any,@Req() r:any){return this.captions.memberCaption(r.user.sub,b);}
  @Put('content/:id/visibility') contentVisibility(@Param('id') id:string,@Body() body:any,@Req() r:any){return this.studio.setContentVisibility(r.user.sub,id,body);}
  @Post('content/:id/delete') deleteContent(@Param('id') id:string,@Body() body:any,@Req() r:any){return this.studio.deleteContent(r.user.sub,id,body);}

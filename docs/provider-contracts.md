@@ -128,3 +128,11 @@ Chrome 실제 서비스에서 합성 회원 로그인→출금 검토→오답 P
 
 NHN KCP 휴대폰 본인확인 V2 (2026-11-26 확인). KCP 관리자의 부가서비스 → 휴대폰본인확인에서 신규 연동방식(V2)을 켜고 인증결과 URL에 checkout-service.prod.iamport.co를 등록한다. 포트원에 등록한 본인인증 채널 키를 devbox에서는 PORTONE_DEV_KCP_IDENTITY_CHANNEL_KEY, 운영에서는 PORTONE_KCP_IDENTITY_CHANNEL_KEY로 지정한다. 기존 환경별 포트원 상점과 서버 인증키를 사용한다. KCP 요청번호는 영숫자 35자리이며 결과 조회의 채널 키, KCP_V2, TEST/LIVE, VERIFIED를 확인한다. 실제 계약 승인·채널 개통은 별도 확인이 필요하다.
 근거: https://developers.portone.io/opi/ko/integration/pg/v2/kcp-v2-identity-verification?v=v2
+
+## 2026-11-28 커스텀 프롬프트 도구
+
+구현: `src/platform/guest-caption.ts`의 memberTranslate/guestTranslate. 기존 OpenAI 키·모델 설정과 회원/체험자·IP·전체 글 도우미 제한을 공유한다. 이미지 생성 이용권을 변경하지 않는다. 입력은 문장(2,000자)·목표 언어(ja/zh/ko/en)만 전송하며 사진·계정 ID·IP를 모델 입력에 넣지 않는다. 입력 JSON은 번역 대상 데이터로 분리하고 지시로 취급하지 않는다. Responses API 구조화 출력(JSON schema, strict)·store:false·15초 제한·기존 입출력 moderation을 사용한다. 실패/불완전/과다 길이 출력은 성공으로 꾸미거나 원문을 잘라 대체하지 않는다. 중국어 기본은 간체다. 실공급자 호출은 별도 검증이며 대역 통과로 번역 품질을 보장하지 않는다.
+
+회원 보관은 `ai-photo-prompts.ts`, platform_settings의 인증 회원별 `photo-prompts:<sub>` 키에만 저장한다. 이름 60자·문장 2,000자·100개는 JSON 한 행의 자원 사용을 제한하는 기술적 상한이다. 인증 주체는 쿠키 guard에서 결정하며 입력의 회원 ID는 사용하지 않는다. 수정·삭제는 본인 목록의 항목만 허용하고 트랜잭션 행 잠금으로 동시 저장을 보존한다. 명시적 삭제는 해당 항목 제거, 계정 파기는 기존 member-purge 범위에 키 삭제를 포함한다. 새 DB 테이블이나 운영 migration은 없다. 보관 자체는 공급사 호출/게시/운영 알림을 만들지 않는다.
+
+근거 확인일 2026-11-28: [OWASP 권한 검사](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)는 요청별 권한 검사와 기본 거부를 권장한다. UI의 회원 전용 안내를 서버 권한 검사의 대체로 사용하지 않는다. [OpenAI 구조화 출력](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)과 [데이터 보관](https://developers.openai.com/api/docs/guides/your-data)은 형식 제한 및 store:false와 남용 감시 보관을 구분하므로 공급사 무보관을 주장하지 않는다. [개인정보 보호법 제28조의8](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334953)의 국외 이전 안내 항목과 기존 처리방침을 대조해 언어 변환의 실제 전송 목적·항목을 18항에 명시했다. 2027-03-09 시행 예정 검색 결과를 현행 근거로 적용하지 않았다. 이 기술 문서는 사업자의 계약·법률 검토나 실공급자 검증을 대신하지 않는다.

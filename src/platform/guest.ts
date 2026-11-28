@@ -135,6 +135,7 @@ export class GuestController{
  @Post('ai-photo/review') review(@Req() req:any,@Body() body:any){return this.photos.guestReview(this.guests.require(req),body);}
  @Post('content') async content(@Req() req:any,@Body() body:any){const id=this.guests.require(req);await this.guests.guard('post',id);const saved=await this.studio.saveContent(id,body,{guest:true});await recordFunnelStep(this.studio.db,'post_published_guest');return saved;}
  // Writes the empty title/body at publish time; the visitor confirms before posting (2026-11-16).
+ @Post('ai-photo/translate') translate(@Req() req:any,@Body() body:any){return this.captions.guestTranslate(this.guests.require(req),body,this.guests.ipHash());}
  @Post('content/caption') async caption(@Req() req:any,@Body() body:any){const result=await this.captions.caption(this.guests.require(req),body,this.guests.ipHash());await recordFunnelStep(this.studio.db,'caption_written');return result;}
  // 2026-11-16 user decision: the signed-out author may edit only the title and body of their own post; deleting stays unavailable.
  // Declared after content/caption so that literal route wins.

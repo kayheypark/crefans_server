@@ -41,7 +41,7 @@ export async function purgeMember(tx:any,id:string,email:string,now=new Date()){
    await tx.media.update({where:{id:m.id},data:{metadata}});
   }
   await tx.media.updateMany({where:{user_sub:id,origin_guest_trial:{not:null}},data:{origin_guest_trial:null}});
-  await tx.platformSetting.deleteMany({where:{key:`ai-photo-source:${id}`}}); // 2026-11-22: remembered edit-target library photo
+  await tx.platformSetting.deleteMany({where:{key:{in:[`ai-photo-source:${id}`,`photo-prompts:${id}`]}}}); // Remembered edit-target photo and the member's saved prompts.
   // 2026-11-23 user decision: AI request records (prompt + options) and AI photo reviews are kept 10 years but go with the account
   // (privacy policy 7조), together with those of guest trials this member linked by signing in (guest.claimed).
   const guests=(await tx.platformAuditLog.findMany({where:{action:'guest.claimed',entity_id:id},select:{metadata:true}})).map((r:any)=>r.metadata?.guest).filter((g:unknown):g is string=>typeof g==='string');
