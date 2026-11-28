@@ -15,10 +15,10 @@ const outfit = '의상 참조 사진 1의 코디를 적용해줘.';
 const writeJson = (file,value) => fs.writeFile(file,JSON.stringify(value));
 const readJson = async file => JSON.parse(await fs.readFile(file,'utf8'));
 
-async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.') {
+async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바꿔줘.',targetGender) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'costume-review-'));
   t.after(()=>fs.rm(dir,{recursive:true,force:true}));
-  const settings = {sources:new Map(), candidates:path.join(dir,'candidates'), catalog:path.join(dir,'catalog')};
+  const settings = {targetGender,sources:new Map(), candidates:path.join(dir,'candidates'), catalog:path.join(dir,'catalog')};
   await fs.mkdir(settings.catalog);
   const manifest = path.join(settings.catalog, 'approved.json');
   await writeJson(manifest,[]);
@@ -28,7 +28,7 @@ async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바�
     const bytes = await sharp({create:{width:8,height:8,channels:3,background:{r:20+index*20,g:20,b:200}}}).png().toBuffer();
     images[name]=path.join(dir,name+'.png');
     await fs.writeFile(images[name],bytes);
-    if (['base','jiwoo','moka'].includes(name)) settings.sources.set(hash(bytes),name);
+    if (['base','jiwoo','moka'].includes(name)) settings.sources.set(hash(bytes),targetGender==='male'?{base:'male-base',jiwoo:'male-one',moka:'male-two'}[name]:name);
   }
   const garment = path.join(dir,'mannequin.webp');
   await fs.writeFile(garment,await readCostumeReference(costumeId));
@@ -40,7 +40,7 @@ async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바�
     return {receipt:path.basename(file),sha256,verdict:'pass',reason:'Synthetic test fixture reviewed'};
   }
   const kinds = pose ? ['outfit','pose'] : ['outfit'];
-  const basePrompt = aiPhotoPrompt(pose?'combined':'outfit','cosplay',[outfit,pose].filter(Boolean).join('\n'),kinds,undefined,1,false,false);
+  const basePrompt = aiPhotoPrompt(pose?'combined':'outfit','cosplay',[outfit,pose].filter(Boolean).join('\n'),kinds,targetGender,1,false,false);
   const base = await receipt('base-output',images.base,garment,basePrompt);
   const candidate = await saveCandidate(path.join(dir,base.receipt),costumeId,pose,settings);
   const faces = [];
@@ -50,7 +50,7 @@ async function fixture(t,pose='바닥에 편하게 앉아 쉬는 포즈로 바�
     faces.push(await receipt(name+'-output',...prepared.references,prepared.prompt));
   }
   const reviewFile=path.join(dir,'review.json');
-  const review={costumeId,pose,targetGender:'female',base,faces};
+  const review={costumeId,pose,targetGender:targetGender||'female',base,faces};
   await writeJson(reviewFile,review);
   return {dir,settings,manifest,images,review,reviewFile,candidate,garment};
 }
@@ -136,4 +136,19 @@ test('approval requires explicit reviewed gender and cannot replace the opposite
  const male={costumeId,pose:f.review.pose,targetGender:'male',storedWebpSha256:'a'.repeat(64)};
  await writeJson(f.manifest,[male]);await approve(f.reviewFile,f.settings);
  const entries=await readJson(f.manifest);assert.equal(entries.length,2);assert.deepEqual(entries[0],male);assert.equal(entries[1].targetGender,'female');
+});
+
+test('male candidates use male studio prompts, two male sources and a male registry entry',async t=>{
+ const f=await fixture(t,'','male');
+ const entry=await approve(f.reviewFile,f.settings);assert.equal(entry.targetGender,'male');
+ assert.equal((await readJson(path.join(f.candidate,'selection.json'))).targetGender,'male');
+ const prepared=await prepareFace(f.candidate,f.images.jiwoo,f.settings);assert.match(prepared.prompt,/an adult man/);
+ f.settings.sources.set(hash(await fs.readFile(f.images.jiwoo)),'jiwoo');
+ await assert.rejects(approve(f.reviewFile,f.settings),/approved face-test/);
+});
+
+test('a female-source review cannot be relabeled as male approval',async t=>{
+ const f=await fixture(t,'');f.review.targetGender='male';await writeJson(f.reviewFile,f.review);
+ await assert.rejects(approve(f.reviewFile,f.settings),/male studio prompt|approved base model/);
+ assert.deepEqual(await readJson(f.manifest),[]);
 });
