@@ -1,3 +1,12 @@
+## 2026-11-28 Seedream 공통 실사·고해상도 개발 반영
+
+- 사용자 요청: 실사 보강 항상 적용·샘플1728×3072급 출력·개발배포. 공통PHOTO_REALISM_RULE 첫요청/재시도 모두 포함, 코스어 강제스튜디오광 삭제. 명시요청된 광택/화장/조명/소재는 유지. 9:16 1728×3072 등 고정비율 가로세로2배, 원본비율 목표5308416px·긴변4096상한. 회원 일반저장은 resize없으나 비회원 워터마크는2560상한이라 AI전용사이트워터마크만4096으로 상향. 회원 게시물 워터마크 기본2560상한은 보존.
+- 합격: 모든편집종류/재시도 공통규칙 포함·고정비율5개/원본세로가로상한, 빌드/관련검사 통과, 개발 배포소스일치·운영불변. 기준 prod56ae24d. 다음: 검사/개발 통합배포.
+- 근거11/28: BytePlus Seedream5.5/Images API 공식페이지 https://docs.byteplus.com/en/docs/modelark/seedream-5-5 및 https://docs.byteplus.com/en/docs/modelark/image-generation-api (조회본문 JS제한). 실제 Seedream5.5 직접시험1728×3072 HTTP200/PNG크기·SHA검증은 이전기록. 서비스API 실공급자 품질검증과 구분.
+## 2026-11-28 앱전환 중 사진 생성 연결 유실 복구
+- 현재 동기긴POST라 모바일suspend/연결취소 후 결과복구불가. 개발최근2h 집계 공급사timeout0/connection0·proxy context canceled6 (개별이탈과인과확정아님). 기존생성흐름을async영수증접수/소유자조회로분리, 입력/마스크는메모리로만진행·결과/오류영수증24h보관후정리. 동기API호환유지·쿼터/안전검사는기존edit내부그대로. clientJobId유일제약으로중복호출방지, 회원/비회원404격리, 파기시제거.
+- 합격: 접수응답유실/동시재요청1회생성·끊긴연결조회결과·타소유자/잘못된ID거부·프로세스중단자동재생성0, 빌드·개발DBmigration·런타임증거. 원본브라우저강제종료완전자동복구/서버재시작큐재실행은지원아님. 다음:검사/개발통합·배포. 근거11/28 WebKit background suspension https://webkit.org/blog/8970/how-web-content-can-affect-power-usage/ 및 Chrome lifecycle https://developer.chrome.com/docs/web-platform/page-lifecycle-api , OWASP API1 https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ .
+
 ## 2026-11-28 단순 번역의 별도 안전검사 제거·개발 전용 진행
 
 - 사용자 명시 지시: 자연어 언어 변경에서는 안전검사를 하지 않음. 기준 origin/prod e9e2245, fix/translation-only. 회원/비회원 translate 경로의 입력/출력 moderation 호출2곳만 제거. 사진 생성·caption 작성/다듬기는 그대로.
@@ -10,6 +19,16 @@
 - aiPhotoPrompt KINDS.pose/COMBINED.pose를 명시 요청 시만 포즈 변경으로 수정. 최종 요청범위 규칙으로 미지정 자세/팔다리/카메라/구도/조명/배경 유지, 물체 제거는 가려진 국소 영역 복원과 필요한 손가락 보정만 지시. 프론트 저장 유실 수정은 별도 프론트 작업트리.
 - 검증 결과: build 종료0, 새 범위/기존 해부학4건 통과, 기존 격리 MySQL+공급사 대역 AI편집63건 통과. 기존 테스트의 Pose: adjust 문자열 단언1곳만 조건부 문구로 갱신. 운영 기준 컴파일 모듈은 무조건 자세 변경 지시 부재 검사의 대조 입력에서 종료1로 실패(기존 문제 확인). 프론트2건은 직전 결과a1이 새source이며 이전 포즈/의상 프리셋 지시가 제거됨을 확인.
 - 증거 `.local/result-fix/verification.json`. 실제 사용자 입력 이미지/공급사 결과로 자세 보존 품질 검증은 미실행이며 생성모델 변동성은 남음. 다음: 운영 배포 요청 시 프론트와 함께 반영. 운영 미배포.
+
+## 2026-11-26 searchIndexable 운영 배포
+
+- API 566c818 운영 배포(06:27Z, 뒷정리 정상). 프론트 60ad399 함께 배포. 운영 /api/v1/posts 20건에 searchIndexable 확인. 체험 게시물 색인은 처리방침 17항에 검색엔진 노출 언급이 없는 상태로 사용자 지시에 따라 배포(문구는 사용자 판단).
+- 운영 /opt 에 오래된 백업 폴더가 남아 있음: api-facesrc-20261122·api-successip-20261121(DB 덤프 32M·29M 포함), admin·front 이전 폴더 등. 원인 미조사, 삭제는 후보 확인·승인 후.
+
+## 2026-11-26 게시물 searchIndexable
+
+- Post 응답에 `searchIndexable` 추가(`src/platform/search-index-policy.ts`): 게시됨·공개·멤버십 아님·민감 아님·민감 사진 없음 + 작성자 검색 허용(크리에이터는 활성). 비회원 체험 게시물은 사용자 지시로 true. 프론트가 사진·글 길이·익명 열람을 더해 색인 결정.
+- 검증: build·tsc 0, `tests/search-index-policy.test.cjs` 3/3, 대조(게스트 분기를 항상 true로 → 실패). `test:openapi` 실패 3건(작업 수 334≠332 등)은 수정 전 dev에서도 동일. DB 통합 테스트는 미실행. dev 00596aa 개발서버 API에서 필드 확인. 운영 배포 미실시(프론트보다 먼저 배포해야 함).
 
 ## 2026-11-28 프롬프트 언어 변환·회원 프롬프트 보관 구현·로컬 검증
 
@@ -86,14 +105,6 @@
 
 - 내 계정 quota에 ownedTickets 필드 추가. 미사용 구매·지급 및 보상 이용권 합계. 일일 무료 횟수 제외. 편집 가능 여부와 독립적으로 제공. API 빌드 및 AI 사진 테스트 63건 통과.
 
-## 2026-11-24 22:37 KST 운영 배포 확인
-
-- portone-shop-20261124 acf9b77 배포 종료 0. API·worker 교체, 공개 상품 6개 중 10회권만 포트원 카드 가능. 운영 컨테이너에서 상점 지정 조회 인증 확인. 2,200원 1회 승인받았으며 구매자 로그인 대기. 실거래 미실행.
-
-## 2026-11-24 KG이니시스 실연동 출시 준비
-
-- 운영 인증 대조 확인(401 UNAUTHORIZED / 정상 키 404 PAYMENT_NOT_FOUND). 거래조회, 금액 사전등록, 환불과 기존 주문 분기를 구현했다. 포트원 대역 및 격리 DB AI 상점 회귀 11/11. 승인된 단건 상품 10회 2,200원. 실제 승인 대기.
-
 ## 2026-11-24 포트원 운영 서버 키 발급
 
 - 운영 서버용 V2 Secret 발급 목록과 만료일 2027-11-24 확인. 운영 runtime.env에 PORTONE_API_SECRET를 저장하고 저장값 일치를 확인했다. 실행 컨테이너 재배포와 실결제 승인은 미실행.
@@ -118,6 +129,20 @@
 - `scripts/inicis-inquiry-check.cjs` 추가. 환경변수로 받은 MID·INIAPI Key·서버 IPv4와 기존 TID로 INIAPI v2 거래조회만 실행한다. 상점·거래 일치 및 최종 상태를 확인하고 개인·카드정보나 응답 본문은 출력하지 않는다. 공개 테스트 MID/거래는 [이니시스 TLS 테스트 가이드](https://manual.inicis.com/download/TLS12_test_manual.pdf)의 기취소 거래 예제를 사용했다.
 - 검증(22:06 KST): `node --check scripts/inicis-inquiry-check.cjs` 0, 로컬 및 devbox의 공개 테스트 TID 거래조회 `CANCEL` (0), 설정 누락 및 잘못된 서명 `ER0400` 거절. INIpay PRO JS TLS 검증 성공/HTTP 200. 크레팬스 상점의 실제 승인·환불·결제창, 고객 결제 전환은 미완료.
 - 다음: 가계약 안내 또는 가맹점 관리자에서 카드 일시불 허용 상품과 연동 방식(PRO/웹표준), 해당 키 발급 위치, 허용 판매 범위를 확인한다. 실제 키는 보안 설정에만 넣는다. 이후 결제 승인·확인·환불을 주문 원장과 연결하고 기존 PG 주문의 조회·취소 경로를 보존한다.
+
+## 2026-11-24 KG이니시스 실연동 출시 준비
+
+- 운영 인증 대조 확인(401 UNAUTHORIZED / 정상 키 404 PAYMENT_NOT_FOUND). 거래조회, 금액 사전등록, 환불과 기존 주문 분기를 구현했다. 포트원 대역 및 격리 DB AI 상점 회귀 11/11. 승인된 단건 상품 10회 2,200원. 실제 승인 대기.
+
+## 2026-11-24 체인소맨 공식 등재 21종 제작·검수
+
+- 사용자가 63회 상한을 승인했다. 그 산정에 사용한 [TV판](https://www.chainsawman.dog/tvseries/character/)·[극장판 레제편](https://chainsawman.dog/movie_reze/character/) 공식 등재분을 기준으로 덴지와 변신형을 각각 분리해 21종을 연결했다. 20개 마네킹 WebP를 ImageGen으로 신규 제작하고 기존 덴지 카드와 분류 배너를 재사용했다. 포치타·악마·변신형은 얼굴이 보이는 착용형 코스튬으로 디자인했다. 별도 신규 포즈·배경은 추가하지 않았다.
+- 기존 니케 절차로 Seedream 5.5 `dola-seedream-5-5-261028` 1024×1280, 가상 성인 원본과 참조 2장을 순서대로 사용했다. 바닥 착석 베이스 21회, 검수 후보 17종의 얼굴 34회, 원본 자세 유지 비교 8회로 총 63회. 출력 및 해시 검증 57장, 공급사 저작권 제한 가능성 차단 5회, 응답 전송 중 잘림 1회. 실제 청구서는 확인하지 않았다. 호출 마커·영수증·육안 판정은 서버 작업본 `.local/chainsaw-fit/`에 보관한다.
+- 원본 자세 유지 경로에서 빔(`ea4443`) 1종이 두 얼굴 검수를 통과해 착용 베이스를 등록했다. 지우의 눈매와 숲 배경, 모카의 눈매와 밝은 배경에 같은 상어 후드·집업이 적용됐다. 나머지 20종과 빔 착석 조합은 차단·응답 누락·얼굴/배경/의상 품질 이유로 착용 베이스 등록을 보류했다. 기능 브랜치 기준이며 운영 배포는 미실행이다.
+- 서버 기준 `eaf3f45`, macOS/Node v22.7.0, 2026-11-24 KST. `npm run build` 종료 0. 등록기·검수 단위 테스트 7/7. `CREFANS_E2E=true node --test --test-concurrency=1 --test-name-pattern='approved Beam wear reference|approved composite uses|outfit-only composite' tests/platform-ai-photo.test.cjs` 3/3, 로컬 격리 DB 및 공급사 대역. 실제 빌드 레지스트리에서 빔 WebP가 두 번째 이미지로 전달됐고 포즈 편집 시 그 베이스를 선택하지 않는 대조 검사도 통과했다. 빔 착용 WebP SHA-256 `37343439db9e9415d7460cbe0c16d6908c036384057098941a7745aa6bacd1d7`. 제공 명단 밖 입력은 실행기가 호출 전에 종료 1로 거부했다.
+
+
+- 개발 배포 요청에 따라 `origin/dev`에 의상 패치만 옮겼다. 기존 개발 커밋과 진행 기록을 보존한다.
 
 ## 2026-11-24 재가입으로 이용 제한 회피 차단 (feat/rejoin-withdrawn) — dev까지, 운영·devbox 배포 안 함
 
@@ -3778,6 +3803,41 @@
 ### 2026-11-20 16:5x 콘솔 히스토리 화면 오류 수정 운영 배포 (api editkinds-20261120)
 - 사용자 제보: 운영 콘솔 히스토리에서 "화면을 불러오지 못했어요". 감사로그상 상세 API는 정상(admin.ai_trial_viewed 7회), 운영 요청 기록 options 형식을 값 없이 집계해 보니 editKinds가 문자열(JSON) → 콘솔 .join 오류. 서버에서 배열로 변환(list()). 테스트에 문자열 editKinds 추가, 되돌리면 실패 확인. dev c9dcc51, prod 1e334bb. 점검 health·try 200, replay-session 무쿠키 401, 복구본 /Users/ethan/crefans-recovery/20261120/editkinds-20261120-api 검증 OK. 콘솔 화면 재확인은 사용자 몫.
 
+## 2026-11-24 회원 보관함 원본 동영상 운영자 열람
+- 2026-11-24 04:02:14 KST, macOS 15.2 / Node 22.7.0, origin/dev 82978ec 기반 feat/library-source-video, 미커밋. 새 보관 사진 저장 때 본인의 업로드 영상에만 양방향 연결. 사진 재저장 시 원본 연결 유지. 회원 보관함 삭제 후에도 기존 콘솔 사진 보관 규칙에 따라 연결 영상 유지, 계정 정보 파기 시 보호 표시 제거 후 기존 미디어 정리 대상으로 복귀. 스키마 변경 없음.
+- 콘솔의 원본 영상은 `admin/members/:id/ai-library/:photoId/source-video`에서 members.view 및 회원·사진·영상 연결을 매 요청 검사. 비공개 no-store, 감사 admin.member_ai_media_viewed, Range 전송. OpenAPI에 저장·목록·미디어 계약 반영. 권한 근거 2026-11-24 [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- npm run build 및 git diff --check 종료 0. `CREFANS_E2E=true node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-jobs.test.cjs tests/platform-openapi.test.cjs` 종료 0, 27/27. 본인 연결·재시도, 비로그인 401·권한 없음 403·다른 회원/미연결 404, 로컬 파일 Range 206, 관리 스토리지 대역 Range 206·잘못된 다중 Range 416, 감사·소프트 삭제·파기 후 정리 확인. 초기 개발 DB에는 guide_advisor_logs가 없었고 공유 생성 클라이언트에 released_email이 없어 테스트 후크가 실패했으며, 격리 E2E DB 및 동일 스키마에서 생성한 클라이언트로 다시 실행해 통과. 로그 .local/library-source-video-tests.log. 실제 S3·변환 워커·운영 배포 미실행.
+
+## 2026-11-24 단독 동영상 보관 지원
+- 2026-11-24 04:08 KST, 기준 82978ec, feat/library-source-video의 기존 원본 연동에 미커밋 추가. ai-photo-library.ts에서 category=video에 본인 업로드 영상 저장·검색·제목 수정·보관 해제. 사진 목록 및 AI 합성 참조는 이미지 전용. admin-member-ai.ts에서 기존 members.view 및 감사가 적용되는 영상 경로로 단독 영상도 재생. 사진 파생 원본과 단독 보관은 별도 유형이며 기존 미디어 보존·파기 규칙 사용. 스키마 변경 없음.
+- macOS 15.2 / Node 22.7.0. npm run build와 git diff --check 종료 0. CREFANS_E2E=true node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-jobs.test.cjs tests/platform-openapi.test.cjs 종료 0, 격리 루프백 DB 28/28. 단독 영상 저장/회원별 제한/별도 목록/AI 사진 참조 거부/운영자 403/소프트 삭제 후 열람 확인. .local/library-upload-options-tests.log. 실제 S3·운영 미배포.
+
+- 2026-11-24 08:28 KST, 최신 origin/dev 기준 통합. 서버 빌드 및 격리 DB·OpenAPI 테스트 28개 통과. git diff --cached --check 통과.
+
+- 2026-11-24 08:30 KST 개발 배포 완료. GitLab dev 및 devbox 마지막 성공 SHA 5d390f4. devbox deploy-dev.sh all 로그 deploy-logs/20261124-083021.log 실패 0, 개발 서버에서 원격 확인 종료 0. 개발 HTTPS API health 200. 로컬 격리 API·DB·OpenAPI 28/28. 개발 미디어 저장소 실로그인 업로드는 미실행. 운영 배포 없음.
+
+## 2026-11-24 보관함 미디어를 게시물 임시저장에 사용
+- 기준 5d390f4. 보관함 응답에 기존 게시물과 같은 의상 제한 플래그 franchiseCostume을 전달. 미디어 소유권 및 게시물 저장의 서버 검사는 기존 경로 사용.
+- macOS 15.2 / Node 22.7.0. npm run build, git diff --check, CREFANS_E2E=true node --test tests/platform-member-ai-history.test.cjs 종료 0(8/8). 격리 DB에서 본인 사진·동영상 기존 ID와 순서, 의상 플래그, 타 회원 ID 거부 403 확인.
+
+- 2026-11-24 09:06:38 KST 개발 API 5832c2c 및 프론트 c7bf607 적용. devbox deploy-dev.sh all 종료 0, 스모크 실패 0·API health 200·마이그레이션 대기 없음. 로그 deploy-logs/20261124-090401.log. 개발 실계정 게시 및 운영 배포 없음.
+
+## 2026-11-24 사용자·운영자 보관함 서버 생성 JPEG
+- 기준 5832c2c. 완료 영상에서 FFmpeg로 초반 실제 장면 JPEG 생성. 기존에 올라간 로컬·관리 S3 영상에도 생성 요청 시 적용. 회원은 본인 영상만 접근, 콘솔은 members.view와 회원-영상 연결 검증 후 반환. private no-store·기존 운영자 감사. 영상 앞 16MiB·작업 8초·동시 4건·256KiB 결과 한도, 단기 메모리 재사용. DB 스키마·동영상 객체 변경 없음. 공식 근거 2026-11-24 FFmpeg Filters 문서(https://www.ffmpeg.org/ffmpeg-filters.html)와 OWASP Authorization(https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- macOS 15.2 / Node 22.7.0 npm run build와 git diff --check 종료 0. 격리 DB, tests/platform-member-ai-history.test.cjs 및 tests/platform-openapi.test.cjs E2E 24/24 종료 0. 개발 API 이미지 FFmpeg 5.1.9를 표준 입력으로 이용해 기존 저장 MP4에서 360×203 JPEG 추출. 본인·운영자 200과 동일 바이트, 무세션 401·다른 회원 404·권한 없는 운영자 403 확인. 실 S3는 미검증.
+
+- 2026-11-24 09:28:41 KST 개발 bd7689b 적용. devbox deploy-dev.sh all 종료 0·실패 0, deploy-logs/20261124-092442.log. 개발 HTTPS의 실제 기존 신고 영상에서 회원 인증 후 private JPEG HTTP 200, 5,777 bytes. 응답 파일·계정 정보 미기록. 실 S3 미검증. 운영 미배포.
+
+## 2026-11-24 내 보관함 전용 미디어 접근 권한
+- 서버 기준 bd7689b. 종전 미게시 미디어는 세션/공개 참조 권한 필요, 보관함이 일반 /file과 주소를 공유해 같은 미디어를 공개 게시한 경우 이전 주소가 공개 접근 경로가 됨. 보관함 응답은 소유자 전용 /library-file로 변경. 회원 토큰의 인증된 sub와 DB user_sub, active, 처리 상태 검사. 소프트 삭제 후 전용 주소 차단. 전송은 기존 private no-store 경로 공유. 공개 게시물과 운영 콘솔(운영 세션, members.view, 대상 회원 매칭, 감사)은 각각 기존 접근 규칙. DB 스키마 변경 없음. 근거 2026-11-24 확인 [OWASP API1:2023](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/).
+- macOS 15.2 / Node 22.7.0, npm run build·git diff --check 종료 0. CREFANS_E2E=true, 격리 루프백 DB에서 node --test --test-concurrency=1 tests/platform-member-ai-history.test.cjs tests/platform-openapi.test.cjs 25/25 종료 0(동영상 썸네일은 개발 FFmpeg에 합성 샘플 전달). 무세션·다른 사용자·권한 없는 운영자 거부, 소유자 200/206·권한 운영자 200, 공개 게시물 200과 보관함 링크 제한, 소프트 삭제 후 상태 확인. 초기 실패는 공개 게시물 픽스처 필수 필드·OpenAPI 카운트·FFmpeg 경로 보완 후 통과. 프론트 CREFANS_SERVER_DIR 지정 npm run check:docs는 기존 누락·생성 문서 차이로 종료 1, 신규 경로 설명과 추출 목록 행 반영, OpenAPI 검사 통과.
+
+- 2026-11-24 11:00:42 KST 개발 서버 f973342 적용. devbox deploy-dev.sh server 종료 0·스모크 실패 0, deploy-logs/20261124-105945.log. 개발 HTTPS에서 합성 ID로 /library-file 무세션 GET/HEAD 401 확인(종료 0). 소유자·다른 회원·운영자 검사는 격리 HTTP/DB 테스트, 개발 실계정·실 S3 미실행. 운영 미배포.
+
+## 2026-11-24 보관함 원본과 게시글 첨부 파일 분리
+- 기준 f973342. 일반·멤버십 게시글(임시저장 포함)에 보관함 미디어를 넣으면 게시물마다 미디어 ID·스토리지 객체를 따로 생성. 같은 게시물 재저장은 사본 재사용. MediaWatermarkJob의 소스·게시물 복합 키와 기존 대기/재시도 작업자를 사용하고, 워터마크 대상은 사본 생성 중 워터마크 유지. 기존 직결 첨부는 작업자가 20개씩 연결 순서 및 무료 미리보기 설정을 보존해 교체.
+- 원본은 기존 /file, /origin-file 및 공용 엣지 검사에서도 비소유자 차단. 사본에는 해당 게시글 한 곳의 권한만 적용. 소프트 삭제 후 사본과 권한 있는 콘솔 보존. 작업 중 원본 주소에서 일시적으로 이전 첨부까지 차단되며 사본이 준비되면 게시글에서 조회 가능. [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), 2026-11-24 확인.
+- macOS 15.2 / Node 22.7.0, npx --no-install prisma generate·npm run build·git diff --check 종료 0. 격리 루프백 DB에 새 마이그레이션 적용, tests/platform-member-ai-history.test.cjs tests/platform-watermark.test.cjs tests/platform-openapi.test.cjs 순차 33/33 종료 0(.local/library-post-copy.log). 별도 물리 파일·재저장 재사용, 구독자 사본만 200·원본 차단, 공개 사본 200·멤버십 사본 비로그인 차단, 기존 연결 보정과 재실행 확인. 실제 S3 미검증.
 ## 2026-11-24 비회원 체험 즐겨찾기 미디어 보존
 
 - 28e789a 기준 로컬 변경. 기존 별표 적용, 마지막 별표 해제 후 정리 재개. 새 회원 이전 시 출처 기록, 파기 시 제거. 과거 이전 건의 불확실한 출처는 소급 추정하지 않음. 격리 DB 마이그레이션, 서버 빌드 및 관련 테스트 15건 통과. 운영 미배포.
@@ -3787,6 +3847,10 @@
 
 - 운영 17bd97f는 회원 별표 보호 만료일이 없었음. 업로드 10주년 전까지만 회원 별표 예외 적용. 이후 기존 참조 검사 및 별도 비회원 체험 별표 검사 적용. devbox 격리 MySQL에서 tsc 및 node --test tests/platform-jobs.test.cjs 종료 0, 7/7 통과. 10주년 1초 전, 정각, 1초 후와 참조 파일 검증. 운영 미배포.
 
+2026-11-25 KG이니시스 통합인증 — 3c3fe53 기준. tsc --noEmit --incremental false 및 node -r ts-node/register/transpile-only --test tests/inicis-identity.test.cjs 종료 0. 대역 응답으로 만 19세 생일 직전/당일, 채널·ID·인증 상태·CI·날짜 오류 확인. 실인증 미실행.
+
+2026-11-25 개발 포트원 본인인증·카드등록·빌링. 서버 eec1e00 기반. 정기결제 테스트 MID INIBillTst 및 발급된 개발 인증 채널로 제한. 모의 검증 2개 통과, 운영 실거래 미진행.
+
 ## 2026-11-25 포트원 결제 연동 위탁 고지
 - 포트원 전자결제 접수 안내에 따라 공개 개인정보처리방침 제8조에 포트원(코리아포트원)의 결제 연동 업무를 추가. 14조 시행 안내와 가입 시점 문서 사본에 새 개정판을 적용. 근거는 11월 25일 확인한 포트원 접수 메일.
 - 기준 운영 커밋 3c3fe53. node --test tests/platform-legal.test.cjs 50/50 통과(서울 자정 전후 고지 확인 포함). 로컬 전체 빌드는 디스크 여유 및 기존 Prisma 생성 타입 불일치로 실패. 실제 배포 빌드는 devbox에서 진행.
@@ -3795,7 +3859,7 @@
 - 운영 12:45:45 KST의 관리형 미디어 읽기 실패. 같은 시각 프록시 3초 구간 48건 중 요청 ID 일치 0건. 과거 파일 ID·저장소 원인은 특정하지 못했다.
 - origin/prod 28e789a 기반. 관리형·기존 S3 파일의 503에 DB 미디어 ID, 저장소/전송 오류 코드(없으면 UNKNOWN), 제공된 HTTP 상태를 서버 감사 기록과 알림 데이터에 추가했다.
 - macOS 로컬에서 Prisma Client 재생성 후 npm run build 종료 0. node --test tests/platform-media-storage.test.cjs tests/platform-media-edge.test.cjs 20/20, 종료 0. 대역 NoSuchKey/404가 내부 기록에 남고 클라이언트에 503만 전달되는지 확인. 운영 배포 및 실제 텔레그램 전송 미실행.
-
+- 2026-11-25 14:35:42 KST 운영 API·worker media503-20261125 배포 완료(prod a2e0702, dev 56f6e5f). devbox-release.sh api 종료 0, 트리 2124개 파일 일치. 운영 컨테이너 node 모의 NoSuchKey/404와 mediaId 보존 검사 종료 0, 공개 health ready. 실제 미디어 503 재발 시 요청 ID로 감사로그를 확인한다.
 ## 2026-11-25 대시보드 AI 사진 지표
 - origin/prod a2e0702 기반. admin/overview에 한국 날짜 기준 요청 시작·성공·실패·성공 평균 시간과 Seedream 호출 시도·예상 milli-USD 추가. 감사 로그 알림 사본(source_id 존재)을 제외하며 두 예산 버킷을 키로 조회한다. 스키마 변경 없음.
 - 2026-11-25 확인: OpenTelemetry https://opentelemetry.io/blog/2026/genai-observability/ 의 작업 시간·호출 관측과 BytePlus https://docs.byteplus.com/en/docs/modelark/model-pricing 의 이미지 모델별 과금 단위를 참고했다. 서비스의 기존 호출 예약 추정치를 사용하며 실패한 출력, 할인, 타 공급사 청구액을 정산하지 않는다.
@@ -3819,8 +3883,64 @@
 ## 2026-11-26 프리셋 회원 전용 설정
 - 피부 5종 기존 카탈로그 확인. 콘솔 상세에서 개별 설정, 게스트 카드 클릭 시 가입 안내. 서버 생성 전 실제 참조 ID·프롬프트 검증. 기존 항목 기본 허용. 기준 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html (2026-11-26).
 
+## 2026-11-26 개발 회원 목록
+관리자 회원 목록에 가입 이름과 사용자 아이디를 포함하고 검색 지원. TypeScript 통과.
+
+## 2026-11-26 개발 KCP 가입 휴대폰
+서버 검증 응답의 verifiedCustomer.phoneNumber를 가입 시 기존 암호화 번호 저장소에 연결. 임시 암호문은 사용 또는 만료 시 제거. TypeScript와 공급자 대역 테스트 2개 통과. 근거 https://developers.portone.io/opi/ko/extra/identity-verification/readme-v2 (2026-11-26).
+
+## 2026-11-26 가입 이름 자동 표시
+가입 본인인증 완료·미사용 증명에만 verifiedName을 반환. 기존 요청 state 검증과 가입 시 서버 명의 대조 유지. 서버 tsc 통과.
+
 ## 2026-11-26 개발 동탄 미시룩
 일반 의상 ID ca7e53, dongtan-knit-v2.webp. 일반 분류와 영문 설명 연결. 서버 tsc 통과. 별도 포즈 합성 베이스 등록 없음.
-2026-11-27 공개 공유 결과 페이지·전용 API 운영 릴리스. 공유 사진과 프리셋, 홈 링크 및 유입 추적 포함.
+
+## 2026-11-27 개발 AI 결과 공유
+체험 소유자의 생성 결과에 전용 공유 코드를 발급하고, 공개 조회마다 미디어 삭제·민감·게시 권한을 재검사. 공유 조회·나도 만들기 집계를 분리. 개발 전용.
+
+개발 배포 367a2f2 성공. 2026-11-27 별도 브라우저의 결과 조회·CTA·공유 랜딩과 해당 UTM 저장이 개발 DB에서 각 1 증가함을 확인했다. 발신자 일반 원본 및 타 브라우저 공유 생성 차단 확인.
+
+## 공유 카드 레터박스
+OG 전용 1200×630 JPEG, 전체 사진 contain 및 렌더 후 공개 가능 여부 재확인.
+
+2026-11-27T09:12 개발 검증. 웹 2bce12e / API a5fa489. node /tmp/cf-verify-result-invite.cjs 종료 0. 모바일 Chrome 390×844 재공유 URL 단독, KakaoTalk-Scrap UA JPEG 1200×630 좌우 여백, 체험 CTA 캠페인 유지 확인. 카카오 앱 실발송 미검증.
+동일 변경을 운영 기준으로 분리한 릴리스 브랜치와 개발 이력 동기화.
 
 2026-11-27 대시보드 게시글·프로필 후원 노출 설정(기본 숨김), 상점 단건·월정액 가격 오름차순과 신규 정기결제 이용불가 표시.
+
+## 2026-11-27 개발 결과 사진 Seedance 연결
+- 결과 사진 소유권과 생성 메타데이터를 확인한 후 기존 BytePlus 키로 Seedance 1.5 Pro 비동기 작업을 제출. 멤버/비회원 각각 현재 세션으로 상태 조회. 개발 호출 상한은 하루 주체별 3회, 전체 12회.
+- 모델 활성화는 BytePlus 계정에서 진행. 공식 규격 https://docs.byteplus.com/en/docs/ModelArk/create-video-generation-task-api (2026-11-27 확인). 실생성 결과는 별도 검증 대상.
+- 2026-11-27 실제 개발 키로 공식 예시 이미지 480p·4초 1건 제출: HTTP 404 InvalidEndpointOrModel.NotFound. 작업 ID·결과 영상 없음. 공식 활성화 조건 문서 https://docs.byteplus.com/en/docs/modelark/seedance-model-activation-usage-and-refund 는 2.0·2.5용. 1.5 Pro 리소스팩 구매 필수 여부는 계정 콘솔에서 별도 확인 필요.
+- 로컬 node /tmp/cf-seedance-contract.cjs 성공(소유권·설정·서명 위조 방어·첫 프레임·완료 상태 공급자 대역). 첫 개발 배포에 빠진 OpenAPI 계약 4개를 234b2e1에서 등록하고 GET/POST × guest/studio 키 검사 통과.
+- 개발 배포 완료. 17:28 KST server 234b2e1 / front 6bcc774, deploy-dev.sh 스모크 실패 0.
+
+- 2026-11-27 맥북 캐시 정리 후 df 여유 29MiB → 2.9GiB. 동의받은 ModelArk 약관 확인 후 Johor 콘솔에서 Log in now를 열었음. 계정 로그인 전이라 1.5 Pro의 계정별 리소스팩 조건 미확인.
+
+- 로그인된 Johor 콘솔 실확인: Model activation > Vision models > 2페이지의 ByteDance-Seedance-1.5-pro는 Not activated, 무료 추론 할당량 2,000,000/2,000,000 tokens, 행 동작 Activate. 활성화 이후 추가 조건은 미검증.
+- 손 흔들기 wave를 허용하고 고정 카메라와 어깨 옆에서 두 번 손을 흔드는 첫 프레임 요청을 구성. node /tmp/cf-wave-contract.cjs 대역 검사 통과.
+- 2026-11-27 대체 모델 조사. 사용자가 1.5 Pro 활성화 시 신규 개통 중단 문구를 확인. 2.0 mini는 첫 프레임·4~15초·480/720p 지원. 2.x는 실인물 얼굴 직접 전송 제한. 동일 계정의 허용된 수정 전 모델 출력 또는 인증받은 인물 자산 필요. 현재 ai-photo.ts:255는 JPEG 재인코딩, 258은 1.5 Pro. Seedream 5.5 사진편집 결과의 신뢰 입력 자격은 미확인. 공식 모델표 https://docs.byteplus.com/en/docs/modelark/model-list / 인물 입력 https://docs.byteplus.com/en/docs/modelark/seedance-portrait-asset-guide / 등록 https://docs.byteplus.com/en/docs/modelark/upload-real-person-portrait-assets . 구매·모델 교체·실호출 없이 문서와 현 코드 대조.
+
+- 2026-11-27 맥북 BytePlus 실주문 화면에서 Dreamina Seedance 2.5 / 500만 토큰 × 1 / 90일 / USD 32.00 확인. 구매 후 환불 불가. 약관 미체크, Buy now 미실행. 주문 경로 https://console.byteplus.com/common-buy/ModelArk%7C%7Cd7d6aanpgiftptb9ajcg .
+
+- 2026-11-27 개발 API 정식 dreamina-seedance-2-5-260628로 전환. 고정 카메라를 프롬프트로 지정. 얼굴 개인정보 제한 400을 사용자에게 422 안내. 공개 사진 실호출 InputImageSensitiveContentDetected.PrivacyInformation, 마스코트 작업 200 접수. node /tmp/cf-wave25-contract.cjs 통과.
+- 2026-11-27 개발 영상 API는 action/camera/prompt를 독립적으로 받아 하나의 생성 요청으로 전달. 이전 motion 요청도 유지하며 조합 문구와 사진을 함께 검사한다.
+- 2026-11-27 비회원 영상 완료 조회는 서버에서 crefans.com 워터마크를 모든 프레임에 합성한 소유자 미디어만 반환한다. 회원 결과는 기존 경로를 유지하고 반복 조회는 같은 파일을 사용한다. 개발 배포 대상.
+- 2026-11-27 영상 워터마크는 회원·비회원 모두 기본 적용. 서버는 회원의 명시적 false만 허용하며, 작업 서명이 생성 당시 워터마크 설정을 보호한다. 기존 작업 서명과 비회원 강제 합성도 유지한다.
+- 2026-11-27 영상 이용권 가격 검토(미적용). 공식 https://docs.byteplus.com/en/docs/modelark/model-pricing 및 https://console.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-model-resource-pack-rules 참조. Seedance 2.5 무영상 입력 720p, 개발 실측 108900토큰 × $0.0107/천 = $1.16523. 운영 공개 상품 API /api/v1/shop/products에서 횟수형 10/50/100장 2200/10450/19800원 확인. 내부 가정 환율 1400원, 5초 480/720/1080p 6/12/30장 권고. 청구서 대조·사업자 확정 전.
+- 2026-11-27 원가 대안(제안만). BytePlus ModelArk 공식 가격 https://docs.byteplus.com/en/docs/modelark/model-pricing 의 사진 입력 16:9·5초 예시: 2.0 Mini 480p $0.18/720p $0.38, 2.5 480p $0.514. 1400원/USD 가정 각 252/532/720원. Mini 계정 활성화·실제 손동작 품질 미검증. 모델별 팩 호환 제한은 https://console.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-model-resource-pack-rules 기준.
+
+- 2026-11-27 개발 영상 요청에 Seedance 2.0 Mini 적용, 480p/720p 허용. https://docs.byteplus.com/en/docs/modelark/seedance-2-0 — 이미지 입력 단가 USD 0.0035/천 토큰. 개발 키로 480p·4초 요청 접수 확인.
+
+- 2026-11-27 개발 생성 실패 조사 (cd585a7). devbox API의 11:47:08–11:47:25 UTC 컨테이너 로그에서 비회원 영상 POST가 11:47:16 및 11:47:23에 HTTP 422로 종료. src/platform/ai-photo.ts videoApi에서는 공급사 400을 인물 보호 또는 일반 입력 거절 두 코드로 변환한다. 해당 요청 감사 로그에는 응답 오류 코드가 없어 개별 거절 사유는 특정하지 못함. 이전 Mini 실생성 성공 검증은 마스코트 1건에 한함.
+- 2026-11-27 회원/비회원 영상 API는 명시적 본인 사진 확인을 요구하고 프롬프트에는 사용자 진술만 전달. ModelArk 실인물 인증은 별개이며 기존 심사 유지. 근거 https://docs.byteplus.com/en/docs/modelark/seedance-portrait-asset-guide
+
+## 2026-11-28 컬러렌즈 편집
+개발 기준 ee834e0. contacts 키를 편집, 복합 프롬프트, 사용 집계, 프리셋 접근 설정 및 API 명세에 연결. ts-node로 aiPhotoPrompt 단독·메이크업 조합 검사 통과. DB 통합 테스트는 격리 환경 설정 없이 실행해 전제조건에서 중단. 실공급자 편집 및 배포 미실행.
+- 2026-11-28 개발 배포 완료. devbox 마지막 성공 SHA 프론트 15368b4, API 8c76b7f. 배포 스모크 실패 0. www-dev 390×844 Chrome에서 메이크업 → 펄 언더라인, 렌즈 → 블루 그레이 각각 384×384 이미지 디코딩 확인. 유료 합성 미실행.
+
+## 2026-11-28 화이트 튜브톱 셋업 및 한 손 뒤로 룩북 포즈
+일반 의상 c09d74, 서기 포즈 62번. 마네킹 512×512는 서버와 프론트 동일 바이트이며 포즈 마스코트 384×384는 UI용이다. 기존 실제 얼굴 대신 가상 성인으로 Seedream 5.5 카드 제작 2회·실제 편집 프롬프트 합성 2회. 첫 합성에 어깨끈이 보여 이 의상 선택에만 끈 없는 면 튜브톱과 빨간 밑창을 명시했다. 최종 합성은 튜브톱·쇼츠·검은 펌프스와 한 손 뒤로를 재현했으나 팔 좌우 반전. 검정 구두 밑창 색은 정면 결과로 판별 곤란. 두 얼굴 검수 및 합성 베이스 승격 없음. 실제 청구액 미확인. 운영·개발 배포 없음.
+검증: 프론트 tsc --noEmit 및 관련 Node 테스트 7/7. 서버 npm ci, prisma generate, npm run build 종료 0. dist 모듈로 general·참조 ID 파싱과 프론트 카드 바이트 일치 단언 통과. 렌즈/메이크업 NEW 정책 유지. 합성 결과와 영수증은 세션 visualizations의 cf-look-finalfit.png 및 .png.json.
+
+- 2026-11-28 사용자 지정 1차 착용 모델 cf-look-finalfit.png를 c09d74 + 한 손 뒤로 룩북 포즈 후보로 등록. 동일 베이스로 Seedream 5.5 두 얼굴 실측(9:16, 2회). 지우는 흰 튜브톱/쇼츠와 산길 배경은 재현했지만 앞머리와 헤어가 베이스 쪽으로 변함. 모카는 분홍 머리·리본과 포즈를 유지했지만 원본의 분홍 배색 상하의가 남음. 공용 합성 베이스 승인 보류, 기존 마네킹 경로 유지. 결과와 영수증은 세션 visualizations/cf-look-review-{jiwoo,moka}.png 및 .json. 실청구액 미확인. 배포 없음.

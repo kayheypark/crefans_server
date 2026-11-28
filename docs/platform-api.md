@@ -830,3 +830,12 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 | POST | /guest/ai-photo/translate | 기존 게스트 세션으로 같은 번역. 보관함 권한은 부여하지 않음. |
 
 번역 공급사·실패·개인정보 범위는 [공급사 계약](./provider-contracts.md), 저장/권한 검증은 `tests/platform-prompt-tools-http.test.cjs`를 따른다.
+
+## 사진 생성 연결 복구 (2026-11-28)
+
+| 메서드 | 경로 | 계약 |
+| --- | --- | --- |
+| GET | `/studio/ai-photo/edit-status` | 회원소유 clientJobId를 query job으로조회. pending/done(result)/failed(error), 타소유자·만료404 |
+| GET | `/guest/ai-photo/edit-status` | 현재비회원소유 clientJobId를 query job으로조회. 동일상태·소유권계약 |
+
+기존 POST edit 두경로에 multipart async=true/clientJobId(UUIDv4)를넣으면 긴생성연결대신접수영수증을반환한다. 동일번호는같은생성결과만조회하며 재생성/차감하지않는다. 기존동기호출은유지한다. 입력원문/사진/마스크는작업테이블에저장하지않고, 결과와오류영수증만24h보관후worker정리·회원파기시함께제거. API프로세스가재시작돼도공급사자동재시도하지않으며20분지난미완료작업은 AI_JOB_INTERRUPTED로불확실상태를알린다. 내구성있는큐/자동환불을추가한것은아니다.

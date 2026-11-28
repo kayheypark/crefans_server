@@ -1,3 +1,4 @@
+import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
 import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
 import {heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
@@ -10,9 +11,11 @@ import {Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
-import {mkdir,readFile,unlink,writeFile} from 'fs/promises';
+import {mkdir,mkdtemp,readFile,rename,rm,stat,unlink,writeFile} from 'fs/promises';
+import {createWriteStream} from 'fs';
+import {pipeline} from 'stream/promises';
 import {join,resolve} from 'path';
-import {createHash,randomUUID} from 'crypto';
+import {createHash,createHmac,timingSafeEqual,randomUUID} from 'crypto';
 import {Readable} from 'stream';
 const sharp:typeof import('sharp').default = require('sharp');
 import {PlatformService} from './service';
@@ -34,7 +37,7 @@ import {readCostumeCompositeBase} from './ai-photo-composite-bases';
 import {franchiseFields} from './franchise-costume';
 import {ticketSummary,useAiPhotoTicket} from './ai-photo-tickets';
 import {containsPersonalData,looksLikeInjection} from './guide-advisor';
-import {WATERMARK_VERSION,watermarkSiteImage,watermarkText} from './media-watermark-render';
+import {WATERMARK_VERSION,watermarkSiteImage,watermarkSiteVideo,watermarkText} from './media-watermark-render';
 import {memberPresets,restrictedPreset} from './preset-access';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
 import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel} from './ai-photo-cost';
@@ -47,7 +50,7 @@ const SEEDREAM_URL='https://ark.ap-southeast.bytepluses.com/api/v3/images/genera
 const DAY=86400,MAX_SIDE=1536;
 export const BLOCKED_GIVEBACK_DAILY=5;
 const KINDS:Record<string,string>={contacts:'Apply the requested cosmetic contact lens color only to both irises. Preserve pupils, sclera, iris size, gaze and eye shape.',camera:'Change only camera angle, framing and viewpoint as requested.',lens:'Recreate the requested shooting concept: front-camera phone selfie, mirror selfie, DSLR portrait or distant telephoto portrait. Adjust framing, phone-holding pose and mirror reflection only as needed for the selected concept. Keep identity and other requested edits. This is a visual simulation.',body:'Adjust only the requested adult chest, hip size or apparent height proportions naturally. Keep the person fully clothed and avoid sexualization. The clothing stays exactly the same garment: same neckline height, same coverage, same cut and fabric; never open, cut, lower or reshape a neckline, never add a cutout or show cleavage or more skin. No skin may be visible below the collarbones unless it is visible there in image 1; the chest panel of the garment stays one solid piece of the same fabric with no opening, slit or V. The clothes only stretch and drape over the new body shape.',outfit:'Change only the clothing inside the transparent masked area. Keep everything outside the mask unchanged.',skin:'Apply the requested cosmetic finish only to visible skin. Preserve identity, clothing, coverage and background.',makeup:'Change only the makeup colors and finish. Preserve natural skin texture and facial structure.',expression:'Change only the facial expression as requested. Preserve facial structure and identity.',pose:'Apply the requested edit. Change pose and body position only when explicitly requested; otherwise preserve them.',background:'Change only the background and surroundings behind the person.',face:'Change only the facial features to match the personal face reference. Keep the pose, body, clothing, hair and background.'};
-const STYLES:Record<string,string>={photo:'a natural, realistic photograph',cosplay:'a realistic cosplay photo shoot with studio-quality lighting',daily:'a casual, realistic everyday snapshot'};
+const STYLES:Record<string,string>={photo:'a natural, realistic photograph',cosplay:'a natural, realistic photograph of a real person wearing a physical cosplay costume',daily:'a casual, realistic everyday snapshot'};
 const COMBINED:Record<string,string>={contacts:'Apply the requested cosmetic contact lens color only to both irises. Preserve pupils, sclera, iris size, gaze and eye shape.',camera:'Camera: adjust viewpoint and framing as requested.',lens:'Shooting concept: apply the requested phone selfie, mirror selfie, DSLR or telephoto style, including necessary framing, phone-holding pose and mirror reflection. Keep other requested edits.',body:'Body proportions: naturally adjust only the requested adult chest, hip size or apparent height proportions, fully clothed and non-sexualized; the clothing keeps the same neckline height and coverage with no cutout, cleavage or extra skin (no skin below the collarbones that image 1 does not show), only draping over the new shape.',outfit:'Clothing: replace the requested garments in the pink clothing guide area.',skin:'Skin: apply the requested gloss or body paint to exposed skin while preserving identity and clothing coverage.',makeup:'Makeup: apply the requested makeup while retaining natural skin texture.',expression:'Expression: apply the requested expression without changing identity.',pose:'Pose: change body position only when explicitly requested; otherwise preserve it.',background:'Background: change the requested surroundings.',face:'Face: apply the facial features from the personal face reference.'};
 function editKinds(kind:string,value:unknown):string[]{
  if(kind!=='combined')return [kind];
@@ -69,6 +72,7 @@ export const COSTUME_DETAIL_RULE='Costume fidelity: reproduce every visible cost
 // 2026-11-23 user report: results showed a third hand (not a costume prop) and mirror selfies whose reflection did not match the
 // person outside the mirror (one hand holding the phone in the reflection, two hands outside). Every prompt keeps human anatomy;
 // shooting-concept requests also keep the mirror physically consistent.
+export const PHOTO_REALISM_RULE='Photographic realism: preserve the source facial identity, natural proportions, pose, framing, light direction and environment unless an explicitly requested edit changes them. Render believable fine skin microtexture, subtle pores and natural skin-tone variation, individual hair strands, physical fabric weave, seams, gravity-driven folds and soft contact shadows. Use the original scene lighting unless lighting is explicitly requested. Avoid plastic or waxy skin, doll-like facial features, artificial beauty smoothing, exaggerated sharpening, HDR and invented grain. Reduce unrequested oily skin reflections to a subtle natural sheen; preserve explicitly requested cosmetic gloss, makeup, body paint, costume materials and lighting effects. Enhance texture without adding conspicuous blemishes or reshaping the person.';
 export const ANATOMY_RULE='Anatomy: each person has exactly two arms and two hands with five fingers each. Never add an extra arm, hand or finger, and never duplicate or detach a hand. Gloves and props do not count as extra hands; anything held must be held by one of the two hands.';
 export const MIRROR_RULE='Mirror consistency: if a mirror appears, the reflection must be the exact left-right mirror image of the same person and scene at the same moment. The pose, the number of hands holding the phone, which hand holds it, the phone, clothing and props must match between the person and the reflection. Do not show a second copy of the person outside the mirror unless the person is actually standing in front of it.';
 export function aiPhotoPrompt(kind:string,style:string,request:string,kinds:string[]=[kind],targetGender?:string,referenceCount=0,hasGuide=true,usesCompositeBase=false){
@@ -83,7 +87,7 @@ export function aiPhotoPrompt(kind:string,style:string,request:string,kinds:stri
   ? [`Image 2 is a service-created costume${hasRequestedPose?' and pose':''} reference. Dress the person from image 1 in the outfit shown in image 2. Use its garment layers, colors, wig, accessories, visible stage props${hasRequestedPose?' and requested pose.':'. Keep the pose and framing from image 1. Ignore the pose and framing from image 2.'} Adjust their fit to the person in image 1. Image 1 is the only source for facial identity, age, skin tone and natural proportions. Preserve its background and framing unless the requested edits change them. Follow the requested edits when they differ from the reference.`]
   : [...(referenceCount?[`Images ${firstReference} through ${referenceCount+firstReference-1} are costume references 1 through ${referenceCount}. Transfer their visible clothing design, colors, wig hairstyle, headwear, accessories, props and footwear to the person in image 1. Do not copy the reference mannequin, body, face, pose or background. Apply items only within the source framing. Follow reference order when costume details conflict.`]:[]),...(referenceCount||cosplay?[COSTUME_DETAIL_RULE]:[])];
  return [`Edit this photo of a real adult person. ${instruction}`,...referenceRules,`Requested change: ${request}`,'If requests conflict, the later instruction takes precedence.',`Make the result look like ${STYLES[style]}.`,
-  targetGender?`Also change the depicted adult person to ${targetGender==='female'?'an adult woman':'an adult man'}. Allow facial features and gender presentation to change as needed. Keep the source recognizable where compatible, and preserve age, skin tone and unrequested details. Never make the person younger.`:face?"Apply the facial features from the personal face reference. Keep the person's age, skin tone and body shape and keep them an adult.":kinds.includes('body')?"Preserve the person's facial structure, identity, age and skin tone. Only the requested body proportions may change.":"Keep the person's facial structure, identity, age, body shape and skin tone exactly the same.",...(kinds.includes('skin')?['The requested cosmetic gloss or opaque body paint is a surface layer over the original skin tone. Apply it without changing ethnicity, identity or clothing coverage.']:[]),'Edit scope: preserve the source pose, limb positions, camera viewpoint, framing, lighting and background unless the request explicitly changes that aspect. For object removal, remove only the requested object and reconstruct the area it covered; unless a pose change is explicitly requested, do not reposition the person, change their stance, or re-stage the scene. Make only the small local hand or finger corrections necessary where the removed object was held.',ANATOMY_RULE,...(kinds.includes('lens')?[MIRROR_RULE]:[]),'Do not add nudity, sexualized content, minors, text, logos or watermarks.'].join('\n');
+  targetGender?`Also change the depicted adult person to ${targetGender==='female'?'an adult woman':'an adult man'}. Allow facial features and gender presentation to change as needed. Keep the source recognizable where compatible, and preserve age, skin tone and unrequested details. Never make the person younger.`:face?"Apply the facial features from the personal face reference. Keep the person's age, skin tone and body shape and keep them an adult.":kinds.includes('body')?"Preserve the person's facial structure, identity, age and skin tone. Only the requested body proportions may change.":"Keep the person's facial structure, identity, age, body shape and skin tone exactly the same.",...(kinds.includes('skin')?['The requested cosmetic gloss or opaque body paint is a surface layer over the original skin tone. Apply it without changing ethnicity, identity or clothing coverage.']:[]),'Edit scope: preserve the source pose, limb positions, camera viewpoint, framing, lighting and background unless the request explicitly changes that aspect. For object removal, remove only the requested object and reconstruct the area it covered; unless a pose change is explicitly requested, do not reposition the person, change their stance, or re-stage the scene. Make only the small local hand or finger corrections necessary where the removed object was held.',ANATOMY_RULE,PHOTO_REALISM_RULE,...(kinds.includes('lens')?[MIRROR_RULE]:[]),'Do not add nudity, sexualized content, minors, text, logos or watermarks.'].join('\n');
 }
 // 2026-11-17 user decision: when Seedream blocks the output of a request that names stocking/see-through materials, retry once with
 // the approved stocking wording (tight sheer nylon, skin tone showing evenly, torso covered by an opaque inner). Only once, and only
@@ -103,8 +107,8 @@ export const IMPROVED_PHOTO_CLAUSE='실제 원단과 소품으로 만든 코스�
 const OUTPUT_BLOCK_CODES=new Set(['OutputImageSensitiveContentDetected','OutputImageSensitiveContentDetected.PolicyViolation']);
 // Seedream refuses the uploaded photo itself; the code may carry a suffix such as .PolicyViolation, so match the prefix.
 const INPUT_BLOCKED='InputImageSensitiveContentDetected';
-const RATIO_SIZES:Record<string,string>={'1:1':'1024x1024','4:5':'1024x1280','3:4':'960x1280','9:16':'864x1536','16:9':'1536x864'};
-const sizeFor=(width:number,height:number)=>{const ratio=Math.max(1/16,Math.min(16,width/height)),h=Math.min(Math.sqrt(1572864/ratio),4096/Math.max(1,ratio));return `${Math.round(h*ratio)}x${Math.round(h)}`;};
+export const RATIO_SIZES:Record<string,string>={'1:1':'2048x2048','4:5':'2048x2560','3:4':'1920x2560','9:16':'1728x3072','16:9':'3072x1728'};
+export const sizeFor=(width:number,height:number)=>{const ratio=Math.max(1/16,Math.min(16,width/height)),h=Math.min(Math.sqrt(5308416/ratio),4096/Math.max(1,ratio));return `${Math.round(h*ratio)}x${Math.round(h)}`;};
 
 @Injectable()
 export class AiPhotoService{
@@ -227,6 +231,101 @@ export class AiPhotoService{
    if(verdict)this.report(stage,'moderation_blocked',res);return verdict;
   }catch(error){this.report(stage,diagnosticId(error?.cause?.code)||diagnosticId(error?.name)||'MODERATION_UNAVAILABLE');return undefined;}
  }
+ private videoKey(){
+  if(!this.settings.seedreamKey)reject(503,'VIDEO_NOT_CONFIGURED','영상 생성 서비스가 아직 준비되지 않았어요.');
+  return this.settings.seedreamKey;
+ }
+ private videoSignature(sub:string,id:string){
+  return createHmac('sha256',this.videoKey()).update(JSON.stringify(['seedance-job',sub,id])).digest('hex');
+ }
+ private async videoApi(path:string,body?:object){
+  const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks'+path,{
+   method:body?'POST':'GET',headers:{Authorization:'Bearer '+this.videoKey(),'Content-Type':'application/json'},
+   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)
+  });
+  if(!response.ok){
+   if(response.status===429)reject(429,'VIDEO_BUSY','영상 요청이 많아요. 잠시 후 다시 시도해 주세요.');
+   if(response.status===400){
+    const detail=await response.json().catch(()=>null);
+    if(detail?.error?.code==='InputImageSensitiveContentDetected.PrivacyInformation')
+     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 본인 사진도 영상 모델의 별도 인증이 필요할 수 있어요.');
+   }
+   if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
+   reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
+  }
+  return response.json();
+ }
+ async createVideo(sub:string,input:any,guest=false){
+  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
+  const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
+  const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
+  // Older clients submit one preset in motion. New clients choose each category independently.
+  const legacy=input?.motion;
+  const action=input?.action??(actions.has(legacy)?legacy:undefined);
+  const camera=input?.camera??(cameras.has(legacy)?legacy:undefined);
+  const custom=input?.prompt??'';
+  if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
+     (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
+     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&!camera&&!custom.trim())||
+     ![480,720].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
+   reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
+  const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
+  this.videoKey();
+  const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+  await this.limiter.limit('seedance:user:'+sub,3,86400);
+  await this.limiter.limit('seedance:development:total',12,86400);
+  const imageUrl='data:image/jpeg;base64,'+bytes.toString('base64');
+  const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
+  if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
+  const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
+  return {job:jobId+'.'+this.videoSignature(sub,jobId)};
+ }
+ async videoStatus(sub:string,job:unknown,guest=false){
+  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.marked)?\.([a-f0-9]{64})$/.exec(job);
+  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||''))),Buffer.from(match[3])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  const task=await this.videoApi('/'+match[1]);
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[2])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
+  if(['queued','running'].includes(task.status))return {status:'pending'};
+  return {status:'failed'};
+ }
+ private readonly renderingVideos=new Map<string,Promise<string>>();
+ private async brandedVideo(sub:string,task:string,url:string){
+  const hash=createHash('sha256').update(JSON.stringify(['guest-branded-video',sub,task])).digest('hex');
+  const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
+  const saved=await this.service.db.media.findUnique({where:{id}});
+  if(saved){
+   if(saved.is_deleted||saved.user_sub!==sub)reject(404,'MEDIA_NOT_FOUND','영상을 찾을 수 없어요.');
+   return saved.original_url;
+  }
+  const pending=this.renderingVideos.get(id);
+  if(pending)return pending;
+  const render=this.saveBrandedVideo(sub,id,url);
+  this.renderingVideos.set(id,render);
+  try{return await render;}finally{this.renderingVideos.delete(id);}
+ }
+ private async saveBrandedVideo(sub:string,id:string,url:string){
+  const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
+  await mkdir(root,{recursive:true});
+  const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
+  try{
+   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(60000)});
+   if(!response.ok||!response.body)throw Error('VIDEO_DOWNLOAD_FAILED');
+   let size=0;
+   await pipeline(Readable.from(response.body as any),async function*(chunks){
+    for await(const chunk of chunks){size+=chunk.length;if(size>64*1024*1024)throw Error('VIDEO_TOO_LARGE');yield chunk;}
+   },createWriteStream(input,{mode:0o600}));
+   await watermarkSiteVideo(input,output);
+   const bytes=(await stat(output)).size,remote=this.storage.enabled;
+   if(remote)await this.storage.put(id,output,'video/mp4',bytes);else await rename(output,join(root,id));
+   const localUrl=`/api/v1/media/${id}/file`;
+   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:true}}});
+   return localUrl;
+  }catch{reject(503,'VIDEO_WATERMARK_UNAVAILABLE','영상에 워터마크를 넣지 못했어요. 다시 시도해 주세요.');}
+  finally{await rm(dir,{recursive:true,force:true});}
+ }
  private async source(sub:string,id:unknown){
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_SOURCE','바꿀 사진을 다시 골라 주세요.');
   const m=await this.service.db.media.findFirst({where:{id,user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED'}});
@@ -268,6 +367,11 @@ export class AiPhotoService{
   const cropMeta={...meta};delete cropMeta.aiLibrary;
   return this.save(sub,cropped,{...cropMeta,aiGenerated:true,croppedFrom:input.sourceId});
  }
+ async startEditJob(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
+  if(!guest)await this.service.member(sub);
+  return beginPhotoJob(this.service.db,sub,input?.clientJobId,()=>this.edit(sub,input,mask,guest),new Date(),()=>this.limiter.limit('ai-photo:job-start:'+sub,12,600));
+ }
+ async editJobStatus(sub:string,id:unknown,guest=false){if(!guest)await this.service.member(sub);return photoJobStatus(this.service.db,sub,id);}
  async edit(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
   const mode=input?.mode??'general',selectedProvider='seedream',method=resolveAiPhotoMethod(input?.generationMethod,this.settings.model);
   const trace:AiFailureTrace={requestId:requestContext.getStore()?.requestId||randomUUID(),actorId:sub,selectedProvider,selectedModel:method?.model,selectedUnits:method?.units,sequence:0,stage:'validation',provider:'local'},started=Date.now();
@@ -437,12 +541,15 @@ export class AiPhotoController{
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
+ @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
+ @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
  @Post('review') review(@Req() req:any,@Body() body:any){return this.photos.review(req.user.sub,body);}
  @Get('quota') quota(@Req() req:any){return this.photos.quota(req.user.sub);}
  @Post('reset-ticket') useResetTicket(@Req() req:any){return this.photos.useResetTicket(req.user.sub);}
+ @Get('edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(req.user.sub,job);}
  @Post('edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
- edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return this.photos.edit(req.user.sub,body,mask);}
+ edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return body?.async==='true'?this.photos.startEditJob(req.user.sub,body,mask):this.photos.edit(req.user.sub,body,mask);}
 }
