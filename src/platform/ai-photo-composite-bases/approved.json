@@ -4,5 +4,11 @@
     "pose": "",
     "storedWebpSha256": "37343439db9e9415d7460cbe0c16d6908c036384057098941a7745aa6bacd1d7",
     "targetGender": "female"
+  },
+  {
+    "costumeId": "d6a3c9",
+    "pose": "",
+    "targetGender": "male",
+    "storedWebpSha256": "7c64d5291d12fb333225d92c279a748b4a2d9f56bdc4eb825d975d8af3e3c5db"
   }
 ]

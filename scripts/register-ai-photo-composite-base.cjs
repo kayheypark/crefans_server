@@ -1,5 +1,5 @@
 // Offline operator workflow. Only --approve changes the production registry.
-// --candidate BASE.png.json COSTUME_ID 'POSE'  -> saves the original, receipt and lossless candidate in .local.
+// --candidate BASE.png.json COSTUME_ID 'POSE' [male|female]  -> saves the original, receipt and lossless candidate in .local.
 // --prepare-face CANDIDATE_DIR FACE_FILE      -> prints the studio prompt and the two input paths, without calling Seedream.
 // --approve REVIEW.json                       -> validates the base and two different face receipts before publication.
 // An explicit empty POSE ('') means the outfit-only studio prompt, preserving image 1's pose.
@@ -21,6 +21,11 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const model = 'dola-seedream-5-5-261028';
 const root = path.resolve(__dirname, '..');
 const studioSources = new Map([
+  // First-party synthetic adult men: Seedream receipts in .local/male-base-mapping.
+  ['66bec6707ac8e8b1272f69d132a480973d9defe0d97f2125302a93c865c0c23c', 'male-base'],
+  ['06648b483e1bd05998cc5f0560b830f0e534f69765ca023eabd3f6c5285e8b47', 'male-one'],
+  ['fae0ff0ac2b6b0f014dc63e55eeb1b378c1770a5cf5b78559abf07b68e4b90d0', 'male-two'],
+
   // The same first-party synthetic adult, original WebP and the studio's resized PNG.
   ['8d2f3b361d783d86c1bf2056b8c7df25e555162c73486631e98c6d4f626c7462', 'base'],
   ['c2a1115fab243e2c84f8c95d5bed43a73f0d5040dafe71578602c981db82cd2e', 'base'],
@@ -41,23 +46,29 @@ function validateSelection(costumeId, pose) {
   costumeReferenceIds([costumeId], ['outfit'], 'cosplay');
 }
 
-function studioPrompt(pose, isFitting) {
+function studioPrompt(pose, isFitting, targetGender) {
   const {aiPhotoPrompt} = require('../src/platform/ai-photo');
   const outfit = '의상 참조 사진 1의 코디를 적용해줘.';
   return pose
-    ? aiPhotoPrompt('combined','cosplay',outfit+'\n'+pose,['outfit','pose'],undefined,1,false,isFitting)
-    : aiPhotoPrompt('outfit','cosplay',outfit,['outfit'],undefined,1,false,isFitting);
+    ? aiPhotoPrompt('combined','cosplay',outfit+'\n'+pose,['outfit','pose'],targetGender,1,false,isFitting)
+    : aiPhotoPrompt('outfit','cosplay',outfit,['outfit'],targetGender,1,false,isFitting);
 }
 
-async function readGeneration(file, pose, sources, isFitting) {
+async function readGeneration(file, pose, sources, isFitting, targetGender) {
   assert(file.endsWith('.png.json'), 'Expected a studio PNG receipt');
   const receipt = await readJson(file);
   assert(receipt.status === 200 && receipt.model === model && receipt.responseModel === model &&
     receipt.usage?.generated_images === 1 && receipt.usage?.input_images === 2 &&
     Array.isArray(receipt.references) && receipt.references.length === 2, 'Expected one successful two-image Seedream edit');
+  if(targetGender==='male'){
+    const expected=studioPrompt(pose,isFitting,targetGender);
+    // The initial male pilot bases were generated before tightening identity preservation. Only bases may use that exact historical prompt.
+    const legacy=expected.replace('The result must depict an adult man. If image 1 already depicts an adult man, preserve his original facial identity, facial features, skin tone and natural body proportions exactly. Do not copy the face, skin tone or body from any costume reference. Only if image 1 does not depict a man, adjust gender presentation as needed while keeping the source recognizable. Preserve age and unrequested details. Never make the person younger.','Also change the depicted adult person to an adult man. Allow facial features and gender presentation to change as needed. Keep the source recognizable where compatible, and preserve age, skin tone and unrequested details. Never make the person younger.');
+    assert(receipt.prompt===expected||!isFitting&&receipt.prompt===legacy,'Expected the exact male studio prompt');
+  }
   const request = receipt.prompt.split('Requested change: ')[1]?.split('\nIf requests conflict,')[0];
   if (pose === '') {
-    assert.equal(receipt.prompt, studioPrompt('', isFitting), 'A keep-pose review needs the explicit outfit-only studio request');
+    if(targetGender!=='male')assert.equal(receipt.prompt, studioPrompt('', isFitting, targetGender), 'A keep-pose review needs the explicit outfit-only studio request');
   } else {
     assert(request?.split(/\r?\n/).some(line => line.trim() === pose.trim()), 'Receipt does not match the selected pose');
   }
@@ -74,9 +85,9 @@ async function readGeneration(file, pose, sources, isFitting) {
 
 async function readBase(file, costumeId, pose, settings) {
   validateSelection(costumeId, pose);
-  const base = await readGeneration(file, pose, settings.sources, false);
-  assert.equal(base.identity, 'base', 'Expected the approved base model, not a face test');
-  assert(base.reference.equals(await readCostumeReference(costumeId)), 'Base must use the selected costume mannequin');
+  const base = await readGeneration(file, pose, settings.sources, false, settings.targetGender);
+  assert.equal(base.identity, settings.targetGender==='male'?'male-base':'base', 'Expected the approved base model, not a face test');
+  assert(base.reference.equals(await readCostumeReference(costumeId,settings.targetGender)), 'Base must use the selected costume mannequin');
   const webp = await sharp(base.png).webp({lossless: true}).toBuffer();
   return {...base, webp, storedWebpSha256: sha256(webp)};
 }
@@ -97,7 +108,7 @@ async function saveCandidate(file, costumeId, pose, settings = operator) {
       ...base.receipt, output:'output.png', references:[sourceFile, 'mannequin.webp'],
     }));
     await fs.writeFile(path.join(stage, 'base.webp'), base.webp);
-    await fs.writeFile(path.join(stage, 'selection.json'), json({costumeId, pose:pose.trim(), storedWebpSha256:base.storedWebpSha256}));
+    await fs.writeFile(path.join(stage, 'selection.json'), json({costumeId, pose:pose.trim(), targetGender:settings.targetGender||'female', storedWebpSha256:base.storedWebpSha256}));
     try {
       await fs.rename(stage,dir);
     } catch (error) {
@@ -113,19 +124,22 @@ async function saveCandidate(file, costumeId, pose, settings = operator) {
 }
 
 async function prepareFace(dir, sourceFile, settings = operator) {
-  const {costumeId, pose} = await readJson(path.join(dir, 'selection.json'));
+  const {costumeId, pose, targetGender} = await readJson(path.join(dir, 'selection.json'));
+  if(targetGender==='male')settings={...settings,targetGender};
   const base = await readBase(path.join(dir, 'output.png.json'), costumeId, pose, settings);
   const reference = path.resolve(dir, 'base.webp');
   assert.equal(sha256(await fs.readFile(reference)), base.storedWebpSha256, 'Candidate WebP has changed');
-  assert(['jiwoo','moka'].includes(settings.sources.get(sha256(await fs.readFile(sourceFile)))), 'Expected an approved face-test source');
-  const prompt = studioPrompt(pose, true);
-  return {model, size:'1024x1280', prompt, references:[path.resolve(sourceFile),reference]};
+  assert((settings.targetGender==='male'?['male-one','male-two']:['jiwoo','moka']).includes(settings.sources.get(sha256(await fs.readFile(sourceFile)))), 'Expected an approved face-test source');
+  const prompt = studioPrompt(pose, true, settings.targetGender);
+  return {model, size:settings.targetGender==='male'?'1920x2880':'1024x1280', prompt, references:[path.resolve(sourceFile),reference]};
 }
 
 async function approve(reviewFile, settings = operator) {
   const review = await readJson(reviewFile);
   const {costumeId, pose, faces, targetGender} = review;
   assert(['male','female'].includes(targetGender), 'Review must explicitly confirm the base and fittings targetGender');
+  if(targetGender==='male')settings={...settings,targetGender};
+  assert(!settings.targetGender||settings.targetGender===targetGender,'Review and candidate gender must match');
   assert(Array.isArray(faces) && faces.length === 2, 'Two visually approved fittings are required');
   for (const entry of [review.base, ...faces]) {
     assert(entry?.verdict === 'pass' && typeof entry.reason === 'string' && entry.reason.trim() &&
@@ -137,9 +151,9 @@ async function approve(reviewFile, settings = operator) {
   const identities = new Set();
   const outputs = new Set([base.receipt.sha256]);
   for (const entry of faces) {
-    const face = await readGeneration(fileFor(entry), pose, settings.sources, true);
+    const face = await readGeneration(fileFor(entry), pose, settings.sources, true, settings.targetGender);
     assert.equal(face.receipt.sha256, entry.sha256, 'Reviewed face image does not match its receipt');
-    assert(['jiwoo','moka'].includes(face.identity) && !identities.has(face.identity), 'Expected two distinct approved face-test sources');
+    assert((settings.targetGender==='male'?['male-one','male-two']:['jiwoo','moka']).includes(face.identity) && !identities.has(face.identity), 'Expected two distinct approved face-test sources');
     assert(face.reference.equals(base.webp), 'Both fittings must reference this exact costume base');
     assert(!outputs.has(face.receipt.sha256), 'Each fitting must have its own output');
     identities.add(face.identity);
@@ -167,10 +181,14 @@ async function approve(reviewFile, settings = operator) {
 }
 
 async function main([command,...args]) {
-  if (command === '--candidate' && args.length === 3) return saveCandidate(...args);
+  if (command === '--candidate' && [3,4].includes(args.length)){
+    const [file,id,pose,gender]=args;
+    assert(gender===undefined||gender==='male'||gender==='female','Expected male or female');
+    return saveCandidate(file,id,pose,gender==='male'?{...operator,targetGender:'male'}:operator);
+  }
   if (command === '--prepare-face' && args.length === 2) return prepareFace(...args);
   if (command === '--approve' && args.length === 1) return approve(...args);
-  throw new Error('Use --candidate BASE.png.json COSTUME_ID "POSE", --prepare-face CANDIDATE_DIR FACE_FILE, or --approve REVIEW.json');
+  throw new Error('Use --candidate BASE.png.json COSTUME_ID "POSE" [male|female], --prepare-face CANDIDATE_DIR FACE_FILE, or --approve REVIEW.json');
 }
 if (require.main === module) main(process.argv.slice(2)).then(result=>console.log(json(result))).catch(error=>{console.error(error.message);process.exitCode=1;});
 module.exports = {saveCandidate, prepareFace, approve};

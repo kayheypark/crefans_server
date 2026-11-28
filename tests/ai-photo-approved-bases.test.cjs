@@ -99,3 +99,10 @@ test('real Beam registry never supplies its female base to a male or unspecified
   assert.ok(references[0].length>0);assert.deepEqual(references[0],await readCostumeReference('ea4443',gender));
  }
 });
+
+test('male prompt keeps an already-male original identity and does not authorize copying reference skin or face',()=>{
+ const {aiPhotoPrompt}=require('../dist/src/platform/ai-photo');
+ const prompt=aiPhotoPrompt('outfit','cosplay','의상 참조 사진 1의 코디를 적용해줘.',['outfit'],'male',1,false,true);
+ assert.match(prompt,/If image 1 already depicts an adult man/);assert.match(prompt,/preserve his original facial identity/);assert.match(prompt,/Do not copy the face, skin tone or body/);
+ assert.match(prompt,/Only if image 1 does not depict a man/);
+});
