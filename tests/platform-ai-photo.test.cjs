@@ -55,7 +55,7 @@ test('pose edit: moderation of prompt and photo, one image requested, saved as p
  const r=await photos.edit(creator,base());
  assert.equal(r.images.length,1);assert.equal(r.remaining,9);assert.ok(r.images.every(i=>i.aiGenerated&&i.type==='image'&&i.url===`/api/v1/media/${i.id}/file`));
  const input=calls[0];assert.equal(input.kind,'moderation');assert.equal(input.body.input[0].text,'벚꽃 아래 벤치에 앉은 포즈');assert.match(input.body.input[1].image_url.url,/^data:image\/png;base64,/);
- const edit=calls.find(c=>c.kind==='edit');assert.equal(edit.fields.n,undefined);assert.equal(edit.fields.model,'dola-seedream-5-5-261028');assert.equal(edit.fields.size,'1024x1536');assert.equal(edit.fields.watermark,false);assert.ok(!('mask' in edit.fields));
+ const edit=calls.find(c=>c.kind==='edit');assert.equal(edit.fields.n,undefined);assert.equal(edit.fields.model,'dola-seedream-5-5-261028');assert.equal(edit.fields.size,'1881x2822');assert.equal(edit.fields.watermark,false);assert.ok(!('mask' in edit.fields));
  assert.equal(edit.fields.prompt,aiPhotoPrompt('pose','photo','벚꽃 아래 벤치에 앉은 포즈'));assert.match(edit.fields.prompt,/Do not add nudity/);assert.equal(edit.fields.response_format,'b64_json');
  assert.equal(calls.filter(c=>c.kind==='moderation').length,2,'input + one output');
  for(const img of r.images){const row=await db.media.findUnique({where:{id:img.id}});assert.equal(row.user_sub,creator);assert.equal(row.metadata.aiGenerated,true);assert.equal(row.metadata.aiSourceId,sourceId);assert.equal(row.metadata.aiKind,'pose');assert.equal(typeof row.metadata.aiDurationMs,'number');assert.ok(row.metadata.aiDurationMs>=0);assert.equal(row.metadata.watermarkEligible!==undefined,true);assert.ok(fs.existsSync(path.join(mediaRoot,row.file_name)));}
@@ -193,7 +193,7 @@ test('Seedream uses its own key, JSON reference order and one base64 output; mod
   const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
   const r=await photos.edit(user,request,await mask());assert.equal(r.images.length,1);assert.equal(payload.model,'dola-seedream-5-5-261028');assert.equal(payload.image.length,3);assert.notEqual(payload.image[0],payload.image[1]);
   const ref=await require('../dist/src/platform/ai-photo-costume-references').readCostumeReference('blue-shiroko');assert.equal(payload.image[2],'data:image/webp;base64,'+ref.toString('base64'));
-  assert.equal(payload.size,'1024x1536');assert.equal(payload.response_format,'b64_json');assert.equal(payload.watermark,false);assert.equal(payload.background,'opaque');assert.match(payload.prompt,/Images 3 through 3/);assert.ok(payload.prompt.includes(require('../dist/src/platform/ai-photo').COSTUME_DETAIL_RULE),'costume fidelity rule from the first request');
+  assert.equal(payload.size,'1881x2822');assert.equal(payload.response_format,'b64_json');assert.equal(payload.watermark,false);assert.equal(payload.background,'opaque');assert.match(payload.prompt,/Images 3 through 3/);assert.ok(payload.prompt.includes(require('../dist/src/platform/ai-photo').COSTUME_DETAIL_RULE),'costume fidelity rule from the first request');
   for(const unsupported of ['n','mask','quality','moderation','sequential_image_generation'])assert.equal(unsupported in payload,false);
   assert.equal(calls.filter(c=>c.kind==='moderation').length,3);
   assert.equal((await db.media.findUniqueOrThrow({where:{id:r.images[0].id}})).metadata.aiModel,'dola-seedream-5-5-261028');
@@ -363,7 +363,7 @@ test('aspect ratios map to explicit provider dimensions; unknown ratio rejected 
  await assert.rejects(photos.edit(creator,base({aspectRatio:'bogus'})),code('INVALID_ASPECT_RATIO'));assert.equal(calls.length,0);
  // Separate fresh allowed creator avoids interference with earlier daily-limit tests.
  const who=await makeCreator('ratio_'+tag);await db.aiPhotoGrant.create({data:{creator_user_id:who,reason:'비율 QA'}});const id=await media(who);
- for(const [aspectRatio,size] of Object.entries({'1:1':'1024x1024','4:5':'1024x1280','3:4':'960x1280','9:16':'864x1536','16:9':'1536x864'})){
+ for(const [aspectRatio,size] of Object.entries({'1:1':'2048x2048','4:5':'2048x2560','3:4':'1920x2560','9:16':'1728x3072','16:9':'3072x1728'})){
   reset();await photos.edit(who,base({sourceId:id,aspectRatio}));assert.equal(calls.find(c=>c.kind==='edit').fields.size,size);
  }
 });

@@ -136,3 +136,7 @@ NHN KCP 휴대폰 본인확인 V2 (2026-11-26 확인). KCP 관리자의 부가�
 회원 보관은 `ai-photo-prompts.ts`, platform_settings의 인증 회원별 `photo-prompts:<sub>` 키에만 저장한다. 이름 60자·문장 2,000자·100개는 JSON 한 행의 자원 사용을 제한하는 기술적 상한이다. 인증 주체는 쿠키 guard에서 결정하며 입력의 회원 ID는 사용하지 않는다. 수정·삭제는 본인 목록의 항목만 허용하고 트랜잭션 행 잠금으로 동시 저장을 보존한다. 명시적 삭제는 해당 항목 제거, 계정 파기는 기존 member-purge 범위에 키 삭제를 포함한다. 새 DB 테이블이나 운영 migration은 없다. 보관 자체는 공급사 호출/게시/운영 알림을 만들지 않는다.
 
 근거 확인일 2026-11-28: [OWASP 권한 검사](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)는 요청별 권한 검사와 기본 거부를 권장한다. UI의 회원 전용 안내를 서버 권한 검사의 대체로 사용하지 않는다. [OpenAI 구조화 출력](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses)과 [데이터 보관](https://developers.openai.com/api/docs/guides/your-data)은 형식 제한 및 store:false와 남용 감시 보관을 구분하므로 공급사 무보관을 주장하지 않는다. [개인정보 보호법 제28조의8](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334953)의 국외 이전 안내 항목과 기존 처리방침을 대조해 언어 변환의 실제 전송 목적·항목을 18항에 명시했다. 2027-03-09 시행 예정 검색 결과를 현행 근거로 적용하지 않았다. 이 기술 문서는 사업자의 계약·법률 검토나 실공급자 검증을 대신하지 않는다.
+
+## 2026-11-28 Seedream 사진 출력·실사 질감
+
+사진 편집 공통 PHOTO_REALISM_RULE은 피부/머리카락/천의 질감과 접촉 그림자를 보강하며 요청하지 않은 미화·인형/플라스틱 표현을 억제한다. 요청한 피부 광택/화장/소재/조명은 보존한다. 코스어 스타일에 스튜디오 조명을 강제하지 않는다. 추가 보강 API 호출 없이 기존 Seedream 요청에 적용한다. 1:1 2048×2048, 4:5 2048×2560, 3:4 1920×2560, 9:16 1728×3072, 16:9 3072×1728. 원본비율은약5.3MP·긴변4096상한(극단비율에서는상한으로픽셀수감소), 비회원AI워터마크도4096상한으로 이 크기를 보존한다. 일반회원게시물 워터마크상한2560은 별개다. 출처11/28 BytePlus Seedream5.5/Images API 공식페이지와 직접5.5 1728×3072시험HTTP200. 고해상도는 얼굴동일성/세부정확도를 보장하지 않으며 비용·대기시간은 공급사 실사용으로 확인해야 한다.
