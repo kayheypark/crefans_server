@@ -1,3 +1,14 @@
+## 2026-11-28 프롬프트 언어 변환·회원 프롬프트 보관 구현·로컬 검증
+
+- 기준 origin/prod a81d48a, feat/prompt-tools. 기존 주 작업트리의 미커밋 문서 보존. 합격 조건: 4개 언어 진짜 번역 API, 실패 원문 보존, 회원 저장/수정/삭제/조회, 비회원/타인 차단, 동시 저장 보존, 계정 파기 연계, 공급사 입력에 문장/언어 외 정보 없음.
+- 기존 GuestCaptionService의 OpenAI 설정·moderation·글 도우미 한도 재사용, 사진 이용권 차감 없음. ja/zh(간체)/ko/en enum·2,000자 검증, untrusted JSON 분리, strict JSON 출력, store:false, 오류/불완전/과다 길이 결과 거부. 실공급자 호출은 아직 미실행.
+- 자주 쓰는 프롬프트는 platform_settings의 본인 전용 JSON 행, 최대100개 기술 상한. 회원 행 잠금으로 동시 저장 보존, UUID 수정/삭제 타인 404. 계정 파기 시 키 삭제. 새 schema/migration 없음.
+- OpenAPI·provider-contracts와 처리방침 선택 기능 18항/새 버전 초안 코드를 동기화했다. 공식 OWASP/OpenAI/국가법령정보센터 근거·확인일·적용/제외 판단은 provider-contracts에 기록. 운영 배포/실제 동의 적용 없음.
+- 검증 계획: 공급사 대역의 4언어/유해성/오류/형식/한도, 본인/타인 CRUD·동시성·HTTP 인증·Origin·계정 파기. 증거 .local/prompt-tools. 초기 빌드 7개 오류는 공유 의존성의 낡은 Prisma 타입 때문이며 작업트리 전용 npm ci·prisma generate로 분리했다.
+
+- 최종: build 종료0, 공급사 대역/기존 caption15건 통과, 실제 Nest guard/Origin/루프백 격리 MySQL 본인·타인 CRUD 및 12건 동시 최초 저장 HTTP5건 통과. 회귀81건 중76통과/5실패로, prod 기준65건 중60통과/같은 OpenAPI5건 실패를 대조했다. 이번4개 API 스키마 범위 검사는 통과. 증거 `.local/prompt-tools/verification.json`(명령·시각·종료·파일 해시·기준 로그).
+- API 의미 표에 이번4개 경로를 추가하고 current-contracts를 현재 코드에서 재생성. 문서 검사에는 기존 API 설명 누락·링크·만료 증거 실패가 남아 있으며 전체 통과 아님. 실공급자 호출/운영 데이터/운영 배포 미실행. 처리방침 새 버전도 배포 전 코드 상태.
+
 ## 2026-11-26 이미지 워터마크 가독성
 
 - 공통 이미지 렌더러의 글자 크기에 비례하는 짙은 회색 외곽선(0.75~3px). 신규 회원·체험 이미지에 적용. 로컬 TypeScript 및 실제 Sharp 흰색·검은색 배경, EXIF 회전 테스트 3건 통과. 운영 검증 예정.

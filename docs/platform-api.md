@@ -819,3 +819,14 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 - 2026-11-26 Post `searchIndexable`: 게시됨·공개·멤버십 아님·민감 아님·민감 사진 없음이고 작성자가 검색 허용(`allow_search`, 크리에이터는 활성)일 때 true. 비회원 AI 체험 게시물은 사용자 결정으로 true(작성자 설정 없음). 규칙은 `src/platform/search-index-policy.ts`, 프론트가 사진·글 길이 기준과 익명 열람 가능 여부를 더해 색인을 정한다.
 - 이전 생성분 보정: `node dist/src/platform/franchise-costume.js`(건수만) / `--apply`(metadata 두 키만 추가, 이미 있는 행은 건드리지 않아 반복 실행해도 같음). 근거는 30일 암호화 AI 요청 기록(2026-11-16부터 성공 요청의 costumeIds·결과 미디어 ID)과 표시된 사진에서 만든 사진(aiSourceId·croppedFrom·watermark.sourceId)뿐이며, 근거가 없는 AI 사진은 '알 수 없음'으로 세고 막지 않는다. 기존 비공개(상품·레벨) 게시물은 바꾸지 않고 게시물 ID·크리에이터 핸들·작성일만 출력한다.
 - 한계: 결과 사진을 내려받아 일반 업로드로 다시 올리면 표시가 없다(파일 내용 판별 안 함).
+
+## 커스텀 프롬프트 도구 (2026-11-28, 운영 배포 전)
+
+| Method | 경로 | 설명 |
+| --- | --- | --- |
+| GET | /studio/ai-photo/prompts | 회원 본인의 프롬프트 목록 `{items}`. Cache-Control no-store. |
+| POST | /studio/ai-photo/prompts | `{title,prompt,id?}` 저장·수정, `{id,remove:true}` 삭제. 이름60자·본문2000자·100개 상한, 본인 ID만 허용. |
+| POST | /studio/ai-photo/translate | 회원 `{prompt,language:ja/zh/ko/en}` 문장 번역 → `{prompt}`. 기존 글 도우미 한도, 사진 이용권 차감 없음. |
+| POST | /guest/ai-photo/translate | 기존 게스트 세션으로 같은 번역. 보관함 권한은 부여하지 않음. |
+
+번역 공급사·실패·개인정보 범위는 [공급사 계약](./provider-contracts.md), 저장/권한 검증은 `tests/platform-prompt-tools-http.test.cjs`를 따른다.

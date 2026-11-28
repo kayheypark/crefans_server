@@ -1,3 +1,4 @@
+import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
 import {heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame} from './ai-photo-hearts';
 import {paidPhotoCount} from './ai-shop';
@@ -5,7 +6,7 @@ import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-
 // Studio AI photo editor (2026-11-08 user request): outfit (masked), makeup, expression, pose or background edits of the creator's own uploaded photo.
 // Order: allow-list → own completed image → text checks → daily limits → input moderation (fail closed) → Seedream image edit
 // → output moderation → saved as the creator's private media with metadata.aiGenerated. The original photo is never changed.
-import {Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
@@ -248,6 +249,8 @@ export class AiPhotoService{
    return{id:row.id,type:'image' as const,url:row.original_url,aiGenerated:true,...(meta.aiFranchiseCostume===true?{franchiseCostume:true}:{})};
   }finally{if(remote){try{await unlink(destination);}catch{}}}
  }
+ async promptLibrary(sub:string){await this.service.member(sub);return listSavedPrompts(this.service.db,sub);}
+ async savePrompt(sub:string,input:any){await this.service.member(sub);await this.limiter.limit('saved-prompts:'+sub,60,60);return saveSavedPrompt(this.service.db,sub,input);}
  async library(sub:string,query:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return listPhotoLibrary(this.service.db,sub,query);}
  async saveLibrary(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return savePhotoLibrary(this.service.db,sub,input);}
  async librarySource(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return recentLibrarySource(this.service.db,sub);}
@@ -428,6 +431,8 @@ export class AiPhotoService{
 @Controller('studio/ai-photo') @UseGuards(PlatformAuthGuard)
 export class AiPhotoController{
  constructor(private photos:AiPhotoService){}
+ @Get('prompts') @Header('Cache-Control','no-store') prompts(@Req() req:any){return this.photos.promptLibrary(req.user.sub);}
+ @Post('prompts') savePrompt(@Req() req:any,@Body() body:any){return this.photos.savePrompt(req.user.sub,body);}
  @Get('library') library(@Req() req:any,@Query() query:any){return this.photos.library(req.user.sub,query);}
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
