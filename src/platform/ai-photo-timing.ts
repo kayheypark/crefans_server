@@ -39,8 +39,8 @@ export async function settleTimingReward(tx:any,user:string,g:any){
  if(attempt.receipt)return{hearts:0,earned:0,converted:0,timing:attempt.receipt};
  let awarded=0,capped=false;
  if(attempt.exact&&clicks.some(c=>c.type==='generation'&&c.success)){
-  const now=Date.now(),keys=[rewardKey(user)];
-  if(isGuestId(user))keys.push(rewardKey(guestIpHashFromEnv(requestContext.getStore()?.ip),true));
+  const now=Date.now(),keys=[rewardKey(user,false,now)];
+  if(isGuestId(user))keys.push(rewardKey(guestIpHashFromEnv(requestContext.getStore()?.ip),true,now));
   // Reserve the network first for guests; an actor reservation must never survive a rejected network claim.
   const existing=await Promise.all(keys.map(id=>tx.authRateBucket.findUnique({where:{id}})));
   if(existing.some(Boolean))capped=true;
