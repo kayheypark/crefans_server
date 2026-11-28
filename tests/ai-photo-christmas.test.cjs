@@ -13,10 +13,13 @@ test('seasonal references are readable and do not inherit game/anime restriction
  assert.throws(()=>C.costumeReferenceIds([ids[0],ids[0]],['outfit'],'cosplay'));
 });
 
-test('male references and wardrobe rules cover all six Christmas costumes only',async()=>{
+test('male references reject Santa girl and cover the five unisex Christmas costumes',async()=>{
  const fs=require('node:fs');
  const maleAssets=['christmas-santa','christmas-santa','christmas-rudolph-male','christmas-match-boy','christmas-jean-valjean','christmas-party-male'];
+ await assert.rejects(C.readCostumeReference('b464fe','male'),e=>e.getResponse?.().code==='COSTUME_GENDER_UNAVAILABLE');
+ assert.equal(C.costumeGenderRule(['b464fe'],'male'),'');
  for(const [i,id] of ids.entries()){
+  if(id==='b464fe')continue;
   assert.deepEqual(await C.readCostumeReference(id,'male'),fs.readFileSync('src/platform/ai-photo-costumes/'+maleAssets[i]+'-v2.webp'));
   assert.match(C.costumeGenderRule([id],'male'),/Seasonal menswear/);
   assert.match(C.costumeGenderRule([id],'male'),/source facial identity, hair color/);
