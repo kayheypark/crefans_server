@@ -6,9 +6,11 @@
 
 | Method | 경로 | 근거 |
 | --- | --- | --- |
+| GET | `/api/v1/admin/costume-licenses` | `src/platform/admin.controller.ts::costumeLicenses` |
 | GET | `/api/v1/admin/advertising/products` | `src/platform/advertising.controller.ts::products` |
 | POST | `/api/v1/admin/advertising/products` | `src/platform/advertising.controller.ts::create` |
 | DELETE | `/api/v1/admin/advertising/products/:id` | `src/platform/advertising.controller.ts::remove` |
+| PUT | `/api/v1/admin/costume-licenses` | `src/platform/admin.controller.ts::costumeLicense` |
 | PUT | `/api/v1/admin/advertising/products/:id` | `src/platform/advertising.controller.ts::update` |
 | GET | `/api/v1/admin/ai-photo-grants` | `src/platform/admin.controller.ts::aiPhotoGrants` |
 | POST | `/api/v1/admin/ai-photo-grants` | `src/platform/admin.controller.ts::grantAiPhoto` |
@@ -210,6 +212,7 @@
 | POST | `/api/v1/events/promotion-beans/claim` | `src/platform/beans.controller.ts::claimPromotionEvent` |
 | POST | `/api/v1/guest/ai-photo/edit` | `src/platform/guest.ts::edit` |
 | POST | `/api/v1/guest/ai-photo/hearts` | `src/platform/guest.ts::hearts` |
+| GET | `/api/v1/guest/costume-licenses` | `src/platform/guest.ts::costumeLicenses` |
 | GET | `/api/v1/guest/ai-photo/review` | `src/platform/guest.ts::reviewStatus` |
 | POST | `/api/v1/guest/ai-photo/review` | `src/platform/guest.ts::review` |
 | POST | `/api/v1/guest/ai-photo/share-done` | `src/platform/guest.ts::shareDone` |

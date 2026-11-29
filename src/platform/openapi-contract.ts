@@ -243,6 +243,9 @@ add('get','admin/subscriptions','관리자','구독 현황 목록',{query:[...pa
 add('post','admin/subscriptions/{id}/cancel-now','관리자','구독 즉시 해지',{body:object({reason:maxString(500)},['reason']),response:object({message:str(),id:str(),status:str(),endedAt:time,refunded:bool}),description:'활성 SUPER_ADMIN 전용. 이용 종료 시각을 지금으로 당기고 상태를 EXPIRED로 바꿔 접근을 즉시 차단한다. 환불·결제 취소는 하지 않으며 결제사 API를 호출하지 않는다. 이미 종료된 구독은 409. 사유는 필수이며 감사 로그에 남는다.'});
 add('post','admin/subscriptions/{id}/refund','관리자','구독 결제 전액 환불',{body:object({reason:maxString(500),confirmation:maxString(40)},['reason','confirmation']),response:object({message:str(),id:str(),orderId:str(),amount:money,status:str(),endedAt:time,refunded:bool}),description:'활성 SUPER_ADMIN 전용. 구독의 가장 최근 결제(paid)를 결제사 취소 API로 전액 환불하고 구독을 즉시 종료(EXPIRED)한다. 회원 7일·미이용 조건은 적용하지 않는다. confirmation 은 환불 대상 금액 표기(예: "12,000원")와 정확히 같아야 하며 다르면 400 CONFIRMATION_REQUIRED. 환불할 결제가 없거나 결제·환불이 진행 중이면 409. 사유는 필수이며 구독 행에 저장되고 감사 로그에는 자유 문구 없이 남는다. 회원에게 알림센터·메일, 크리에이터에게 정산 알림이 간다.'});
 const presetAccessRule=object({kind:str(),prompt:str(),referenceId:str()});
+add('get','guest/costume-licenses','비회원 체험','계약 체결 의상 카테고리',{response:list(str())});
+add('get','admin/costume-licenses','관리자','계약 체결 의상 카테고리',{response:list(str())});
+add('put','admin/costume-licenses','관리자','의상 카테고리 계약 상태 저장',{body:object({category:str(),contracted:bool}),response:object({contracted:bool})});
 add('get','guest/preset-access','비회원 체험','회원 전용 프리셋 조회',{response:list(presetAccessRule)});
 add('get','admin/preset-access','관리자','회원 전용 프리셋 조회',{response:list(presetAccessRule)});
 add('put','admin/preset-access','관리자','프리셋 회원 전용 설정',{body:object({kind:str(),prompt:str(),referenceId:str(),memberOnly:bool}),response:object({memberOnly:bool})});

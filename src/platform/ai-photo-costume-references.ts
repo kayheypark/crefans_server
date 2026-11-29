@@ -518,6 +518,8 @@ export function costumeCategory(id:string):string|undefined{
  if(GENERAL_COSTUME_ASSETS.has(asset))return 'general';
  const prefix=asset.split('-')[0];return COSTUME_CATEGORY_BY_PREFIX[prefix]||prefix;
 }
+export const costumeLicenseCategories=new Set(AI_PHOTO_COSTUME_IDS.map(costumeCategory));
+
 /** Metadata for a generated photo: set only when a franchise costume was used (first franchise category in selection order). */
 export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCostumeCategory:string}|null{
  for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas')return{aiFranchiseCostume:true,aiCostumeCategory:category};}

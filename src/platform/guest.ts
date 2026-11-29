@@ -1,3 +1,4 @@
+import {signedCostumeCategories} from './costume-licenses';
 import {memberPresets} from './preset-access';
 import {Param,Body,Controller,Query,Get,Injectable,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
@@ -26,6 +27,7 @@ export class GuestService{
  // Spam guard (2026-11-15): a visitor may publish 10 trial posts a day and one IP 20; uploads are capped at 60 per IP a day.
  async guard(kind:'post'|'upload'|'edit',id:string){const ip=this.ipHash(),limits=kind==='post'?[['guest-post:'+id,10],['guest-post-ip:'+ip,20]]:kind==='edit'?[['guest-edit:'+id,30],['guest-edit-ip:'+ip,60]]:[['guest-upload-ip:'+ip,60]];
   for(const [key,max] of limits as [string,number][]){try{await this.limiter.limit(key,max,86400);}catch(error:any){if(error?.getStatus?.()!==429)throw error;reject(429,'GUEST_RATE_LIMITED','체험 게시·업로드 횟수를 오늘 모두 썼어요. 회원가입하면 계속 이용할 수 있어요.');}}}
+ costumeLicenses(){return signedCostumeCategories(this.service.db);}
  presetAccess(){return memberPresets(this.service.db);}
  private cookieOptions(){const cookie=this.config.get('app.cookie')||{};return{httpOnly:true,secure:!!cookie.secure,sameSite:'lax' as const,path:'/',maxAge:COOKIE_DAYS*86400000,...(cookie.domain?{domain:cookie.domain}:{})};}
  require(req:any){const id=guestFromRequest(req);if(!id)reject(401,'GUEST_SESSION_REQUIRED','체험을 시작하려면 안내에 동의해 주세요.');return id;}
@@ -122,6 +124,7 @@ export class GuestService{
 @Controller('guest')
 export class GuestController{
  constructor(private guests:GuestService,private studio:PlatformStudioService,private photos:AiPhotoService,private captions:GuestCaptionService){}
+ @Get('costume-licenses') costumeLicenses(){return this.guests.costumeLicenses();}
  @Get('preset-access') presetAccess(){return this.guests.presetAccess();}
  @Get('session') session(@Req() req:any){return this.guests.status(req,id=>this.photos.guestQuota(id));}
  @Post('session') start(@Req() req:any,@Res({passthrough:true}) res:any,@Body() body:any){return this.guests.start(req,res,body);}

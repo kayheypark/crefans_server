@@ -1,3 +1,4 @@
+import {signedCostumeCategories,saveCostumeLicense} from './costume-licenses';
 import {memberPresets,savePresetAccess} from './preset-access';
 import {tipVisibilityKey,generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
 import {PaymentProvider} from './payment-provider';
@@ -161,6 +162,8 @@ export class PlatformAdminController{
  @Post('settlement-accounts/:id/reveal') @HttpCode(200) @Header('Cache-Control','private, no-store') @Permit(['revenue','create']) revealAccount(@Param('id') id:string,@Req() req:any){return this.finance.revealAccount(req.admin,id);}
  @Post('settlement-accounts/:id/verify') @Permit(['revenue','create']) verifyAccount(@Param('id') id:string,@Body() body:any,@Req() req:any){return this.finance.manualVerifyAccount(req.admin,id,body);}
  @Post('revenue/:id/receipt') @Permit(['revenue','create']) receipt(@Param('id') id:string,@Body() body:any,@Req() req:any){return confirmSettlementReceipt(this.service.db,req.admin,id,body);}
+ @Get('costume-licenses') @Permit(['members','view']) costumeLicenses(){return signedCostumeCategories(this.service.db);}
+ @Put('costume-licenses') @Permit(['members','update']) costumeLicense(@Req() req:any,@Body() input:any){return saveCostumeLicense(this.service.db,req.admin.id,input);}
  @Get('preset-access') @Permit(['members','view']) presetAccess(){return memberPresets(this.service.db);}
  @Put('preset-access') @Permit(['members','update']) savePresetAccess(@Req() req:any,@Body() input:any){return savePresetAccess(this.service.db,req.admin.id,input);}
  @Get('tip-visibility') @Permit(['settings','view']) tipVisibility(){return generalFeedVisibility(this.service.db,tipVisibilityKey);}
