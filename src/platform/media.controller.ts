@@ -121,7 +121,7 @@ export class PlatformMediaController {
   const campaign=typeof body.campaign==='string'&&/^[a-zA-Z0-9_.-]{1,40}$/.test(body.campaign)?body.campaign:null;
   const code=randomUUID().replace(/-/g,'');
   const db=this.service.db;
-  await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign}) ON DUPLICATE KEY UPDATE media_id=media_id`;
+  await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign}) ON DUPLICATE KEY UPDATE presets=IF(${presets.length}>0,${JSON.stringify(presets)},presets)`;
   const [row]=await db.$queryRaw<{code:string}[]>`SELECT code FROM ai_result_shares WHERE media_id=${body.mediaId}`;
   return {code:row.code};
  }
