@@ -368,7 +368,7 @@ export class AiPhotoService{
   try{return await archiveStandardFace(this.service.db,sub,id,async(row,tx)=>{
    const bytes=await this.source(sub,row.id),copyId=randomUUID(),root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media'),destination=join(root,copyId),remote=this.storage.enabled;
    const metadata={...(row.metadata as any),aiStandardFace:{...(row.metadata as any).aiStandardFace,historyCopy:true},aiFaceHistory:{retained:true,libraryId:row.id,sha256:createHash('sha256').update(bytes).digest('hex')},aiLibrary:{active:false,category:'face',title:'내 표준 얼굴 이력'}};
-   await mkdir(root,{recursive:true});await writeFile(destination,bytes,{mode:0o600});created.push({id:copyId,path:destination,remote});
+   await mkdir(root,{recursive:true});created.push({id:copyId,path:destination,remote});await writeFile(destination,bytes,{mode:0o600});
    if(remote)await this.storage.put(copyId,destination,row.mime_type,bytes.length);
    return tx.media.create({data:{id:copyId,user_sub:sub,type:'IMAGE',metadata,original_name:row.original_name,file_name:copyId,file_size:bytes.length,mime_type:row.mime_type,original_url:`/api/v1/media/${copyId}/file`,s3_upload_key:remote?`platform/${copyId}`:`local/${copyId}`,processing_status:'COMPLETED',processed_at:new Date()}});
   });}catch(error){for(const file of created){if(file.remote)await this.storage.remove(`platform/${file.id}`).catch(()=>{});await unlink(file.path).catch(()=>{});}throw error;}finally{for(const file of created)if(file.remote)await unlink(file.path).catch(()=>{});}
