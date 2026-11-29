@@ -854,3 +854,11 @@ AI 사진 편집 FormData `deferGameSettlement=true`는 성공 생성의 하트 
 
 - 2026-11-29 운영콘솔 `GET /admin/members/:id/standard-faces?page=1&eventPage=1`: members.view 운영자 세션만, 회원 표준 얼굴 전체 버전을 현재/보관/삭제 상태로 조회한다. 버전과 변경이벤트는 각각20개 페이지, 최근N건 고정잘림 없음. 라이브러리 원본과 이력사본 중 사본만 대표표시(분리 전 원본도 포함), 숨김사본을 일반 보관함의 삭제사진으로 중복표시하지 않는다. 생성시각은 원본 메타데이터 기준이며 현재표준의 기존 appliedAt도 반환한다. `GET /admin/members/:id/standard-faces/:mediaId/file`은 같은 회원의 표준 얼굴만 운영자용 비공개 스트림으로 보내며 논리삭제 후에도 기존 파기정책상 남은 파일만 열람 가능하다. 조회·사진열람은 admin 감사 기록을 남긴다. 기록 수집 전 과거 적용 변경은 추정하지 않는다.
 - 신규 표준얼굴 상태 변경은 mutation과 같은 DB트랜잭션의 `standard-face.archived/applied/deactivated/deleted/migrated` business 감사로 기록한다. entity_id는 회원, mediaId는 표준얼굴 ID, operation은 generated/selected/deleted-active 등 안전한 구분자만이다. 사진 바이트/URL/얼굴사진 목록·프롬프트는 감사 메타데이터에 넣지 않으며 기존 감사 보관/탈퇴·파일 정리 정책을 그대로 따른다. 운영콘솔은 읽기 전용이다.
+
+## 의상 카테고리 라이선스
+
+| Method | 경로 | 권한 및 동작 |
+| --- | --- | --- |
+| GET | /guest/costume-licenses | 공개. 체결로 저장한 의상 카테고리 ID 목록 |
+| GET | /admin/costume-licenses | members.view. 체결 카테고리 목록 |
+| PUT | /admin/costume-licenses | members.update. category와 contracted를 받아 해당 분류의 체결 여부와 감사 로그를 한 트랜잭션으로 저장 |

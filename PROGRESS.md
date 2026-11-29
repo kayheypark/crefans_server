@@ -4156,3 +4156,7 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 
 ### 2026-11-29 정밀 생성의 얼굴·몸통 비율
 운영 소스 78d9ad0 기반 fix/precision-photo-proportions. 원본 입력 리사이즈 fit:inside 및 출력 종횡비 비례 축소 확인. 원본·결과 실측은 미수행이므로 사례의 원인 미확정. Seedream Pro 요청에서 머리 폭 대 어깨 폭, 목·몸통 크기, 원본 촬영 거리·보이는 신체 범위를 기준으로 삼고 메이크업·의상 디테일 때문에 확대하지 않도록 명시. 사용자의 명시적 구도 변경은 허용. 2026-11-29 KST 로컬 nest build 성공. node --test tests/platform-ai-photo-realism.test.cjs 수정 전 신규 테스트 실패, 수정 후 5/5 통과, git diff --check 성공. 공급사 호출 및 배포 미실행. 다음 검증은 가상 성인 원본과 동일 프리셋으로 결과 비율 비교.
+
+## 의상 카테고리별 계약 상태
+
+- 2026-11-30T06:55+09:00 로컬 작업본 a42c881 기반. 회원 관리 조회·수정 권한 분리, 공개 API에 체결 카테고리 ID만 반환. node -r ts-node/register/transpile-only --test tests/costume-licenses.test.cjs 종료 0. DB 대역으로 체결·해제·감사 상태 및 잘못된 분류·값 거부 확인. 프론트 카탈로그와 서버 분류 11개 일치. 세 저장소 tsc --noEmit --incremental false 종료 0. 운영 배포·실계약 데이터 변경 없음.
