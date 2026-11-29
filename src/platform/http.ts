@@ -10,11 +10,17 @@ export const fail = (message:string,code:string) => ({success:false,data:null,er
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(_context:ExecutionContext,next:CallHandler){return next.handle().pipe(map(data=>ok(data??{})));}
 }
+export function isAbortedUpload(error:any,req:any){
+ const path=String(req.route?.path||req.path||'').replace(/\/$/,'');
+ return req.method==='POST'&&['/api/v1/media','/api/v1/media/guest'].includes(path)&&req.aborted===true&&req.complete===false&&
+  (error?.message==='Request aborted'||error?.message==='Request closed'||error?.code==='ECONNRESET');
+}
 @Catch()
 export class PlatformExceptionFilter implements ExceptionFilter {
   constructor(private operations?:PlatformOperationsService){}
   catch(error:any,host:ArgumentsHost){
     const req=host.switchToHttp().getRequest(),res=host.switchToHttp().getResponse();
+    if(isAbortedUpload(error,req)){if(!res.destroyed&&!res.writableEnded&&!res.headersSent)res.status(499).json(fail('업로드 연결이 끊겼어요. 파일을 다시 올려 주세요.','UPLOAD_INTERRUPTED'));return;}
     const status=error instanceof HttpException?error.getStatus():error?.code==='P2002'?409:error?.code==='P2025'?404:Number.isInteger(error?.status)&&error.status>=400&&error.status<500?error.status:500;
     if(status>=500){void this.operations?.error('http.error',error,{status,method:req.method,route:req.route?.path||'unmatched',...req[mediaReadFailure]});}
     const payload:any=error instanceof HttpException?error.getResponse():{};
