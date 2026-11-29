@@ -112,9 +112,9 @@ export class PlatformMediaController {
   }
   return media;
  }
- @Post('result-shares')
+ @Post('result-shares') @UseGuards(PlatformOptionalAuthGuard)
  async createResultShare(@Req() req:any,@Body() body:any){
-  const owner=this.guests.require(req);
+  const owner=req.user?.sub||this.guests.require(req);
   if(typeof body?.mediaId!=='string'||!/^[a-f0-9-]{36}$/.test(body.mediaId))reject(400,'INVALID_RESULT','결과를 선택해 주세요.');
   await this.shareableResult(body.mediaId,owner);
   const presets=Array.isArray(body.presets)?body.presets.filter((v:unknown)=>typeof v==='string'&&/^\/brand\/ai-photo\/[a-zA-Z0-9_./-]{1,180}\.(webp|png)$/.test(v)&&!v.includes('..')).slice(0,20):[];
