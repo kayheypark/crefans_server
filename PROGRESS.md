@@ -4153,3 +4153,6 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 
 ## 2026-11-29 체험 관리 샘플 사진 구분·기본 숨김
 요청:체험상세에서샘플남녀구분,샘플원본은사진보기클릭때만표시. 합격조건:여성/남성샘플정확파일명분류·일반업로드불변·샘플초기img없음·기존인증viewer로열기·삭제사진보기불가. 원인:서버기존여성샘플명만검사하여남성샘플직접업로드로오분류. 서버양쪽파일명count/상세sampleGender추가,콘솔남성/여성라벨및사진보기버튼(초기이미지요청없음). 권한/열람감사경로변경없음. 검증:서버Nestbuild exit0·샘플분류/목록계약2tests pass,콘솔tsc exit0·viewer/라벨/숨김/일반/삭제6tests pass,gitdiffcheck0. 증거각.local/trial-samples/{build또는typecheck.log,tests.log}. 실제운영회원사진조회/유료호출0. 다음dev통합·배포검증.
+
+### 2026-11-29 정밀 생성의 얼굴·몸통 비율
+운영 소스 78d9ad0 기반 fix/precision-photo-proportions. 원본 입력 리사이즈 fit:inside 및 출력 종횡비 비례 축소 확인. 원본·결과 실측은 미수행이므로 사례의 원인 미확정. Seedream Pro 요청에서 머리 폭 대 어깨 폭, 목·몸통 크기, 원본 촬영 거리·보이는 신체 범위를 기준으로 삼고 메이크업·의상 디테일 때문에 확대하지 않도록 명시. 사용자의 명시적 구도 변경은 허용. 2026-11-29 KST 로컬 nest build 성공. node --test tests/platform-ai-photo-realism.test.cjs 수정 전 신규 테스트 실패, 수정 후 5/5 통과, git diff --check 성공. 공급사 호출 및 배포 미실행. 다음 검증은 가상 성인 원본과 동일 프리셋으로 결과 비율 비교.

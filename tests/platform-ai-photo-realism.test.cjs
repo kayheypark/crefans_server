@@ -22,3 +22,14 @@ test('guest AI watermark preserves the high-resolution photo instead of shrinkin
  const sharp=require('sharp'),{watermarkSiteImage}=require('../dist/src/platform/media-watermark-render');
  const input=await sharp({create:{width:1728,height:3072,channels:3,background:'#aaa'}}).png().toBuffer();const result=await watermarkSiteImage(input),m=await sharp(result).metadata();assert.equal(m.width,1728);assert.equal(m.height,3072);
 });
+
+test('precise edits use source proportions even with costume and makeup references',()=>{
+ const {PRO_SEEDREAM_MODEL,DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL}=require('../dist/src/platform/ai-photo-cost');
+ for(const composite of [false,true]){
+  const prompt=model=>aiPhotoPrompt('combined','cosplay','의상, 데일리 메이크업, 반가운 표정',['outfit','makeup','expression'],'female',1,false,composite,model);
+  const precise=prompt(PRO_SEEDREAM_MODEL);
+  assert.match(precise,/head width relative to the shoulders/);
+  assert.match(precise,/unless the user explicitly requests a change to that aspect/);
+  for(const model of [DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL])assert.doesNotMatch(prompt(model),/head width relative to the shoulders/);
+ }
+});
