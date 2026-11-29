@@ -33,7 +33,7 @@ test('rate failures cause no provider call; guests share existing visitor/IP/glo
 test('account purge deletes saved prompt key scoped to the member; privacy history stays versioned',async()=>{
  const deletes=[];const delegate=new Proxy({},{get:(_,method)=>async args=>method==='findMany'?[]:method==='findUnique'?null:method==='create'?{}:{count:0}});
  const db=new Proxy({platformSetting:{deleteMany:async args=>{deletes.push(args)}}},{get:(target,key)=>key in target?target[key]:delegate});
- await purgeMember(db,'member-a','synthetic@example.invalid');assert.deepEqual(deletes[0].where.key.in,['ai-photo-source:member-a','photo-prompts:member-a']);
+ await purgeMember(db,'member-a','synthetic@example.invalid');assert.deepEqual(deletes[0].where.key.in,['ai-photo-source:member-a','photo-prompts:member-a','ai-photo-face-profile:member-a']);
  const legal=new LegalDocumentsService(),before=legal.catalog(new Date('2026-11-27T00:00:00Z')).documents.privacy,after=legal.catalog(new Date('2026-11-28T00:00:00Z')).documents.privacy;
  assert.equal(before.version,'2026-11-26.guest-public.1');assert.equal(after.version,'2026-11-28.prompt-tools.1');assert.match(after.sections.find(s=>s.title.startsWith('18.')).body,/사진·이메일·이름·회원 ID·접속 IP/);
 });
