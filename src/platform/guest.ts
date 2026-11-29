@@ -34,13 +34,13 @@ export class GuestService{
   // 2026-11-19 user decision: part of the single required trial consent (privacy 17항, 2026-11-19.guest-replay.1), always offered.
   return GUEST_REPLAY_CONSENT_VERSION;
  }
- async status(req:any,quota:(id:string)=>Promise<{limit:number;remaining:number;postRewardClaimed:boolean;shareRewardClaimed:boolean;shopRewardClaimed?:boolean;heartReward?:number;heartRewardMax?:number}>){
+ async status(req:any,quota:(id:string)=>Promise<{limit:number;remaining:number;postRewardClaimed:boolean;postReward?:number;shareRewardClaimed:boolean;shopRewardClaimed?:boolean;heartReward?:number;heartRewardMax?:number}>){
   const id=guestFromRequest(req);
   const replayConsentVersion=this.replayConsentVersion();
-  const {limit,remaining,postRewardClaimed,shareRewardClaimed,shopRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:GUEST_AI_LIMIT,remaining:GUEST_AI_LIMIT,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
+  const {limit,remaining,postRewardClaimed,postReward=GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:GUEST_AI_LIMIT,remaining:GUEST_AI_LIMIT,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
   // 2026-11-19 user decision: replay unmasking on the trial screens only for a browser that recorded the replay consent (privacy 17항).
   const replayConsented=id?(await this.service.db.platformAuditLog.count({where:{entity_id:id,action:'guest.replay_consented'}}))>0:false;
-  return{active:!!id,...(id?{authorId:id}:{}),consentVersion:GUEST_CONSENT_VERSION,postHours:null,limit,remaining,postRewardClaimed,postReward:GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed,shopReward:GUEST_SHOP_REWARD,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,heartRewardEach:GUEST_HEART_REWARD,replayConsented,...(replayConsentVersion?{replayConsentVersion}:{})};
+  return{active:!!id,...(id?{authorId:id}:{}),consentVersion:GUEST_CONSENT_VERSION,postHours:null,limit,remaining,postRewardClaimed,postReward,shareRewardClaimed,shopRewardClaimed,shopReward:GUEST_SHOP_REWARD,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,heartRewardEach:GUEST_HEART_REWARD,replayConsented,...(replayConsentVersion?{replayConsentVersion}:{})};
  }
  async start(req:any,res:any,input:any){
   if(input?.consent!==true||input?.version!==GUEST_CONSENT_VERSION)reject(400,'GUEST_CONSENT_REQUIRED','체험 안내를 확인하고 동의해 주세요.');

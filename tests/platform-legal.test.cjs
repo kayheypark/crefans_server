@@ -375,14 +375,14 @@ test('2026-11-19 guest-replay.1: 17항 includes trial session replay; 9조 ④ n
 });
 
 // 2026-11-19 user decisions (/pilot-work): 17항 states the real guest credits and share-link processing; terms 13조 the per-method usage.
-test('2026-11-19 guest-limits.1 / ai-units.1: privacy 17항 and terms 13조 match the guest credits and generation units in code',()=>{
+test('2026-11-19 guest-limits.1 / ai-units.1: historical privacy and terms preserve original rewards and generation units',()=>{
  const {GUEST_LIMITS_PRIVACY:p,GUEST_REPLAY_PRIVACY:prevP,GUEST_LIMITS_TERMS:t,BEAN_TERMS:prevT}=require('../dist/src/platform/legal-documents'),legal=new LegalDocumentsService();
  const c=legal.catalog(new Date('2026-11-19T12:00:00+09:00'));assert.deepEqual(c.documents.privacy,p);assert.deepEqual(c.documents.terms,t);
  assert.equal(p.version,'2026-11-19.guest-limits.1');assert.equal(t.version,'2026-11-19.ai-units.1');assert.equal(t.effectiveAt,'2026-11-19');
- const {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHARE_REWARD}=require('../dist/src/platform/guest');
+ const {GUEST_AI_LIMIT}=require('../dist/src/platform/guest');
  const {resolveAiPhotoMethod:m,DEFAULT_SEEDREAM_MODEL:dm}=require('../dist/src/platform/ai-photo-cost');
  const seventeen=p.sections.find(s=>s.title.startsWith('17. ')).body,thirteen=t.sections.find(s=>s.title.startsWith('13. ')).body;
- assert.ok(seventeen.includes(`브라우저당 체험 이용권 ${GUEST_AI_LIMIT}장, 첫 게시글을 올리면 ${GUEST_POST_REWARD}장, 공유한 결과 링크로 다른 방문자가 처음 들어오면 ${GUEST_SHARE_REWARD}장`));
+ assert.ok(seventeen.includes(`브라우저당 체험 이용권 ${GUEST_AI_LIMIT}장, 첫 게시글을 올리면 3장, 공유한 결과 링크로 다른 방문자가 처음 들어오면 3장`));
  assert.ok(seventeen.includes(`빠르게 ${m('fast',dm).units}장·표준 ${m('standard',dm).units}장·정밀하게 ${m('precise',dm).units}장`));assert.ok(thirteen.includes(`빠르게 ${m('fast',dm).units}개, 표준 ${m('standard',dm).units}개, 정밀하게 ${m('precise',dm).units}개`));
  assert.doesNotMatch(seventeen,/브라우저당 10회/);assert.match(seventeen,/결과 공유: 체험 결과 사진의 공유 링크를 만들면/);assert.match(seventeen,/링크에는 임의의 짧은 코드만 넣으며, 만료된 기록은 삭제합니다/);assert.match(seventeen,/만료 시각\(7일\)/);
  assert.match(thirteen,/빠르게 0\.5개, 표준 1개, 정밀하게 2개/);assert.match(thirteen,/브라우저당 체험 이용권 3장/);assert.match(thirteen,/이벤트·프로모션이나 안내 페이지에 따라 달라질 수 있으며/);

@@ -7,7 +7,7 @@ import {createHash,createHmac} from 'node:crypto';
 // - Legacy guest posts show in the whole feed for 24 hours, then nobody but the same browser can open them.
 // - Signing in (or signing up) on the same browser moves the guest posts and photos to that account.
 // - AI credits: three per visitor plus a one-time publishing reward. Network and service caps count requests.
-export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=3,GUEST_SHARE_REWARD=3,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
+export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=1,GUEST_SHARE_REWARD=1,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
 export const GUEST_CONSENT_VERSION='2026-11-26.guest.6';
 export const GUEST_REPLAY_CONSENT_VERSION='2026-11-19.replay.1';
 export const isGuestId=(id?:string|null)=>typeof id==='string'&&id.startsWith(GUEST_PREFIX);
@@ -29,10 +29,13 @@ export const guestQuotaKey=(prefix:'ai-photo:guest:'|'ai-photo:guest-ip:',id:str
 
 
 // 2026-11-20 user decision: guest credits refill every day at 09:00 KST (00:00 UTC, the same window as members), and the
-// post and share rewards (3 each) can be earned once per day and expire at the next refill.
+// post and share rewards can be earned once per day and expire at the next refill.
+// New awards are one each from 2026-11-29; persisted counts preserve previously credited three-ticket grants.
 export const guestRewardDay=(now=Date.now())=>Math.floor(now/86400000);
 const nextRefill=(now=Date.now())=>new Date((guestRewardDay(now)+1)*86400000);
 const postRewardId=(id:string,now=Date.now())=>digest('ai-photo:guest-post-reward:'+guestRewardDay(now)+':'+id);
+
+export async function guestPostRewardTotal(db:any,id:string,now=Date.now()):Promise<number>{const row=await db.authRateBucket.findUnique({where:{id:postRewardId(id,now)},select:{count:true}});return Number(row?.count||0);}
 
 export async function guestPostRewardClaimed(db:any,id:string,now=Date.now()):Promise<boolean>{
  return !!await db.authRateBucket.findUnique({where:{id:postRewardId(id,now)},select:{id:true}});
@@ -48,6 +51,8 @@ export async function grantGuestPostReward(tx:any,id:string,now=Date.now()):Prom
 }
 
 const shareRewardId=(id:string,now=Date.now())=>digest('ai-photo:guest-share-reward:'+guestRewardDay(now)+':'+id);
+
+export async function guestShareRewardTotal(db:any,id:string,now=Date.now()):Promise<number>{const row=await db.authRateBucket.findUnique({where:{id:shareRewardId(id,now)},select:{count:true}});return Number(row?.count||0);}
 
 export async function guestShareRewardClaimed(db:any,id:string,now=Date.now()):Promise<boolean>{
  return !!await db.authRateBucket.findUnique({where:{id:shareRewardId(id,now)},select:{id:true}});
