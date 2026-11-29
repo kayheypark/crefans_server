@@ -89,15 +89,19 @@ test('gender mismatch, unknown gender and legacy untyped bases fall back; each g
  assert.equal(await untyped.lookup(id,pose,true,'male'),null);assert.equal(await untyped.lookup(id,pose,true,'female'),null);
 });
 
-test('real Beam registry never supplies its female base to a male or unspecified request',async()=>{
+test('real Beam registry selects distinct approved male and female images and falls back for unspecified gender',async()=>{
  const {readCostumeCompositeBase}=require(builtModule);
  const {readCostumeReference}=require('../dist/src/platform/ai-photo-costume-references');
- assert.ok(await readCostumeCompositeBase('ea4443','',false,'female'));
- for(const gender of ['male',undefined]){
-  const base=await readCostumeCompositeBase('ea4443','',false,gender);assert.equal(base,null);
-  const references=base?[base]:[await readCostumeReference('ea4443',gender)];
-  assert.ok(references[0].length>0);assert.deepEqual(references[0],await readCostumeReference('ea4443',gender));
+ const manifest=JSON.parse(await fs.readFile(path.join(path.dirname(builtModule),'ai-photo-composite-bases/approved.json')));
+ const selected=[];
+ for(const gender of ['male','female']){
+  const base=await readCostumeCompositeBase('ea4443','',false,gender);assert.ok(base);
+  const entry=manifest.find(e=>e.costumeId==='ea4443'&&e.pose===''&&e.targetGender===gender);assert.ok(entry);
+  assert.equal(createHash('sha256').update(base).digest('hex'),entry.storedWebpSha256);selected.push(base);
  }
+ assert.notDeepEqual(selected[0],selected[1]);
+ assert.equal(await readCostumeCompositeBase('ea4443','',false),null);
+ assert.ok((await readCostumeReference('ea4443')).length>0);
 });
 
 test('male prompt keeps an already-male original identity and does not authorize copying reference skin or face',()=>{
