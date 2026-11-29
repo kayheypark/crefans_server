@@ -384,7 +384,7 @@ export class AiPhotoService{
    const result=await this.edit(sub,{sourceId:ids[0],kind:'face',style:'photo',aspectRatio:'1:1',consent:true,generationMethod:'standard',prompt:'Create a neutral front-facing head-and-shoulders identity portrait of the same adult person. Plain light gray background, natural even light, eyes toward camera, preserve identity, age, skin tone and facial proportions. No beautification, no text.'},undefined,undefined,ids);
    const image=result.images[0],createdAt=new Date().toISOString();
    await this.service.db.$transaction(async tx=>{const row=await tx.media.findFirst({where:{id:image.id,user_sub:sub,is_deleted:false}});if(!row)reject(404,'MEDIA_NOT_FOUND','생성한 얼굴을 찾지 못했어요.');await tx.media.update({where:{id:image.id},data:{metadata:{...(row.metadata as any),aiStandardFace:{active:true,sourceIds:ids,slotIndices:input.slotIndices||ids.map((_,i)=>i),createdAt},aiLibrary:{active:true,category:'face',title:'내 표준 얼굴',savedAt:createdAt}}}});});
-   const archiveId=await this.archiveFace(sub,image.id);if(!archiveId)reject(500,'FACE_HISTORY_SAVE_FAILED','표준 얼굴 이력을 저장하지 못했어요.');await activateStandardFace(this.service.db,sub,archiveId);return result;
+   const archiveId=await this.archiveFace(sub,image.id);if(!archiveId)reject(500,'FACE_HISTORY_SAVE_FAILED','표준 얼굴 이력을 저장하지 못했어요.');await activateStandardFace(this.service.db,sub,archiveId,'generated');return result;
   },new Date(),()=>this.limiter.limit('standard-face:'+sub,6,600));
  }
  async librarySource(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return recentLibrarySource(this.service.db,sub);}

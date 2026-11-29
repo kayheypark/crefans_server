@@ -32,7 +32,7 @@ export async function memberAiHistory(db:any,admin:any,id:string,config:ConfigSe
   db.platformAuditLog.findMany({where:{action:'member.replay_session',entity_id:id},orderBy:{occurred_at:'desc'},take:MEMBER_AI_LIMIT,select:{occurred_at:true,source_id:true}}),
  ]);
  const shown=<T,>(rows:T[])=>rows.slice(0,MEMBER_AI_LIMIT).reverse();
- const originals=images.filter((m:any)=>!(m.metadata as any)?.watermark),results=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated===true),uploads=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true);
+ const originals=images.filter((m:any)=>!(m.metadata as any)?.watermark&&!(m.metadata as any)?.aiStandardFace?.historyCopy),results=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated===true),uploads=originals.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true);
  const details=new Map((await db.aiPhotoFailureDetail.findMany({where:{request_id:{in:events.map((e:any)=>e.request_id).filter(Boolean)},expires_at:{gt:new Date()}}})).map((r:any)=>[r.request_id,r]));
  const showPrompt=can(admin,'logs','view');
  const resultsBySource=new Map<string,string[]>();
@@ -89,7 +89,8 @@ const iso=(v:unknown)=>typeof v==='string'&&!Number.isNaN(Date.parse(v))?v:null;
 export async function memberAiLibrary(db:any,admin:any,id:string){
  requireView(admin);
  const member=await memberOf(db,id);
- const rows=await db.media.findMany({where:{user_sub:id,OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],take:MEMBER_LIBRARY_LIMIT+1,select:{id:true,type:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
+ const scanned=await db.media.findMany({where:{user_sub:id,OR:[{metadata:{path:'$.aiLibrary.active',equals:true}},{metadata:{path:'$.aiLibrary.active',equals:false}}]},orderBy:[{created_at:'desc'},{id:'desc'}],select:{id:true,type:true,metadata:true,is_deleted:true,deleted_at:true,created_at:true,processing_status:true}});
+ const rows=scanned.filter((row:any)=>row.metadata?.aiStandardFace?.historyCopy!==true);
  const shown=rows.slice(0,MEMBER_LIBRARY_LIMIT);
  const sourceIds=shown.map((m:any)=>m.metadata?.aiLibrary?.sourceVideoId).filter(isUuid);
  const videos=sourceIds.length?await db.media.findMany({where:{id:{in:sourceIds},user_sub:id,type:'VIDEO',is_deleted:false},select:{id:true,metadata:true,processing_status:true}}):[];
