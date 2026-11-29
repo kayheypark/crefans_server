@@ -4017,3 +4017,6 @@ API 702bd93 / front 0805847, deploy-dev.sh server/front 종료0·스모크 실�
 
 ## 2026-11-29 신규 의상 성별별 매핑 공통지침 반영
 사용자다른세션지속적용요청. /Users/ethan/AGENTS.md와add-costume/verify-costume/.agents및.codex양쪽add-preset스킬에female여성/male남성/both남녀각각1차모델·해당성별두가상성인검증/원본포즈기본/성별키·SHA선택·폴백규약반영. 인종별베이스분리없음,기존예산/보류/별도배포권한유지. quick_validate4/4통과/새링크실파일확인/수동규약검토,초기PyYAML미설치는격리venv로해결. 증거 /Users/ethan/.codex/instruction-verification/costume-gender-20261129.json, 전역상태 /Users/ethan/PROGRESS.md. 미래세션동작실행검증아님/제품런타임및배포변경없음. 요청범위완료.
+
+## 2026-11-29 남은 남성70종 제작 준비·추가 호출 한도 대기
+사용자나머지남성모델제작요청. 현재남성태그71에서승인덴지1제외70, 원본포즈유지의상단독범위/공용28제외. .local/male-models-remaining-20261129/prepare.cjs 실행exit0,70고유작업/참조파일서버readCostumeReference(id,male)바이트일치/기존남성원본영수증SHA대조. 미시도68+둠피스트품질재베이스1+종려공급사저작권차단보류1분류. 이전실패요청그대로반복/필터우회안함. 남성원본3재사용/추가제작없음. 11-29공식가격재확인 2입력고해상1출력0.095USD:기본210회19.95USD/견적1400환산27930원,권장재시도60포함270회25.65USD/35910원(세금수수료별도/현물환율아님). 이전15회승인은3종파일럿전용이므로새한도210/270선택질문대기,추가유료호출0/카탈로그수정0/배포0. 스킬verify-costume일괄예산확인명시규칙적용/같은한도재확인아님. 증거해당폴더plan.json,70개job.json,prepare.log,verification.json. 다음:한도응답후새배치전용원장/상한으로실행,두얼굴육안통과만승인·미통과보류/영수증비용상태보존.
