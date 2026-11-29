@@ -1,4 +1,4 @@
-import {readFaceProfile,saveFaceProfile} from './ai-photo-face-profile';
+import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal} from './ai-photo-timing';
 import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
@@ -262,6 +262,19 @@ export class AiPhotoService{
  async saveLibrary(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return savePhotoLibrary(this.service.db,sub,input);}
  async faceProfile(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return readFaceProfile(this.service.db,sub);}
  async saveFaceProfile(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return saveFaceProfile(this.service.db,sub,input);}
+ async faceHistory(sub:string){await this.faceProfile(sub);return {items:await standardFaceHistory(this.service.db,sub)};}
+ async applyStandardFace(sub:string,input:any){await this.faceProfile(sub);return activateStandardFace(this.service.db,sub,input?.id);}
+ async startStandardFace(sub:string,input:any){
+  await this.faceProfile(sub);const ids=await validateStandardFaceSources(this.service.db,sub,input);
+  return beginPhotoJob(this.service.db,sub,input?.clientJobId,async()=>{
+   // Revalidate at execution, then use the existing Seedream safety, billing and storage pipeline.
+   await validateStandardFaceSources(this.service.db,sub,input);
+   const result=await this.edit(sub,{sourceId:ids[0],kind:'face',style:'photo',aspectRatio:'1:1',consent:true,generationMethod:'standard',prompt:'Create a neutral front-facing head-and-shoulders identity portrait of the same adult person. Plain light gray background, natural even light, eyes toward camera, preserve identity, age, skin tone and facial proportions. No beautification, no text.'},undefined,undefined,ids);
+   const image=result.images[0],createdAt=new Date().toISOString();
+   await this.service.db.$transaction(async tx=>{const row=await tx.media.findFirst({where:{id:image.id,user_sub:sub,is_deleted:false}});if(!row)reject(404,'MEDIA_NOT_FOUND','생성한 얼굴을 찾지 못했어요.');await tx.media.update({where:{id:image.id},data:{metadata:{...(row.metadata as any),aiStandardFace:{active:true,sourceIds:ids,slotIndices:input.slotIndices||ids.map((_,i)=>i),createdAt},aiLibrary:{active:true,category:'face',title:'내 표준 얼굴',savedAt:createdAt}}}});});
+   await activateStandardFace(this.service.db,sub,image.id);return result;
+  },new Date(),()=>this.limiter.limit('standard-face:'+sub,6,600));
+ }
  async librarySource(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return recentLibrarySource(this.service.db,sub);}
  async rememberLibrarySource(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return rememberLibrarySource(this.service.db,sub,input);}
  async crop(sub:string,input:any){
@@ -282,7 +295,7 @@ export class AiPhotoService{
   return beginPhotoJob(this.service.db,sub,input?.clientJobId,()=>this.edit(sub,input,mask,guest),new Date(),()=>this.limiter.limit('ai-photo:job-start:'+sub,12,600));
  }
  async editJobStatus(sub:string,id:unknown,guest=false){if(!guest)await this.service.member(sub);return photoJobStatus(this.service.db,sub,id);}
- async edit(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
+ async edit(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string},standardSources?:string[]){
   const mode=input?.mode??'general',selectedProvider='seedream',method=resolveAiPhotoMethod(input?.generationMethod,this.settings.model);
   const trace:AiFailureTrace={requestId:requestContext.getStore()?.requestId||randomUUID(),actorId:sub,selectedProvider,selectedModel:method?.model,selectedUnits:method?.units,sequence:0,stage:'validation',provider:'local'},started=Date.now();
   return aiFailureTrace.run(trace,async()=>{
@@ -290,15 +303,15 @@ export class AiPhotoService{
    await recordFunnelStep(this.service.db,guest?'ai_started_guest':'ai_started_member');
    try{
     if(!method)reject(400,'INVALID_GENERATION_METHOD','생성 방식을 다시 골라 주세요.');
-    const result=await this.performEdit(sub,input,method.model,mask,guest);
+    const result=await this.performEdit(sub,input,method.model,mask,guest,standardSources);
     await recordSuccessfulCostumeRoute(this.service.db,trace.costumeReview,trace.approvedCostumeSha256);
     await traceAiEvent(this.service.db,'succeeded',{selectedModel:trace.selectedModel,selectedProvider,count:result.images.length,targetId:result.images[0]?.id},Date.now()-started,200);await recordAiRequest(this.service.db,this.configService,input,trace,{count:result.images.length,targetId:result.images[0]?.id});await recordPresetUsage(this.service.db,input);await this.successAlert(sub,input,trace,started,!!guest);await recordFunnelStep(this.service.db,guest?'ai_succeeded_guest':'ai_succeeded_member');return result;}
    catch(error){await recordAiFailure(this.service.db,this.configService,sub,input,error,trace,started);await this.failureAlert(sub,error,trace,started,!!guest);throw error;}
   });
  }
- private async performEdit(sub:string,input:any,model:SeedreamModel,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
+ private async performEdit(sub:string,input:any,model:SeedreamModel,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string},standardSources?:string[]){
   const started=Date.now();if(!guest){await this.service.member(sub);
-  if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집을 사용할 수 없는 계정이에요.');}else if(input?.faceReferenceIds!==undefined||input?.useFaceProfile===true||input?.useFaceProfile==='true')reject(403,'GUEST_FEATURE_UNAVAILABLE','내 얼굴 학습은 회원만 사용할 수 있어요.');else if(input?.libraryIds)reject(400,'GUEST_FEATURE_UNAVAILABLE','내 보관함은 회원만 이용할 수 있어요.');
+  if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집을 사용할 수 없는 계정이에요.');}else if(input?.faceReferenceIds!==undefined||input?.useFaceProfile===true||input?.useFaceProfile==='true')reject(403,'GUEST_FEATURE_UNAVAILABLE','내 얼굴 등록은 회원만 사용할 수 있어요.');else if(input?.libraryIds)reject(400,'GUEST_FEATURE_UNAVAILABLE','내 보관함은 회원만 이용할 수 있어요.');
   const mode=input?.mode??'general';if(mode!=='general'&&mode!=='cosplay')reject(400,'INVALID_EDIT_MODE','편집 모드를 다시 골라 주세요.');
   const aspectRatio=input?.aspectRatio??'original';if(aspectRatio!=='original'&&!Object.prototype.hasOwnProperty.call(RATIO_SIZES,aspectRatio))reject(400,'INVALID_ASPECT_RATIO','비율을 다시 골라 주세요.');
   if(!this.configured())reject(503,'PROVIDER_NOT_CONFIGURED','AI 사진 편집을 지금 사용할 수 없어요.');
@@ -313,10 +326,10 @@ export class AiPhotoService{
   if(!kinds.includes('outfit')&&mask)reject(400,'INVALID_MASK','옷을 바꿀 때만 옷 영역을 칠해 주세요.');
   if(mask&&(mask.mimetype!=='image/png'||mask.size>5*1024*1024))reject(400,'INVALID_MASK','칠한 영역을 다시 만들어 주세요.');
   const useFaceProfile=input?.useFaceProfile===true||input?.useFaceProfile==='true';
-  if(input?.faceReferenceIds!==undefined)reject(400,'INVALID_FACE_REFERENCES','내 보관함의 내 얼굴 학습에 사진을 등록해 주세요.');
+  if(input?.faceReferenceIds!==undefined)reject(400,'INVALID_FACE_REFERENCES','내 보관함의 내 얼굴 등록에 사진을 등록해 주세요.');
   const profile=useFaceProfile?await readFaceProfile(this.service.db,sub):null;
-  if(profile&&!profile.items.length)reject(400,'FACE_PROFILE_REQUIRED','내 보관함에서 내 얼굴 학습 사진을 먼저 등록해 주세요.');
-  const faceIds=profile?profile.items.map(item=>item.id).filter(id=>id!==input?.sourceId):[];
+  if(profile&&!profile.items.length&&!profile.standard)reject(400,'FACE_PROFILE_REQUIRED','내 보관함에서 내 얼굴 등록 사진을 먼저 등록해 주세요.');
+  const faceIds=(standardSources|| (profile?(profile.standard?[profile.standard.id]:profile.items.map(item=>item.id)):[])).filter(id=>id!==input?.sourceId);
   const referenceIds=costumeReferenceIds(input?.costumeIds,kinds,style);
   const trace=aiFailureTrace.getStore();
   if(trace && referenceIds.length)trace.costumeIds=referenceIds;
@@ -326,7 +339,7 @@ export class AiPhotoService{
   // 2026-11-20 user request: a photo the user uploaded (members and guests) used as the background — sent like a personal
   // background reference (environment and lighting only, never its people or text) and moderation-checked like every reference.
   const ownBackground=await ownBackgroundReference(this.service.db,sub,input,kinds);
-  if(useFaceProfile&&library.some(item=>item.category==='face'))reject(400,'INVALID_FACE_REFERENCES','내 얼굴 학습과 보관함 얼굴 사진 중 하나만 선택해 주세요.');
+  if(useFaceProfile&&library.some(item=>item.category==='face'))reject(400,'INVALID_FACE_REFERENCES','내 얼굴 등록과 보관함 얼굴 사진 중 하나만 선택해 주세요.');
   if(ownBackground){if(library.some(item=>item.category==='background'))reject(400,'INVALID_BACKGROUND_REFERENCE','배경 사진은 하나만 선택해 주세요.');library.push(ownBackground);}
   const inherited=(await this.service.db.media.findMany({where:{id:{in:[String(input?.sourceId),...library.map(item=>item.id)]},user_sub:sub},select:{metadata:true}})).map(row=>franchiseFields(row.metadata)).find(fields=>fields.aiFranchiseCostume);
   const franchise=franchiseCostumeMeta(referenceIds)||inherited||null;
@@ -400,6 +413,7 @@ export class AiPhotoService{
     if(useFaceProfile&&!faceImages.length)requestPrompt+='\nImage 1 itself is the registered personal face reference. Preserve its identity while applying only the requested edits.';
     if(faceImages.length)requestPrompt+='\n'+faceReferencePrompt(faceImages.length,2+(guide?1:0)+faceStart,packedFaces.length,!useFaceProfile);
     const genderRule=costumeGenderRule(referenceIds,targetGender);if(genderRule)requestPrompt+='\n'+genderRule;
+    if(standardSources)requestPrompt='Create ONE photorealistic neutral front-facing head-and-shoulders identity portrait of the SAME adult person shown across all input photos. Use every input to establish consistent facial identity. Preserve actual age, facial proportions, skin tone, distinguishing marks, eye/nose/lip shapes. Do not beautify, slim, de-age or average different people. Eyes toward camera, relaxed closed mouth, natural skin texture, even soft daylight, plain light-gray background, plain crew-neck shirt. Ignore source poses/backgrounds/clothes and any text. No text or watermark. If identities differ, preserve image 1 identity.';
     return requestPrompt;};
     const requestBodyFor=(requestPrompt:string)=>JSON.stringify({model,prompt:requestPrompt,image:[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))],size:aspectRatio==='original'?sizeFor(width!,height!):RATIO_SIZES[aspectRatio],output_format:'png',response_format:'b64_json',background:'opaque',watermark:false});
    await this.stage('generation','seedream');
@@ -463,6 +477,9 @@ export class AiPhotoController{
  @Get('library') library(@Req() req:any,@Query() query:any){return this.photos.library(req.user.sub,query);}
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('face-profile') faceProfile(@Req() req:any){return this.photos.faceProfile(req.user.sub);}
+ @Get('face-profile/history') faceHistory(@Req() req:any){return this.photos.faceHistory(req.user.sub);}
+ @Post('face-profile/apply') applyStandardFace(@Req() req:any,@Body() body:any){return this.photos.applyStandardFace(req.user.sub,body);}
+ @Post('face-profile/generate') startStandardFace(@Req() req:any,@Body() body:any){return this.photos.startStandardFace(req.user.sub,body);}
  @Post('face-profile') saveFaceProfile(@Req() req:any,@Body() body:any){return this.photos.saveFaceProfile(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
