@@ -121,7 +121,7 @@ export class PlatformJobsService {
     // 2026-11-17 user decision: photos kept in the AI photo library (내 보관함) are in use, never orphan-cleaned.
     // 2026-11-24 user decision: a library photo the member deleted (soft delete, aiLibrary.deleted) keeps its original too.
     const metadata=current.metadata as any;
-    if(metadata?.aiLibrary?.active===true||metadata?.aiLibrary?.deleted===true||metadata?.aiLibraryVideo?.retained===true)return false;
+    if(metadata?.aiFaceHistory?.retained===true||metadata?.aiLibrary?.active===true||metadata?.aiLibrary?.deleted===true||metadata?.aiLibraryVideo?.retained===true)return false;
     const referenced=await tx.mediaWatermarkJob.count({where:{OR:[{source_id:media.id},{target_id:media.id}],status:{in:['pending','processing','failed']}}})||await tx.postingMedia.count({where:{media_id:media.id,is_deleted:false}})||await tx.membershipVersion.count({where:{snapshot:{path:'$.image',equals:media.original_url}}})||await tx.membershipItem.count({where:{image:media.original_url}})||await tx.creator.count({where:{OR:[{avatar:media.original_url},{cover:media.original_url}]}})||await tx.member.count({where:{picture:media.original_url}})||await tx.userProfile.count({where:{cover:media.original_url}});
     if(referenced)return false;candidates++;if(enabled)await tx.media.update({where:{id:media.id},data:{is_deleted:true,deleted_at:now}});return enabled;
    });

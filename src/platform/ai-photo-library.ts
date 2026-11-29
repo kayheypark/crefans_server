@@ -43,6 +43,7 @@ export async function savePhotoLibrary(db:any,sub:string,input:any){
   await tx.$queryRaw`SELECT id FROM medias WHERE id=${id} FOR UPDATE`;
   const row=await tx.media.findFirst({where:{id,user_sub:sub,is_deleted:false,...(!remove?{type:standaloneVideo?'VIDEO':'IMAGE',...(!standaloneVideo?{processing_status:'COMPLETED'}:{})}:{})}});
   if(!row)reject(404,'MEDIA_NOT_FOUND','내가 올린 파일만 보관할 수 있어요.');
+  if(row.metadata?.aiStandardFace?.historyCopy===true)reject(400,'STANDARD_FACE_HISTORY_ONLY','표준 얼굴 이력은 변경 이력 화면에서 관리해 주세요.');
   const metadata=typeof row.metadata==='object'&&row.metadata!==null?row.metadata:{};
   const current=metadata.aiLibrary;
   // 2026-11-24 user decision: removing is a soft delete. The row and the original file stay (the daily media cleanup skips
