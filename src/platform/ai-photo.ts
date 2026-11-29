@@ -1,4 +1,4 @@
-import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace} from './ai-photo-face-profile';
+import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal} from './ai-photo-timing';
 import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
@@ -260,8 +260,23 @@ export class AiPhotoService{
  async savePrompt(sub:string,input:any){await this.service.member(sub);await this.limiter.limit('saved-prompts:'+sub,60,60);return saveSavedPrompt(this.service.db,sub,input);}
  async library(sub:string,query:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return listPhotoLibrary(this.service.db,sub,query);}
  async saveLibrary(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return savePhotoLibrary(this.service.db,sub,input);}
- async faceProfile(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return readFaceProfile(this.service.db,sub);}
+ async faceProfile(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');await this.ensureFaceArchives(sub);return readFaceProfile(this.service.db,sub);}
  async saveFaceProfile(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return saveFaceProfile(this.service.db,sub,input);}
+ private async ensureFaceArchives(sub:string){
+  const rows=await this.service.db.media.findMany({where:{user_sub:sub,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',AND:[{metadata:{path:'$.aiStandardFace.active',equals:true}}]}});
+  for(const row of rows){const value=(row.metadata as any)?.aiStandardFace;if(value?.active===true&&!value.historyCopy&&!value.archiveId)await this.archiveFace(sub,row.id);}
+ }
+ private async archiveFace(sub:string,id:string){
+  const created:{id:string;path:string;remote:boolean}[]=[];
+  try{return await archiveStandardFace(this.service.db,sub,id,async(row,tx)=>{
+   const bytes=await this.source(sub,row.id),copyId=randomUUID(),root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media'),destination=join(root,copyId),remote=this.storage.enabled;
+   const metadata={...(row.metadata as any),aiStandardFace:{...(row.metadata as any).aiStandardFace,historyCopy:true},aiFaceHistory:{retained:true,libraryId:row.id,sha256:createHash('sha256').update(bytes).digest('hex')},aiLibrary:{active:false,category:'face',title:'내 표준 얼굴 이력'}};
+   await mkdir(root,{recursive:true});await writeFile(destination,bytes,{mode:0o600});created.push({id:copyId,path:destination,remote});
+   if(remote)await this.storage.put(copyId,destination,row.mime_type,bytes.length);
+   return tx.media.create({data:{id:copyId,user_sub:sub,type:'IMAGE',metadata,original_name:row.original_name,file_name:copyId,file_size:bytes.length,mime_type:row.mime_type,original_url:`/api/v1/media/${copyId}/file`,s3_upload_key:remote?`platform/${copyId}`:`local/${copyId}`,processing_status:'COMPLETED',processed_at:new Date()}});
+  });}catch(error){for(const file of created){if(file.remote)await this.storage.remove(`platform/${file.id}`).catch(()=>{});await unlink(file.path).catch(()=>{});}throw error;}finally{for(const file of created)if(file.remote)await unlink(file.path).catch(()=>{});}
+ }
+ async deleteFaceHistory(sub:string,input:any){await this.faceProfile(sub);return removeStandardFaceHistory(this.service.db,sub,input?.id);}
  async faceHistory(sub:string){await this.faceProfile(sub);return {items:await standardFaceHistory(this.service.db,sub)};}
  async applyStandardFace(sub:string,input:any){await this.faceProfile(sub);return activateStandardFace(this.service.db,sub,input?.id);}
  async startStandardFace(sub:string,input:any){
@@ -272,7 +287,7 @@ export class AiPhotoService{
    const result=await this.edit(sub,{sourceId:ids[0],kind:'face',style:'photo',aspectRatio:'1:1',consent:true,generationMethod:'standard',prompt:'Create a neutral front-facing head-and-shoulders identity portrait of the same adult person. Plain light gray background, natural even light, eyes toward camera, preserve identity, age, skin tone and facial proportions. No beautification, no text.'},undefined,undefined,ids);
    const image=result.images[0],createdAt=new Date().toISOString();
    await this.service.db.$transaction(async tx=>{const row=await tx.media.findFirst({where:{id:image.id,user_sub:sub,is_deleted:false}});if(!row)reject(404,'MEDIA_NOT_FOUND','생성한 얼굴을 찾지 못했어요.');await tx.media.update({where:{id:image.id},data:{metadata:{...(row.metadata as any),aiStandardFace:{active:true,sourceIds:ids,slotIndices:input.slotIndices||ids.map((_,i)=>i),createdAt},aiLibrary:{active:true,category:'face',title:'내 표준 얼굴',savedAt:createdAt}}}});});
-   await activateStandardFace(this.service.db,sub,image.id);return result;
+   const archiveId=await this.archiveFace(sub,image.id);if(!archiveId)reject(500,'FACE_HISTORY_SAVE_FAILED','표준 얼굴 이력을 저장하지 못했어요.');await activateStandardFace(this.service.db,sub,archiveId);return result;
   },new Date(),()=>this.limiter.limit('standard-face:'+sub,6,600));
  }
  async librarySource(sub:string){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');return recentLibrarySource(this.service.db,sub);}
@@ -287,7 +302,7 @@ export class AiPhotoService{
   const normalized=await sharp(bytes,{limitInputPixels:40000000}).rotate().toBuffer({resolveWithObject:true});
   if(left+width>normalized.info.width||top+height>normalized.info.height)reject(400,'INVALID_CROP','사진 바깥은 자를 수 없어요.');
   const cropped=await sharp(normalized.data).extract({left,top,width,height}).toBuffer();
-  const cropMeta={...meta};delete cropMeta.aiLibrary;
+  const cropMeta={...meta};delete cropMeta.aiLibrary;delete cropMeta.aiStandardFace;delete cropMeta.aiFaceHistory;
   return this.save(sub,cropped,{...cropMeta,aiGenerated:true,croppedFrom:input.sourceId});
  }
  async startEditJob(sub:string,input:any,mask?:{buffer:Buffer;mimetype:string;size:number},guest?:{ipHash:string}){
@@ -477,6 +492,7 @@ export class AiPhotoController{
  @Get('library') library(@Req() req:any,@Query() query:any){return this.photos.library(req.user.sub,query);}
  @Post('library') saveLibrary(@Req() req:any,@Body() body:any){return this.photos.saveLibrary(req.user.sub,body);}
  @Get('face-profile') faceProfile(@Req() req:any){return this.photos.faceProfile(req.user.sub);}
+ @Post('face-profile/history/remove') deleteFaceHistory(@Req() req:any,@Body() body:any){return this.photos.deleteFaceHistory(req.user.sub,body);}
  @Get('face-profile/history') faceHistory(@Req() req:any){return this.photos.faceHistory(req.user.sub);}
  @Post('face-profile/apply') applyStandardFace(@Req() req:any,@Body() body:any){return this.photos.applyStandardFace(req.user.sub,body);}
  @Post('face-profile/generate') startStandardFace(@Req() req:any,@Body() body:any){return this.photos.startStandardFace(req.user.sub,body);}
