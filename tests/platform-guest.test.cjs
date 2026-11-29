@@ -55,7 +55,7 @@ test('replay consent is always offered with the required trial consent (privacy 
 });
 
 // 2026-11-20 user decision: the reward is paid at the first share (share sheet finished or link copied), once per browser.
-test('AI result share grants three credits at the first share of the guest\'s own result, once',async()=>{
+test('AI result share grants one credit at the first share of the guest\'s own result, once',async()=>{
  const owner=await startGuest(),other=await startGuest();
  const result=await upload(owner.id,{aiGenerated:true}),original=await upload(owner.id),second=await upload(owner.id,{aiGenerated:true});
  const done=id=>guestsService.shareDone(owner.req,id);
@@ -68,7 +68,7 @@ test('AI result share grants three credits at the first share of the guest\'s ow
  assert.equal(twice.filter(row=>row.granted).length,1,'concurrent shares pay once');
  assert.deepEqual(await done(second),{granted:false},'a later share of another result pays nothing');
  const quota=await photos.guestQuota(owner.id);
- assert.equal(quota.remaining,6);assert.equal(quota.shareRewardClaimed,true);assert.equal(quota.postRewardClaimed,false);
+ assert.equal(quota.remaining,4);assert.equal(quota.shareRewardClaimed,true);assert.equal(quota.postRewardClaimed,false);
  assert.equal(await db.platformAuditLog.count({where:{entity_id:owner.id,action:'guest.ai_result_share_reward'}}),1);
  assert.equal(typeof guestsService.shareVisit,'undefined','visits no longer pay');
 });
@@ -84,7 +84,7 @@ test('Coupang costume link click grants three credits once a day; it stacks with
   assert.equal(twice.filter(r=>r.granted).length,1,'concurrent clicks pay once');
   let q=await photos.guestQuota(owner.id);assert.equal(q.remaining,6);assert.equal(q.shopRewardClaimed,true);
   const s=await guestsService.status(owner.req,id=>photos.guestQuota(id));assert.equal(s.shopRewardClaimed,true);assert.equal(s.shopReward,3);
-  assert.deepEqual(await guestsService.shareDone(owner.req,result),{granted:true});assert.equal((await photos.guestQuota(owner.id)).remaining,9,'stacks with share');
+  assert.deepEqual(await guestsService.shareDone(owner.req,result),{granted:true});assert.equal((await photos.guestQuota(owner.id)).remaining,7,'stacks with share');
   assert.equal(await db.platformAuditLog.count({where:{entity_id:owner.id,action:'guest.costume_shop_reward'}}),1);
   Date.now=()=>(day+1)*86400000+60000;
   q=await photos.guestQuota(owner.id);assert.equal(q.shopRewardClaimed,false);assert.equal(q.remaining,3);
@@ -102,11 +102,11 @@ test('guest credits and the share reward reset at the next 09:00 KST',async()=>{
   Date.now=()=>day*86400000+3600000;// 10:00 KST today
   assert.equal((await photos.guestQuota(owner.id)).remaining,3);
   assert.deepEqual(await guestsService.shareDone(owner.req,result),{granted:true});assert.deepEqual(await guestsService.shareDone(owner.req,result),{granted:false});
-  assert.equal((await photos.guestQuota(owner.id)).remaining,6);
+  assert.equal((await photos.guestQuota(owner.id)).remaining,4);
   Date.now=()=>(day+1)*86400000+60000;// 09:01 KST tomorrow
   const next=await photos.guestQuota(owner.id);assert.equal(next.remaining,3,'refilled to 3, no carry-over');assert.equal(next.shareRewardClaimed,false);
   assert.deepEqual(await guestsService.shareDone(owner.req,result),{granted:true},'the share reward can be earned again');
-  assert.equal((await photos.guestQuota(owner.id)).remaining,6);
+  assert.equal((await photos.guestQuota(owner.id)).remaining,4);
  }finally{Date.now=realNow;}
 });
 
@@ -167,12 +167,13 @@ test('three trial credits, a single transactional publishing reward and the shar
    studio.saveContent(g.id,post({media:[{id:first.images[0].id}]}),{guest:true}),
    studio.saveContent(g.id,await aiPost(g.id,{title:'후속 체험 글 '+tag}),{guest:true}),
  ]);
- assert.deepEqual(published.map(result=>result.rewardGranted).sort(),[0,3]);
+ assert.deepEqual(published.map(result=>result.rewardGranted).sort(),[0,1]);
  const status=await guestsService.status(g.req,id=>photos.guestQuota(id));
- assert.equal(status.remaining,3);
- assert.equal(status.limit,6);
+ assert.equal(status.remaining,1);
+ assert.equal(status.limit,4);
  assert.equal(status.postRewardClaimed,true);
- for(let n=0;n<6;n++)await photos.edit(g.id,edit(photo,{generationMethod:'fast'}),undefined,ip);
+ for(let n=0;n<2;n++)await photos.edit(g.id,edit(photo,{generationMethod:'fast'}),undefined,ip);
+ const extra=await startGuest(),extraPhoto=await upload(extra.id);for(let n=0;n<4;n++)await photos.edit(extra.id,edit(extraPhoto,{generationMethod:'fast'}),undefined,ip);
  const h=await startGuest(),hp=await upload(h.id);
  assert.equal((await photos.edit(h.id,edit(hp),undefined,ip)).remaining,2);
  await assert.rejects(photos.edit(h.id,edit(hp),undefined,ip),code('GUEST_IP_LIMIT'));
