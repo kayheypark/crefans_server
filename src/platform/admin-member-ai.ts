@@ -50,7 +50,7 @@ export async function memberAiHistory(db:any,admin:any,id:string,config:ConfigSe
   member:{id:member.id,nickname:member.nickname,enabled:member.enabled},promptVisible:showPrompt,limit:MEMBER_AI_LIMIT,
   truncated:{uploads:uploads.length>MEMBER_AI_LIMIT||images.length===IMAGE_SCAN,results:results.length>MEMBER_AI_LIMIT||images.length===IMAGE_SCAN,generations:events.length>MEMBER_AI_LIMIT},
   uploads:shown(uploads).map((m:any)=>({id:m.id,at:m.created_at,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
-  results:shown(results).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
+  results:shown(results).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,standardFace:meta?.aiStandardFace?.active===true&&Array.isArray(meta.aiStandardFace.sourceIds),deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
   generations,
   replays:replays.reverse().map((r:any)=>{const sessionId=String(r.source_id||'').split(':').pop()||'';return{sessionId,at:r.occurred_at,url:REPLAY_URL+encodeURIComponent(sessionId)};}).filter((r:any)=>/^[0-9a-f-]{36}$/.test(r.sessionId)),
  };
@@ -102,7 +102,7 @@ export async function memberAiLibrary(db:any,admin:any,id:string){
   return{id:m.id,category:typeof saved.category==='string'?(saved.category==='rear_camera'?'back_view':saved.category):null,title:typeof saved.title==='string'?saved.title:null,status:active?'active':'deleted',
    uploadedAt:m.created_at,savedAt:iso(saved.savedAt),deletedAt:active?null:iso(saved.deletedAt),sourceVideo,
    // Removed before 2026-11-24 (no deleted flag) or after a withdrawal: the daily cleanup may have removed the file.
-   fileDeleted:m.is_deleted,fileDeletedAt:m.deleted_at??null,aiGenerated:(m.metadata as any)?.aiGenerated===true,ready:m.processing_status==='COMPLETED'};});
+   fileDeleted:m.is_deleted,fileDeletedAt:m.deleted_at??null,aiGenerated:(m.metadata as any)?.aiGenerated===true,standardFace:(m.metadata as any)?.aiStandardFace?.active===true&&Array.isArray((m.metadata as any).aiStandardFace.sourceIds),ready:m.processing_status==='COMPLETED'};});
  await appendAudit(db,{category:'admin',action:'admin.member_ai_library_viewed',entityId:id,data:{changedBy:admin.id}});
  return{member:{id:member.id,nickname:member.nickname,enabled:member.enabled},limit:MEMBER_LIBRARY_LIMIT,truncated:rows.length>MEMBER_LIBRARY_LIMIT,
   counts:{total:items.length,active:items.filter((i:any)=>i.status==='active').length,deleted:items.filter((i:any)=>i.status==='deleted').length},items};
