@@ -13,6 +13,7 @@ import {listReviews} from './ai-photo-reviews';
 import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-trial-comments';
 import {memberAiHistory,memberAiLibrary,memberAiLibraryVideo,memberAiMedia} from './admin-member-ai';
 import {advisorLogDetail,listAdvisorLogs} from './admin-guide-advisor-logs';
+import {adminStandardFaces,adminStandardFaceMedia} from './admin-standard-faces';
 import {videoThumbnail} from './video-thumbnail';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
@@ -33,6 +34,9 @@ export class AiTrialsAdminController {
   return this.stream(await aiTrialMedia(this.service.db,req.admin,id,mediaId),res);
  }
  // 2026-11-24 user request: one member's AI photo history (uploads, results, generations), like the trial history (admin-member-ai.ts).
+ @Get('members/:id/standard-faces') @Header('Cache-Control','private, no-store') @Permit(['members','view']) standardFaces(@Param('id') id:string,@Query() query:any,@Req() req:any){return adminStandardFaces(this.service.db,req.admin,id,query);}
+ @Get('members/:id/standard-faces/:mediaId/file') @Permit(['members','view'])
+ async standardFaceMedia(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){return this.stream(await adminStandardFaceMedia(this.service.db,req.admin,id,mediaId),res);}
  @Get('members/:id/ai-history') @Header('Cache-Control','private, no-store') @Permit(['members','view']) memberHistory(@Param('id') id:string,@Req() req:any){return memberAiHistory(this.service.db,req.admin,id,this.config);}
  // 2026-11-24 user request: the member's AI photo library, kept and soft-deleted photos (photos open through ai-history/media).
  @Get('members/:id/ai-library') @Header('Cache-Control','private, no-store') @Permit(['members','view']) memberLibrary(@Param('id') id:string,@Req() req:any){return memberAiLibrary(this.service.db,req.admin,id);}
