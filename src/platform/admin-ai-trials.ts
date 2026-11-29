@@ -15,6 +15,8 @@ import {officialAccount,officialCommentsByPost} from './official-trial-comments'
 // every photo opened is written to the admin audit log (2 years), and nothing is copied: data disappears with the trial's
 // own retention (10 years since 2026-11-23, ai-record-retention.ts; earlier on a deletion request).
 export const SAMPLE_PHOTO_NAME='crefans-sample-virtual-person.webp';
+export const SAMPLE_MALE_PHOTO_NAME='crefans-sample-virtual-man.webp';
+export function trialSampleGender(name:string|null):'female'|'male'|null{return name===SAMPLE_PHOTO_NAME?'female':name===SAMPLE_MALE_PHOTO_NAME?'male':null;}
 const PAGE=30;
 // PostHog redirects a project-less replay path to the operator's current project (US cloud, same as the service's ui_host).
 export const REPLAY_URL='https://us.posthog.com/replay/';
@@ -91,7 +93,7 @@ export async function listAiTrials(db:any,admin:any,query:any){
  const byUser=(model:'media'|'posting',where:any)=>db[model].groupBy({by:['user_sub'],where:{user_sub:{in:ids},...where},_count:{_all:true}});
  const byActor=(action:string)=>db.platformAuditLog.groupBy({by:['actor_id'],where:{actor_id:{in:ids},action},_count:{_all:true}});
  const [media,ai,samples,ok,failed,posts,last]=await Promise.all([
-  byUser('media',{}),byUser('media',{metadata:aiFlag}),byUser('media',{original_name:SAMPLE_PHOTO_NAME}),
+  byUser('media',{}),byUser('media',{metadata:aiFlag}),byUser('media',{original_name:{in:[SAMPLE_PHOTO_NAME,SAMPLE_MALE_PHOTO_NAME]}}),
   byActor('ai-photo.succeeded'),byActor('ai-photo.failed'),byUser('posting',{is_deleted:false,status:'PUBLISHED'}),
   db.platformAuditLog.groupBy({by:['actor_id'],where:{actor_id:{in:ids}},_max:{occurred_at:true}}),
  ]);
@@ -159,7 +161,7 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
   entry:entryRow?{...entryOf(entryRow.metadata),at:entryRow.occurred_at}:null,
   // The session UUID lives in source_id (guest-replay:<trial>:<uuid>); audit metadata keeps only allow-listed keys.
   replays:replays.map((r:any)=>{const sessionId=String(r.source_id||'').split(':').pop()||'';return{sessionId,at:r.occurred_at,url:REPLAY_URL+encodeURIComponent(sessionId)};}).filter((r:any)=>/^[0-9a-f-]{36}$/.test(r.sessionId)),
-  uploads:trialMedia.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true).map((m:any)=>({id:m.id,at:m.created_at,sample:m.original_name===SAMPLE_PHOTO_NAME,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
+  uploads:trialMedia.filter((m:any)=>(m.metadata as any)?.aiGenerated!==true).map((m:any)=>({id:m.id,at:m.created_at,sample:trialSampleGender(m.original_name)!==null,sampleGender:trialSampleGender(m.original_name),deleted:m.is_deleted,ready:m.processing_status==='COMPLETED',results:resultsBySource.get(m.id)||[]})),
   results:trialMedia.filter((m:any)=>(m.metadata as any)?.aiGenerated===true).map((m:any)=>{const meta=m.metadata as any;return{id:m.id,at:m.created_at,sourceId:meta?.aiSourceId??null,croppedFrom:meta?.croppedFrom??null,deleted:m.is_deleted,ready:m.processing_status==='COMPLETED'};}),
   generations,
   posts:posts.map((p:any)=>({id:p.id,title:p.title,body:p.content,status:p.status,public:p.is_public,deleted:p.is_deleted,hidden:!!p.hidden_at,publishedAt:p.published_at,createdAt:p.created_at,mediaIds:p.medias.map((x:any)=>x.media_id),officialComments:officialComments.get(p.id)||[]})),
