@@ -113,6 +113,14 @@ const INPUT_BLOCKED='InputImageSensitiveContentDetected';
 export const RATIO_SIZES:Record<string,string>={'1:1':'2048x2048','4:5':'2048x2560','3:4':'1920x2560','9:16':'1728x3072','16:9':'3072x1728'};
 export const sizeFor=(width:number,height:number)=>{const ratio=Math.max(1/16,Math.min(16,width/height)),h=Math.min(Math.sqrt(5308416/ratio),4096/Math.max(1,ratio));return `${Math.round(h*ratio)}x${Math.round(h)}`;};
 
+// BytePlus image-generation contract: 5.0 Pro/Flash allow 4,624,220 pixels; 5.5 allows our existing 5.3MP target.
+export function providerImageSize(model:SeedreamModel,aspectRatio:string,width:number,height:number){
+ const size=aspectRatio==='original'?sizeFor(width,height):RATIO_SIZES[aspectRatio];
+ if(model==='dola-seedream-5-5-261028')return size;
+ const [w,h]=size.split('x').map(Number),scale=Math.min(1,Math.sqrt(4624220/(w*h)));
+ return `${Math.floor(w*scale)}x${Math.floor(h*scale)}`;
+}
+
 @Injectable()
 export class AiPhotoService{
  private logger=new Logger(AiPhotoService.name);
@@ -527,7 +535,7 @@ export class AiPhotoService{
     const genderRule=costumeGenderRule(referenceIds,targetGender);if(genderRule)requestPrompt+='\n'+genderRule;
     if(standardSources)requestPrompt='Create ONE photorealistic neutral front-facing head-and-shoulders identity portrait of the SAME adult person shown across all input photos. Use every input to establish consistent facial identity. Preserve actual age, facial proportions, skin tone, distinguishing marks, eye/nose/lip shapes. Do not beautify, slim, de-age or average different people. Eyes toward camera, relaxed closed mouth, natural skin texture, even soft daylight, plain light-gray background, plain crew-neck shirt. Ignore source poses/backgrounds/clothes and any text. No text or watermark. If identities differ, preserve image 1 identity.';
     return requestPrompt;};
-    const requestBodyFor=(requestPrompt:string)=>JSON.stringify({model,prompt:requestPrompt,image:[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))],size:aspectRatio==='original'?sizeFor(width!,height!):RATIO_SIZES[aspectRatio],output_format:'png',response_format:'b64_json',background:'opaque',watermark:false});
+    const requestBodyFor=(requestPrompt:string)=>JSON.stringify({model,prompt:requestPrompt,image:[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))],size:providerImageSize(model,aspectRatio,width!,height!),output_format:'png',response_format:'b64_json',background:'opaque',watermark:false});
    await this.stage('generation','seedream');
    const improved=input?.retryImproved===true||input?.retryImproved==='true',stocking=stockingRewrite(prompt,referenceIds),rewritten=improved?(stocking||prompt)+'\n'+IMPROVED_PHOTO_CLAUSE:stocking;let res:Response,body:any;
    for(let attempt=improved?1:0;;attempt++){
