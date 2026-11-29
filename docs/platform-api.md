@@ -626,13 +626,15 @@ GET/POST는 `claimedAt`, 원본 promotion 로트의 `expiresAt`을 ISO로 반환
 - 사용 검사: 스튜디오 AI 사진 편집 API는 요청마다 `aiPhotoAllowed(db,creatorUserId)`(src/platform/ai-photo-grants.ts)로 허용 여부를 확인해야 한다.
 
 ### 스튜디오 AI 사진 편집 (2026-11-08)
+
+- 2026-11-29 결과 이후 얼굴 추가 보정: 회원 `/studio/ai-photo/edit`와 비회원 `/guest/ai-photo/edit`의 multipart `faceReferenceIds`는 본인 소유·처리 완료 이미지 ID의 JSON 배열(1~10개, 중복·sourceId 포함 불가)이다. `kind=face`, 얼굴 단독, `aspectRatio=original`만 허용하며 의상·보관함·배경·마스크·성별 변경과 함께 보내지 않는다. 프론트는 표준 Seedream 5.5/이용권 1장으로 요청한다. 결과 사진을 이미지 1로 유지하며 10개 얼굴 사진을 받은 경우 마지막 두 사진만 한 참조판으로 묶어 모델 입력 총 10장 제한을 지킨다. 원본 얼굴 사진 10개 각각의 소유권·디코딩·입력 안전 검사를 거치고, 결과도 기존 출력 안전 검사와 저장 경로를 따른다. 얼굴 외 의상·표정·헤어·자세·구도·배경 유지를 지시하지만 실제 유사도·보존 품질은 공급사 결과에 따라 달라진다. 추가 얼굴 사진은 게시물/공유 프리셋 목록에 첨부하지 않는다. 근거: `src/platform/ai-photo-face-references.ts`, `src/platform/ai-photo.ts`, `tests/ai-photo-face-references.test.cjs`; [공식 공급사 이미지 제한](https://docs.byteplus.com/en/docs/ModelArk/image-generation-api)(2026-11-29 확인).
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | /studio/ai-photo/quota | 로그인 회원 본인. `{allowed,limit,remaining}`. allowed = 활성 회원 + 공급사 키 설정(2026-11-16 모든 회원 개방; ai_photo_grants는 운영 기록·리셋권 대상으로만 남음). |
 | GET | /studio/ai-photo/library | 본인 AI 허용 크리에이터 사진 보관함. q(60자)/category/page(0부터), 24개와 hasMore 응답. |
 | POST | /studio/ai-photo/library | 본인 완료 이미지의 id/title(1~60자)/category 저장·수정. remove=true는 보관해제만 수행. |
 | POST | /studio/ai-photo/crop | 본인 완료 AI 이미지. JSON `sourceId,left,top,width,height` 정수 픽셀 영역, 범위검사 후 새 AI 미디어 응답. 횟수 미차감·원본 보존. |
-| POST | /studio/ai-photo/edit | multipart `sourceId,kind(outfit|makeup|expression|pose|background|camera|lens|body|combined),editKinds(combined 필수 JSON 배열 2~8항목),style(photo|cosplay|daily),prompt(1~2000),generationMethod(fast|standard|precise, 선택),targetGender(female|male, 선택),consent=true,mask(PNG, outfit 포함 시 선택; 옷 세부 지정 ON일 때 전송)`. 응답 `{images:[{id,type,url,aiGenerated}],remaining}`. |
+| POST | /studio/ai-photo/edit | multipart `sourceId,kind(outfit|makeup|expression|pose|background|camera|lens|body|face|combined),editKinds(combined 필수 JSON 배열 2~8항목),style(photo|cosplay|daily),prompt(1~2000),generationMethod(fast|standard|precise, 선택),targetGender(female|male, 선택),consent=true,mask(PNG, outfit 포함 시 선택; 옷 세부 지정 ON일 때 전송)`. 응답 `{images:[{id,type,url,aiGenerated}],remaining}`. |
 
 - 회원 및 비회원의 `generationMethod`는 `fast`(빠르게, 0.5개), `standard`(표준, 1개), `precise`(정밀하게, 2개)다. 생략한 기존 앱 요청은 설정된 기본 모델로 1개를 사용한다. 다른 값은 공급사 호출 및 차감 전에 400 `INVALID_GENERATION_METHOD`로 거절한다. 편집 결과와 잔액 조회의 `remaining`에는 0.5 단위 소수가 올 수 있다.
 - 서버는 위 세 값을 순서대로 `dola-seedream-5-0-flash-260915`, `dola-seedream-5-5-261028`, `dola-seedream-5-0-pro-260628`에 연결한다. 실제 호출 모델로 예산을 추산한다. 현재 출력 크기에서는 Flash는 $0.018, 5.5는 출력 $0.020 및 입력 사진당 $0.008, Pro는 출력 $0.045 및 두 번째 입력 사진부터 장당 $0.003이다. 2026-11-19 확인. [BytePlus 요금표](https://docs.byteplus.com/en/docs/modelark/model-pricing?redirect=1)
