@@ -63,3 +63,13 @@ test('only an authenticated edge identity behind the configured proxy replaces t
  const envelope={purpose:'origin',ip:'198.51.100.7',at:String(Date.now()),id:randomUUID(),method:'',uri:'',mediaMethod:'',range:'',cookie:''},headers={...signedEdgeHeaders(secret,envelope),'x-crefans-client-ip':'203.0.113.1'};
  for(const [peer,edit,expected] of [['10.0.0.2',{},'198.51.100.7'],['10.0.0.2',{'x-crefans-edge-ip':'1.1.1.1'},'203.0.113.1'],['10.0.0.3',{},'10.0.0.3']]){const req={headers:{...headers,...edit},method:'GET',socket:{remoteAddress:peer},originalUrl:'/api/v1/feed'},res=Object.assign(new EventEmitter(),{setHeader(){}});await service.middleware(req,res,()=>{});assert.equal(req.requestContext.ip,expected);}
 });
+
+test('standard face files require the owner session even with a public posting or missing library flags',async()=>{
+ for(const metadata of [{aiLibrary:{active:false},aiStandardFace:{historyCopy:true,sourceIds:['source']}},{aiStandardFace:{active:true,sourceIds:['source']}},{aiStandardFace:{active:false,historyCopy:true}},{aiFaceHistory:{retained:true}}]){
+  const row={id,user_sub:'owner',processing_status:'COMPLETED',is_deleted:false,metadata,postings:[{posting:{is_public:true,is_deleted:false}}]},controller=Object.create(PlatformMediaController.prototype);
+  controller.service={db:{media:{findUnique:async()=>row}},access:async()=>{throw Error('private faces must not use public posting access')}};
+  for(const req of [{},{user:{sub:'stranger'}},{admin:{id:'operator'}}])await assert.rejects(controller.authorize(id,req),e=>e.getStatus()===403);
+  assert.equal(await controller.authorize(id,{user:{sub:'owner'}}),row);
+  row.is_deleted=true;await assert.rejects(controller.authorize(id,{user:{sub:'owner'}}),e=>e.getStatus()===404);
+ }
+});
