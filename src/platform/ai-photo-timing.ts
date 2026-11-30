@@ -6,6 +6,41 @@ import {requestContext} from './request-context';
 import {lockHeartUser} from './ai-photo-hearts';
 import {refreshMemberBalance} from './member-balance-summary';
 export const TIMING_REWARD=5;
+// 2026-11-30 user request (dev first): 5 challenge attempts a day per actor (member id or guest cookie id); a completed share of the
+// actor's own AI result adds 3 more, at most 3 share bonuses a day and once per photo. Attempts reset with the reward day
+// (09:00 KST). The once-a-day 5-credit reward and its network cap are unchanged; attempts only bound how often one may try.
+export const TIMING_DAILY_ATTEMPTS=5,TIMING_SHARE_ATTEMPTS=3,TIMING_SHARE_MAX=3;
+const dayKey=(kind:string,actor:string,now=Date.now())=>digest(`ai-photo:timing-${kind}:${guestRewardDay(now)}:${actor}`);
+const dayEnd=(now=Date.now())=>new Date((guestRewardDay(now)+1)*86400000);
+async function bump(tx:any,id:string,now:number){
+ const row=await tx.authRateBucket.findUnique({where:{id}});
+ if(row){await tx.authRateBucket.update({where:{id},data:{count:Number(row.count)+1}});return;}
+ await tx.authRateBucket.create({data:{id,count:1,expires_at:dayEnd(now)}});
+}
+export type TimingAttempts={limit:number;used:number;remaining:number;shareBonus:number;sharesLeft:number};
+export async function timingAttempts(db:any,actor:string,now=Date.now()):Promise<TimingAttempts>{
+ const [used,shares]=await Promise.all([db.authRateBucket.findUnique({where:{id:dayKey('attempts',actor,now)}}),db.authRateBucket.findUnique({where:{id:dayKey('shares',actor,now)}})]);
+ const shareCount=Math.min(TIMING_SHARE_MAX,Number(shares?.count||0)),limit=TIMING_DAILY_ATTEMPTS+shareCount*TIMING_SHARE_ATTEMPTS,count=Number(used?.count||0);
+ return{limit,used:Math.min(count,limit),remaining:Math.max(0,limit-count),shareBonus:TIMING_SHARE_ATTEMPTS,sharesLeft:TIMING_SHARE_MAX-shareCount};
+}
+/** The share sheet finished, the link was copied or the Kakao picker opened for the actor's own completed AI photo. A share
+ *  cannot be proven, so the bonus is bounded (3 a day, one per photo) instead of trusted. */
+export async function timingShareBonus(db:any,actor:string,mediaId:unknown){
+ if(typeof mediaId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId))reject(400,'TIMING_SHARE_INVALID','공유한 사진을 확인해 주세요.');
+ return db.$transaction(async(tx:any)=>{
+  await lockHeartUser(tx,actor);
+  const media=await tx.media.findFirst({where:{id:mediaId as string,user_sub:actor,type:'IMAGE',processing_status:'COMPLETED',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
+  if(!media)reject(404,'TIMING_SHARE_NOT_FOUND','공유한 결과 사진을 찾을 수 없어요.');
+  const now=Date.now(),before=await timingAttempts(tx,actor,now);
+  if(!before.sharesLeft)return{granted:false,reason:'daily_max',attempts:before};
+  const photo=digest(`ai-photo:timing-share-photo:${guestRewardDay(now)}:${actor}:${mediaId}`);
+  if(await tx.authRateBucket.findUnique({where:{id:photo}}))return{granted:false,reason:'same_photo',attempts:before};
+  await tx.authRateBucket.create({data:{id:photo,count:1,expires_at:dayEnd(now)}});
+  await bump(tx,dayKey('shares',actor,now),now);
+  await appendAudit(tx,{category:'business',action:'ai-photo.timing_share_bonus',entityId:actor,data:{targetId:mediaId,count:TIMING_SHARE_ATTEMPTS}});
+  return{granted:true,attempts:await timingAttempts(tx,actor,now)};
+ });
+}
 const rewardKey=(actor:string,network=false,now=Date.now())=>digest(`ai-photo:timing-${network?'network':'actor'}:${guestRewardDay(now)}:${actor}`);
 export async function timingRewardTotal(db:any,actor:string,network=false,now=Date.now()){
  const row=await db.authRateBucket.findUnique({where:{id:rewardKey(actor,network,now)}});return row?TIMING_REWARD:0;
@@ -22,8 +57,11 @@ export async function timingEvent(db:any,user:string,id:string,action:string,ela
   if(action==='timing-start'){
    if(attempts.length>=100)reject(429,'GAME_LIMIT','이번 사진의 도전 횟수를 모두 사용했어요.');
    if(g.score||clicks.some(c=>c.event))reject(409,'INVALID_GAME','이미 다른 게임을 시작했어요.');
-   await tx.aiHeartGame.update({where:{id},data:{clicks:[...clicks,{type:'timing',status:'running',started:Date.now()}]}});
-   return{timing:{status:'running'}};
+   const now=Date.now(),daily=await timingAttempts(tx,user,now);
+   if(!daily.remaining)reject(429,'TIMING_ATTEMPTS','오늘 도전 횟수를 모두 사용했어요. 결과 사진을 공유하면 3번 더 도전할 수 있어요.');
+   await bump(tx,dayKey('attempts',user,now),now);
+   await tx.aiHeartGame.update({where:{id},data:{clicks:[...clicks,{type:'timing',status:'running',started:now}]}});
+   return{timing:{status:'running',attempts:{...daily,used:daily.used+1,remaining:daily.remaining-1}}};
   }
   const wall=Date.now()-attempt.started;
   // The monotonic client duration determines the displayed hundredth; server elapsed bounds reject fabricated instant wins.
