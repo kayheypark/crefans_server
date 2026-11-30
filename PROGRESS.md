@@ -4160,3 +4160,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 ## 의상 카테고리별 계약 상태
 
 - 2026-11-30T06:55+09:00 로컬 작업본 a42c881 기반. 회원 관리 조회·수정 권한 분리, 공개 API에 체결 카테고리 ID만 반환. node -r ts-node/register/transpile-only --test tests/costume-licenses.test.cjs 종료 0. DB 대역으로 체결·해제·감사 상태 및 잘못된 분류·값 거부 확인. 프론트 카탈로그와 서버 분류 11개 일치. 세 저장소 tsc --noEmit --incremental false 종료 0. 운영 배포·실계약 데이터 변경 없음.
+- 2026-11-30 친구 공유 도전 보너스(4d0f763 기준). 기존 guest/studio timing-share 지급 제거. 카카오 REST OAuth, 서버 친구 목록에서 서명한 선택값 및 소유 사진 검증 후 friends/message/default/send 성공 수신자 확인. 회원/체험별 하루 최대 10건, 건당 3회, 같은 사진 하루 1회. 취소·명시적 실패 횟수 차감 없음. 네트워크 결과 불명 시 해당 예약 보류. 실제 운영 전 앱의 친구 목록·메시지 발송 권한, 리다이렉트 URI, REST 키 및 클라이언트 시크릿 확인 필요. 공급사 문서 및 설정은 docs/platform-api.md 끝부분 참조.
+- 검증: node --test tests/ai-photo-timing-reward.test.cjs 17개 통과, tsc --noEmit --incremental false 및 git diff --check 종료 0. 서버 저장소·카카오 발송은 테스트 대역. 운영 배포 및 친구에게 실제 메시지 발송 없음.

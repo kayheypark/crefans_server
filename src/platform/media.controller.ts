@@ -1,3 +1,5 @@
+import {cookieName,cookieOptions,sealSession,readSession,kakaoFriends,verifiedRecipient,deliverToFriend} from './friend-share';
+import {timingAttempts,timingShareBonus} from './ai-photo-timing';
 import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
@@ -123,10 +125,55 @@ export class PlatformMediaController {
   const db=this.service.db;
   await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign}) ON DUPLICATE KEY UPDATE presets=IF(${presets.length}>0,${JSON.stringify(presets)},presets)`;
   const [row]=await db.$queryRaw<{code:string}[]>`SELECT code FROM ai_result_shares WHERE media_id=${body.mediaId}`;
-  return {code:row.code};
+  const attempts=await timingAttempts(db,owner);
+  return {code:row.code,sharesLeft:attempts.sharesLeft,friendSharing:!!this.config.get('KAKAO_REST_API_KEY')};
+ }
+ private friendOwner(req:any):string{return req.user?.sub||this.guests.require(req);}
+ private friendOrigin(){return new URL(this.config.get('PUBLIC_API_ORIGIN')||'https://crefans.com').origin;}
+ private friendSession(req:any){
+  return readSession(this.config.get('LOCAL_AUTH_SECRET'),req.cookies?.[cookieName],this.friendOwner(req));
+ }
+ @Get('friend-share/connect') @UseGuards(PlatformOptionalAuthGuard)
+ connectFriend(@Req() req:any,@Res() res:any){
+  const client=this.config.get<string>('KAKAO_REST_API_KEY');
+  if(!client)reject(503,'FRIEND_SHARE_CONFIG','친구 공유 설정이 필요해요.');
+  const state=randomUUID(),actor=this.friendOwner(req),redirect=this.friendOrigin()+'/api/v1/media/friend-share/callback';
+  res.cookie(cookieName,sealSession(this.config.get('LOCAL_AUTH_SECRET'),{actor,state,expires:Date.now()+600000}),cookieOptions);
+  res.set('Cache-Control','no-store').redirect('https://kauth.kakao.com/oauth/authorize?'+new URLSearchParams({client_id:client,redirect_uri:redirect,response_type:'code',scope:'friends,talk_message',state}));
+ }
+ @Get('friend-share/callback') @UseGuards(PlatformOptionalAuthGuard)
+ async finishFriendLogin(@Req() req:any,@Res() res:any){
+  const previous=this.friendSession(req),origin=this.friendOrigin(),end=origin+'/service/friend-share-connected';
+  res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+  if(!previous.state||previous.state!==req.query.state)reject(403,'INVALID_STATE','카카오 연결을 다시 시작해 주세요.');
+  res.clearCookie(cookieName,{path:cookieOptions.path});
+  if(typeof req.query.code!=='string'||req.query.error)return res.redirect(end+'?cancelled=1');
+  const params=new URLSearchParams({grant_type:'authorization_code',code:req.query.code,client_id:this.config.get('KAKAO_REST_API_KEY'),redirect_uri:origin+'/api/v1/media/friend-share/callback'});
+  const clientSecret=this.config.get<string>('KAKAO_CLIENT_SECRET');if(clientSecret)params.set('client_secret',clientSecret);
+  const reply=await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',body:params,signal:AbortSignal.timeout(5000)});
+  if(!reply.ok)return res.redirect(end+'?cancelled=1');
+  const data=await reply.json();if(typeof data.access_token!=='string')return res.redirect(end+'?cancelled=1');
+  res.cookie(cookieName,sealSession(this.config.get('LOCAL_AUTH_SECRET'),{actor:previous.actor,expires:Date.now()+600000,token:data.access_token}),cookieOptions);
+  return res.redirect(end);
+ }
+ @Get('friend-share/friends') @Header('Cache-Control','no-store') @UseGuards(PlatformOptionalAuthGuard)
+ async selectableFriends(@Req() req:any){
+  const {token}=this.friendSession(req);if(!token)reject(403,'FRIEND_LOGIN_REQUIRED','카카오 계정을 연결해 주세요.');
+  const offset=Number(req.query.offset||0);if(!Number.isSafeInteger(offset)||offset<0)reject(400,'INVALID_OFFSET','친구 목록을 다시 열어 주세요.');
+  return kakaoFriends(this.config.get('LOCAL_AUTH_SECRET'),token,offset);
+ }
+ @Post('friend-share/send') @UseGuards(PlatformOptionalAuthGuard)
+ async sendFriend(@Req() req:any,@Body() body:any){
+  const {token,actor}=this.friendSession(req);
+  if(!token||!verifiedRecipient(this.config.get('LOCAL_AUTH_SECRET'),token,body?.uuid,body?.proof))reject(400,'INVALID_FRIEND','친구 목록에서 받을 사람을 선택해 주세요.');
+  const {media}=await this.sharedResult(body.code);
+  if(media.user_sub!==actor)reject(403,'INVALID_OWNER','내 결과 사진을 선택해 주세요.');
+  const origin=this.friendOrigin(),url=origin+'/r/'+body.code,img=origin+'/api/v1/media/result-shares/'+body.code+'/preview.jpg';
+  const title=typeof body.title==='string'?Array.from(body.title).slice(0,100).join(''):'AI 사진 편집 결과';
+  return timingShareBonus(this.service.db,actor,media.id,()=>deliverToFriend(token,body.uuid,url,img,title));
  }
  private async sharedResult(code:string){
-  if(!/^[a-f0-9]{32}$/.test(code))reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+  if(typeof code!=='string'||!/^[a-f0-9]{32}$/.test(code))reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
   const [row]=await this.service.db.$queryRaw<{media_id:string;presets:unknown;campaign:string|null}[]>`SELECT media_id,presets,campaign FROM ai_result_shares WHERE code=${code}`;
   if(!row)reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
   return {row,media:await this.shareableResult(row.media_id)};

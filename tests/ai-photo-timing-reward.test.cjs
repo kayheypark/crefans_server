@@ -28,13 +28,56 @@ test('guest cancellation then third attempt exact pays, 100-attempt bound preven
 
 // 2026-11-30 user request: 5 attempts a day, +3 per share of an own AI photo (3 shares a day, one per photo), reset at 09:00 KST.
 async function spend(f,n){for(let i=0;i<n;i++){f.game.clicks=[];f.game.status='active';await timingEvent(f.db,f.game.user_id,'g','timing-start');}}
-test('five attempts a day; the sixth start is refused with 429 and counts nothing',async()=>{const f=fixture();a.equal(TIMING_DAILY_ATTEMPTS,5);await spend(f,4);const fifth=(f.game.clicks=[],await timingEvent(f.db,'member','g','timing-start'));a.deepEqual(fifth.timing.attempts,{limit:5,used:5,remaining:0,shareBonus:3,sharesLeft:3});f.game.clicks=[];await a.rejects(timingEvent(f.db,'member','g','timing-start'),e=>e.getStatus()===429&&e.getResponse().code==='TIMING_ATTEMPTS');a.equal(f.game.clicks.length,0);a.equal((await timingAttempts(f.db,'member')).used,5);});
+test('five attempts a day; the sixth start is refused with 429 and counts nothing',async()=>{const f=fixture();a.equal(TIMING_DAILY_ATTEMPTS,5);await spend(f,4);const fifth=(f.game.clicks=[],await timingEvent(f.db,'member','g','timing-start'));a.deepEqual(fifth.timing.attempts,{limit:5,used:5,remaining:0,shareBonus:3,sharesLeft:10});f.game.clicks=[];await a.rejects(timingEvent(f.db,'member','g','timing-start'),e=>e.getStatus()===429&&e.getResponse().code==='TIMING_ATTEMPTS');a.equal(f.game.clicks.length,0);a.equal((await timingAttempts(f.db,'member')).used,5);});
 test('a repeated start while running does not use another attempt',async()=>{const f=fixture();await timingEvent(f.db,'member','g','timing-start');await timingEvent(f.db,'member','g','timing-start');a.equal((await timingAttempts(f.db,'member')).used,1);});
-test('sharing an own AI photo adds three, once per photo and at most three times a day',async()=>{const f=fixture();await spend(f,5);
- let r=await timingShareBonus(f.db,'member','own1');a.equal(r.granted,true);a.equal(r.attempts.limit,8);a.equal(r.attempts.remaining,3);
- r=await timingShareBonus(f.db,'member','own1');a.equal(r.granted,false);a.equal(r.reason,'same_photo');a.equal(r.attempts.limit,8);
- await timingShareBonus(f.db,'member','own2');r=await timingShareBonus(f.db,'member','own3');a.equal(r.attempts.limit,14);a.equal(r.attempts.sharesLeft,0);
- r=await timingShareBonus(f.db,'member','own4');a.equal(r.granted,false);a.equal(r.reason,'daily_max');a.equal(r.attempts.limit,14);
- await spend(f,9);f.game.clicks=[];await a.rejects(timingEvent(f.db,'member','g','timing-start'),e=>e.getStatus()===429);a.equal(f.audits,3);});
+test('sharing an own AI photo adds three, once per photo and at most ten times a day',async()=>{const f=fixture();await spend(f,5);
+ let r=await timingShareBonus(f.db,'member','own1',async()=>{});a.equal(r.granted,true);a.equal(r.attempts.limit,8);a.equal(r.attempts.remaining,3);
+ r=await timingShareBonus(f.db,'member','own1',async()=>{});a.equal(r.granted,false);a.equal(r.reason,'same_photo');a.equal(r.attempts.limit,8);
+ for(let i=2;i<=10;i++)r=await timingShareBonus(f.db,'member','own'+i,async()=>{});
+ a.equal(r.attempts.limit,35);a.equal(r.attempts.sharesLeft,0);
+ r=await timingShareBonus(f.db,'member','own11',async()=>{throw Error("cap must block send")});a.equal(r.granted,false);a.equal(r.reason,'daily_max');
+ a.equal(r.attempts.limit,35);a.equal(f.audits,10);});
 test('someone else\'s or an unknown photo and a malformed id add nothing',async()=>{const f=fixture();await a.rejects(timingShareBonus(f.db,'member','other1'),e=>e.getStatus()===404);await a.rejects(timingShareBonus(f.db,'member','../x'),e=>e.getStatus()===400);a.equal((await timingAttempts(f.db,'member')).limit,5);});
 test('attempts reset at 09:00 KST',async()=>{const f=fixture('guest:'+'e'.repeat(40));await spend(f,5);a.equal((await timingAttempts(f.db,f.game.user_id)).remaining,0);a.equal((await timingAttempts(f.db,f.game.user_id,Date.now()+86400000)).remaining,5);});
+
+test('a failed or cancelled delivery leaves all ten shares available',async()=>{
+ const f=fixture();await a.rejects(timingShareBonus(f.db,'member','own1',async()=>{require('../src/platform/http').reject(409,'FRIEND_DELIVERY_FAILED','거절')}));
+ const status=await timingAttempts(f.db,'member');a.equal(status.sharesLeft,10);a.equal(status.limit,5);a.equal(f.audits,0);
+ const retry=await timingShareBonus(f.db,'member','own1',async()=>{});a.equal(retry.granted,true);
+ await a.rejects(timingShareBonus(f.db,'member','own2',async()=>{throw Error('timeout')}));
+ const unsure=await timingShareBonus(f.db,'member','own2',async()=>{throw Error('should not resend')});a.equal(unsure.reason,'pending');
+});
+test('friend picker proofs and Kakao successful recipient must match',()=>{
+ const {friendProof,verifiedRecipient,deliveredTo,sealSession,readSession}=require('../src/platform/friend-share');
+ const proof=friendProof('k'.repeat(64),'access','friend-id');
+ a.ok(verifiedRecipient('k'.repeat(64),'access','friend-id',proof));a.ok(!verifiedRecipient('k'.repeat(64),'access','self',proof));a.ok(!verifiedRecipient('k'.repeat(64),'other','friend-id',proof));
+ for(const body of [{}, {successful_receiver_uuids:[]},{successful_receiver_uuids:['another']}])a.equal(deliveredTo(body,'friend-id'),false);
+ a.ok(deliveredTo({successful_receiver_uuids:['friend-id']},'friend-id'));
+ const secret='s'.repeat(64),cookie=sealSession(secret,{actor:'a',token:'test',expires:Date.now()+10000});
+ a.equal(readSession(secret,cookie,'a').token,'test');a.throws(()=>readSession(secret,cookie,'b'));
+ a.throws(()=>readSession(secret,sealSession(secret,{actor:'a',expires:Date.now()-1}),'a'));
+});
+
+test('REST adapter sends one feed card to the selected friend and rejects an empty success list',async()=>{
+ const {deliverToFriend,kakaoFriends,verifiedRecipient}=require('../src/platform/friend-share');
+ const original=global.fetch,requests=[];let delivered=true;
+ global.fetch=async(url,options)=>{
+  requests.push([url,options]);return {ok:true,status:200,json:async()=>url.includes('message/default/send')?{successful_receiver_uuids:delivered?['friend-42']:[]}:{total_count:1,elements:[{uuid:'friend-42',profile_nickname:'테스트 친구'}]}};
+ };
+ try{
+  const token='test-only',list=await kakaoFriends('k'.repeat(64),token,0),selected=list.friends[0];
+  a.ok(verifiedRecipient('k'.repeat(64),token,selected.uuid,selected.proof));
+  const args=[token,selected.uuid,'https://example.org/r/a','https://example.org/preview.jpg','크리스마스 코스튬 입어봤어, 어때?'];
+  await deliverToFriend(...args);
+  const [url,options]=requests.at(-1);a.equal(url,'https://kapi.kakao.com/v1/api/talk/friends/message/default/send');
+  a.deepEqual(JSON.parse(options.body.get('receiver_uuids')),['friend-42']);const card=JSON.parse(options.body.get('template_object'));a.equal(card.content.title,args[4]);a.equal(card.buttons[0].link.mobile_web_url,args[2]);
+  delivered=false;await a.rejects(deliverToFriend(...args),e=>e.getResponse().code==='FRIEND_DELIVERY_FAILED');
+ }finally{global.fetch=original;}
+});
+test('member and guest legacy share reports cannot request any attempt award',async()=>{
+ const {AiPhotoService}=require('../src/platform/ai-photo');
+ const service={configured:()=>true,service:{member:async()=>{},db:{member:{findFirst:async()=>({id:'member'})}}}};
+ for(const entry of ['hearts','guestHearts']){
+  await a.rejects(AiPhotoService.prototype[entry].call(service,'actor',{action:'timing-share',mediaId:'own1'}),e=>e.getResponse().code==='INVALID_GAME');
+ }
+});

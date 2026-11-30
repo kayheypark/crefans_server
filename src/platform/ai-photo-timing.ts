@@ -7,9 +7,9 @@ import {lockHeartUser} from './ai-photo-hearts';
 import {refreshMemberBalance} from './member-balance-summary';
 export const TIMING_REWARD=5;
 // 2026-11-30 user request (dev first): 5 challenge attempts a day per actor (member id or guest cookie id); a completed share of the
-// actor's own AI result adds 3 more, at most 3 share bonuses a day and once per photo. Attempts reset with the reward day
+// actor's own AI result adds 3 more, at most 10 share bonuses a day and once per photo. Attempts reset with the reward day
 // (09:00 KST). The once-a-day 5-credit reward and its network cap are unchanged; attempts only bound how often one may try.
-export const TIMING_DAILY_ATTEMPTS=5,TIMING_SHARE_ATTEMPTS=3,TIMING_SHARE_MAX=3;
+export const TIMING_DAILY_ATTEMPTS=5,TIMING_SHARE_ATTEMPTS=3,TIMING_SHARE_MAX=10;
 const dayKey=(kind:string,actor:string,now=Date.now())=>digest(`ai-photo:timing-${kind}:${guestRewardDay(now)}:${actor}`);
 const dayEnd=(now=Date.now())=>new Date((guestRewardDay(now)+1)*86400000);
 async function bump(tx:any,id:string,now:number){
@@ -23,23 +23,49 @@ export async function timingAttempts(db:any,actor:string,now=Date.now()):Promise
  const shareCount=Math.min(TIMING_SHARE_MAX,Number(shares?.count||0)),limit=TIMING_DAILY_ATTEMPTS+shareCount*TIMING_SHARE_ATTEMPTS,count=Number(used?.count||0);
  return{limit,used:Math.min(count,limit),remaining:Math.max(0,limit-count),shareBonus:TIMING_SHARE_ATTEMPTS,sharesLeft:TIMING_SHARE_MAX-shareCount};
 }
-/** The share sheet finished, the link was copied or the Kakao picker opened for the actor's own completed AI photo. A share
- *  cannot be proven, so the bonus is bounded (3 a day, one per photo) instead of trusted. */
-export async function timingShareBonus(db:any,actor:string,mediaId:unknown){
- if(typeof mediaId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId))reject(400,'TIMING_SHARE_INVALID','공유한 사진을 확인해 주세요.');
- return db.$transaction(async(tx:any)=>{
+/** Reserve a photo and one daily slot before contacting Kakao. Unknown network outcomes
+ * stay reserved until reset: repeating a request must never resend an uncertain message. */
+export async function timingShareBonus(db:any,actor:string,mediaId:unknown,deliver:()=>Promise<void>){
+ if(typeof mediaId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId))reject(400,'TIMING_SHARE_INVALID','공유할 사진을 확인해 주세요.');
+ const now=Date.now(),photo=digest(`ai-photo:timing-share-photo:${guestRewardDay(now)}:${actor}:${mediaId}`);
+ const reservation=digest('timing-share-reserved:'+photo),pending=dayKey('pending-shares',actor,now);
+ const reason=await db.$transaction(async(tx:any)=>{
   await lockHeartUser(tx,actor);
-  const media=await tx.media.findFirst({where:{id:mediaId as string,user_sub:actor,type:'IMAGE',processing_status:'COMPLETED',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
-  if(!media)reject(404,'TIMING_SHARE_NOT_FOUND','공유한 결과 사진을 찾을 수 없어요.');
-  const now=Date.now(),before=await timingAttempts(tx,actor,now);
-  if(!before.sharesLeft)return{granted:false,reason:'daily_max',attempts:before};
-  const photo=digest(`ai-photo:timing-share-photo:${guestRewardDay(now)}:${actor}:${mediaId}`);
-  if(await tx.authRateBucket.findUnique({where:{id:photo}}))return{granted:false,reason:'same_photo',attempts:before};
-  await tx.authRateBucket.create({data:{id:photo,count:1,expires_at:dayEnd(now)}});
-  await bump(tx,dayKey('shares',actor,now),now);
-  await appendAudit(tx,{category:'business',action:'ai-photo.timing_share_bonus',entityId:actor,data:{targetId:mediaId,count:TIMING_SHARE_ATTEMPTS}});
-  return{granted:true,attempts:await timingAttempts(tx,actor,now)};
+  const media=await tx.media.findFirst({where:{id:mediaId,user_sub:actor,type:'IMAGE',processing_status:'COMPLETED',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
+  if(!media)reject(404,'TIMING_SHARE_NOT_FOUND','공유할 결과 사진을 찾을 수 없어요.');
+  if(await tx.authRateBucket.findUnique({where:{id:photo}}))return 'same_photo';
+  const reserved=await tx.authRateBucket.findUnique({where:{id:reservation}});
+  if(reserved?.count)return 'pending';
+  const inFlight=await tx.authRateBucket.findUnique({where:{id:pending}});
+  if((await timingAttempts(tx,actor,now)).sharesLeft<=Number(inFlight?.count||0))return 'daily_max';
+  await bump(tx,reservation,now);await bump(tx,pending,now);
+  return null;
  });
+ if(reason)return{granted:false,reason,attempts:await timingAttempts(db,actor)};
+ async function settle(sent:boolean){
+  return db.$transaction(async(tx:any)=>{
+   await lockHeartUser(tx,actor);
+   const reserved=await tx.authRateBucket.findUnique({where:{id:reservation}});
+   if(!reserved?.count)return timingAttempts(tx,actor);
+   if(sent){
+    await tx.authRateBucket.create({data:{id:photo,count:1,expires_at:dayEnd(now)}});
+    await bump(tx,dayKey('shares',actor,now),now);
+    await appendAudit(tx,{category:'business',action:'ai-photo.timing_share_bonus',entityId:actor,data:{targetId:mediaId,count:TIMING_SHARE_ATTEMPTS}});
+   }
+   await tx.authRateBucket.update({where:{id:reservation},data:{count:0}});
+   const total=await tx.authRateBucket.findUnique({where:{id:pending}});
+   await tx.authRateBucket.update({where:{id:pending},data:{count:Number(total.count)-1}});
+   return timingAttempts(tx,actor);
+  });
+ }
+ try{await deliver();}catch(error){
+  if(error?.getResponse?.()?.code==='FRIEND_DELIVERY_FAILED')await settle(false);
+  else reject(503,'FRIEND_DELIVERY_UNKNOWN','전송 결과를 확인하지 못했어요. 중복 전송 방지를 위해 이 사진의 재전송은 보류돼요.');
+  throw error;
+ }
+ let attempts:TimingAttempts;
+ try{attempts=await settle(true);}catch{attempts=await settle(true);}
+ return{granted:true,attempts};
 }
 const rewardKey=(actor:string,network=false,now=Date.now())=>digest(`ai-photo:timing-${network?'network':'actor'}:${guestRewardDay(now)}:${actor}`);
 export async function timingRewardTotal(db:any,actor:string,network=false,now=Date.now()){
