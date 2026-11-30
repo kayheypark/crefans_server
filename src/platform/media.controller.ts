@@ -129,7 +129,10 @@ export class PlatformMediaController {
   return {code:row.code,sharesLeft:attempts.sharesLeft,friendSharing:!!this.config.get('KAKAO_REST_API_KEY')};
  }
  private friendOwner(req:any):string{return req.user?.sub||this.guests.require(req);}
- private friendOrigin(){return new URL(this.config.get('PUBLIC_API_ORIGIN')||'https://crefans.com').origin;}
+ private friendOrigin(){
+  if(this.config.get('APP_ENV')==='prod')return 'https://crefans.com';
+  return new URL(this.config.get('PUBLIC_API_ORIGIN')||'https://crefans.com').origin;
+ }
  private friendSession(req:any){
   return readSession(this.config.get('LOCAL_AUTH_SECRET'),req.cookies?.[cookieName],this.friendOwner(req));
  }
