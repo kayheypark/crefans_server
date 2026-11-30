@@ -1,6 +1,6 @@
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
-import {timingRewardTotal} from './ai-photo-timing';
+import {timingRewardTotal,timingAttempts,timingShareBonus} from './ai-photo-timing';
 import {beginPhotoJob,photoJobStatus} from './ai-photo-edit-jobs';
 import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
@@ -181,6 +181,8 @@ export class AiPhotoService{
  }
  async hearts(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');
   if(input?.action==='start')return createHeartGame(this.service.db,sub);
+  if(input?.action==='timing-status')return{attempts:await timingAttempts(this.service.db,sub)};
+  if(input?.action==='timing-share')return timingShareBonus(this.service.db,sub,input.mediaId);
   if(typeof input?.id!=='string')reject(400,'INVALID_GAME','하트 게임을 다시 시작해 주세요.');
   if(['timing-start','timing-stop','timing-cancel'].includes(input.action))return timingEvent(this.service.db,sub,input.id,input.action,input.elapsedMs);
   if(input.action==='click')return clickHeart(this.service.db,sub,input.id,input.piece,input.eventId);
@@ -197,6 +199,8 @@ export class AiPhotoService{
  /** 2026-11-21: the same heart game for a signed-out visitor (cookie id). Rewards: guest-policy grantGuestHeartReward. */
  async guestHearts(id:string,input:any){if(!this.configured())reject(503,'AI_PHOTO_UNAVAILABLE','지금은 AI 사진 편집을 사용할 수 없어요.');
   if(input?.action==='start')return createHeartGame(this.service.db,id);
+  if(input?.action==='timing-status')return{attempts:await timingAttempts(this.service.db,id)};
+  if(input?.action==='timing-share')return timingShareBonus(this.service.db,id,input.mediaId);
   if(typeof input?.id!=='string')reject(400,'INVALID_GAME','하트 게임을 다시 시작해 주세요.');
   if(['timing-start','timing-stop','timing-cancel'].includes(input.action))return timingEvent(this.service.db,id,input.id,input.action,input.elapsedMs);
   if(input.action==='click')return clickHeart(this.service.db,id,input.id,input.piece,input.eventId);
