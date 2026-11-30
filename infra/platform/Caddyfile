@@ -41,7 +41,18 @@ www.crefans.com {
 {$APP_DOMAIN}, {$MEDIA_AUTH_ORIGIN:media-auth.localhost}, crefans.com, www-stage.crefans.com, www-dev.crefans.com, www-local.crefans.com {
   import safe_access
   encode zstd gzip
-  redir / /service/feed 302
+  # The beta CDN forwards its origin hostname. Redirect public documents on either host.
+  @betaPage {
+    host beta.crefans.com beta-origin.crefans.com
+    method GET HEAD
+    path / /service /service/* /s /s/* /r/* /go/* /post/* /robots.txt /sitemap.xml
+  }
+  redir @betaPage https://crefans.com{uri} 301
+  @serviceRoot {
+    path /
+    not host beta.crefans.com beta-origin.crefans.com
+  }
+  redir @serviceRoot /service/feed 302
   @privateFiles path /.env /.env.* /.git /.git/* /runtime.env /compose.yml /compose.beta.yml /bootstrap-ubuntu.sh
   handle @privateFiles {
     respond 404
