@@ -39,7 +39,7 @@ export async function ensureWatermarkedMedia(tx:any,sourceId:string,creatorId:st
  const id=randomUUID(),remote=managedMediaKey(source.s3_upload_key);
  if(!postScope&&!remote&&!source.s3_upload_key.startsWith('local/'))reject(409,'MEDIA_MIGRATION_REQUIRED','이 미디어는 다시 업로드해주세요.');
  const mime=branded?(source.type==='IMAGE'?'image/webp':'video/mp4'):source.mime_type;
- await tx.media.create({data:{id,user_sub:creatorId,type:source.type,original_name:source.original_name,file_name:id,file_size:0,mime_type:mime,original_url:`/api/v1/media/${id}/file`,s3_upload_key:`${remote?'platform':'local'}/${id}`,processing_status:'PROCESSING',processing_job_id:WATERMARK_PENDING,metadata:{...(branded?{watermark:{version:WATERMARK_VERSION,handle,sourceId}}:{}),...(postScope?{libraryPostCopy:{postId:postScope}}:{}),...(source.metadata?.aiGenerated===true?{aiGenerated:true}:{}),...franchiseFields(source.metadata)}}});
+ await tx.media.create({data:{id,user_sub:creatorId,type:source.type,original_name:source.original_name,file_name:id,file_size:0,mime_type:mime,original_url:`/api/v1/media/${id}/file`,s3_upload_key:`${remote?'platform':'local'}/${id}`,processing_status:'PROCESSING',processing_job_id:WATERMARK_PENDING,metadata:{...(branded?{watermark:{version:WATERMARK_VERSION,handle,sourceId}}:{}),...(postScope?{libraryPostCopy:{postId:postScope}}:{}),...(source.metadata?.aiGenerated===true?{aiGenerated:true}:{}),...(source.metadata?.christmasCostume===true?{christmasCostume:true}:{}),...franchiseFields(source.metadata)}}});
  await tx.mediaWatermarkJob.create({data:{source_id:sourceId,post_scope:postScope,target_id:id,creator_id:creatorId,handle,version:branded?WATERMARK_VERSION:0}});
  return id;
 }

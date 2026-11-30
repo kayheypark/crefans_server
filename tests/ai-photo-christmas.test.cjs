@@ -30,3 +30,13 @@ test('male references reject Santa girl and cover the five unisex Christmas cost
  assert.match(C.costumeGenderRule(['3324f9'],'male'),/dinner jacket.*long trousers/);
  assert.deepEqual(await C.readCostumeReference('313a28','male'),await C.readCostumeReference('313a28'));
 });
+
+test('feed includes the seasonal flag only on visible seasonal attachments',async()=>{
+ const {PlatformService}=require('../src/platform/service');
+ const media=(id,metadata)=>({media:{id,type:'IMAGE',processing_status:'COMPLETED',metadata}});
+ const post={id:'post',user_sub:'author',created_at:new Date(),medias:[media('santa',{christmasCostume:true}),media('plain',{}),{...media('removed',{christmasCostume:true}),is_deleted:true}]};
+ const service={db:{creator:{findUnique:async()=>null},accountPreference:{findUnique:async()=>null},$queryRaw:async()=>[]},consumeContent:async()=>true};
+ const feed=()=>PlatformService.prototype.post.call(service,post);
+ assert.deepEqual((await feed()).media.map(m=>m.christmasCostume),[true,undefined]);
+ service.consumeContent=async()=>false;assert.deepEqual((await feed()).media,[]);
+});

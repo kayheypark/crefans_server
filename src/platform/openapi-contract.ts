@@ -15,7 +15,7 @@ const generationMethod={...enumeration('fast','standard','precise'),description:
 const maxString=(maxLength:number,description?:string):SchemaObject=>({...str(description),maxLength});
 const secret=(description:string):SchemaObject=>({...str(description),writeOnly:true});
 const person=object({id:str(),name:str(),handle:str(),image:str(),isFoundingMember:{type:'boolean',description:'수령 완료하고 표시를 선택한 원년멤버 기념 배지. 인증 배지와 별개.'},isVerified:{type:'boolean',description:'운영자가 직접 부여한 크리에이터 인증 배지. PASS 본인인증과 별도이며 기본 false.'}});
-const media=object({id:str(),type:enumeration('image','video'),url:str(),sensitivePhoto:bool,aiGenerated:bool,franchiseCostume:{...bool,description:'게임·애니메이션 의상(카탈로그 general 외)으로 만든 AI 사진. 있을 때만 true(2026-11-18)'}});
+const media=object({id:str(),type:enumeration('image','video'),url:str(),sensitivePhoto:bool,aiGenerated:bool,christmasCostume:bool,franchiseCostume:{...bool,description:'게임·애니메이션 의상(카탈로그 general 외)으로 만든 AI 사진. 있을 때만 true(2026-11-18)'}});
 const photoCredits:SchemaObject={type:'number',minimum:0,multipleOf:0.5};
 const photoEditResult=object({images:list(media),remaining:photoCredits},['images','remaining']);
 const photoEditReceipt=object({job:str('UUIDv4'),status:enumeration('pending','done','failed'),result:photoEditResult,error:object({code:str(),message:str()})},['job','status']);
