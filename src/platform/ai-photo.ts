@@ -32,7 +32,7 @@ import {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaime
 import {aiFailureTrace,diagnosticId,recordAiFailure,recordAiRequest,traceAiEvent,AiFailureTrace} from './ai-photo-failures';
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {backgroundReferenceId,readBackgroundReference} from './ai-photo-background-references';
-import {costumeReferenceIds,franchiseCostumeMeta,readCostumeReference,costumeGenderRule,STOCKING_COSTUME_IDS} from './ai-photo-costume-references';
+import {costumeCategory,costumeReferenceIds,franchiseCostumeMeta,readCostumeReference,costumeGenderRule,STOCKING_COSTUME_IDS} from './ai-photo-costume-references';
 import {costumeReviewTarget,recordSuccessfulCostumeRoute} from './ai-costume-review';
 import {readCostumeCompositeBase} from './ai-photo-composite-bases';
 import {franchiseFields} from './franchise-costume';
@@ -368,7 +368,10 @@ export class AiPhotoService{
   const ownBackground=await ownBackgroundReference(this.service.db,sub,input,kinds);
   if(useFaceProfile&&library.some(item=>item.category==='face'))reject(400,'INVALID_FACE_REFERENCES','내 얼굴 등록과 보관함 얼굴 사진 중 하나만 선택해 주세요.');
   if(ownBackground){if(library.some(item=>item.category==='background'))reject(400,'INVALID_BACKGROUND_REFERENCE','배경 사진은 하나만 선택해 주세요.');library.push(ownBackground);}
-  const inherited=(await this.service.db.media.findMany({where:{id:{in:[String(input?.sourceId),...library.map(item=>item.id)]},user_sub:sub},select:{metadata:true}})).map(row=>franchiseFields(row.metadata)).find(fields=>fields.aiFranchiseCostume);
+  const sourceRows=await this.service.db.media.findMany({where:{id:{in:[String(input?.sourceId),...library.map(item=>item.id)]},user_sub:sub},select:{id:true,metadata:true}});
+  const sourceMeta=sourceRows.find(row=>row.id===input.sourceId)?.metadata as Record<string,unknown>|undefined;
+  const christmasCostume=referenceIds.some(id=>costumeCategory(id)==='christmas')||(!standardSources&&!kinds.includes('outfit')&&sourceMeta?.christmasCostume===true);
+  const inherited=sourceRows.map(row=>franchiseFields(row.metadata)).find(fields=>fields.aiFranchiseCostume);
   const franchise=franchiseCostumeMeta(referenceIds)||inherited||null;
   if(backgroundId&&library.some(item=>item.category==='background'))reject(400,'INVALID_BACKGROUND_REFERENCE','배경 사진은 하나만 선택해 주세요.');
   await this.stage('source');
@@ -478,7 +481,7 @@ export class AiPhotoService{
    if(!safe.length)reject(400,'UNSAFE_OUTPUT','만든 사진이 안전 기준을 통과하지 못했어요. 다른 표현으로 다시 시도해 주세요.');
    // 2026-11-18: game/anime costume → aiFranchiseCostume (+category); a re-edit of a flagged photo or flagged library reference keeps it.
    // 2026-11-23 user decision: guests cannot turn the watermark off; a watermark=false from a guest request is ignored.
-   const meta={...(franchise||{}),...(guest?{guestWatermark:true}:{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:model,aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
+   const meta={...(christmasCostume?{christmasCostume:true}:{}),...(franchise||{}),...(guest?{guestWatermark:true}:{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:model,aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
    await this.stage('storage','local');
    const storageStart=Date.now(),storageId=randomUUID(),storageAttempt=++aiFailureTrace.getStore().sequence;
    await traceAiEvent(this.service.db,'step.started',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'started'});
