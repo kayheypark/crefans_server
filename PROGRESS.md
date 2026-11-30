@@ -1,3 +1,13 @@
+## 2026-11-30 아케이드 초세기 도전 하루 5회 + 공유 시 3회 추가 (개발만 배포)
+
+- 사용자 요청: 초세기 도전 하루 5회, 공유하면 3회씩 추가, 주변 코드 분석 후 업계 표준 추천 시나리오로 개발에만 배포. 카톡 공유 개발 테스트 키 제공.
+- 추천 시나리오(적용): ① 도전 횟수는 서버가 셈(행위자=회원 id 또는 비회원 쿠키 id, 보상일 오전 9시 KST 초기화). 클라 숫자는 표시용. ② timing-start 때 1회 차감, 진행 중 중복 start는 차감 안 함, 6번째는 429 TIMING_ATTEMPTS. ③ 공유 보너스: 본인 완료 AI 사진의 공유 완료(기기 공유 시트 완료·링크 복사·카카오 선택창 열림)를 신고하면 +3. 공유는 증명할 수 없으므로 신뢰 대신 상한: 하루 3번(최대 5+9=14회)·같은 사진은 하루 1번. ④ 기존 보상(정확히 10.00초 → 5장, 하루 1회, 비회원은 네트워크 상한)은 그대로. 도전 횟수는 시도 빈도만 제한.
+- 서버(crefans_server): ai-photo-timing.ts TIMING_DAILY_ATTEMPTS=5·TIMING_SHARE_ATTEMPTS=3·TIMING_SHARE_MAX=3, timingAttempts/timingShareBonus(auth_rate_buckets 일일 키, lockHeartUser 트랜잭션, 감사 ai-photo.timing_share_bonus). 하트 API(회원 studio·비회원 guest)에 action timing-status·timing-share(mediaId). openapi enum 갱신. 기능 4d0f763(기준 prod 783c036) → dev 028b5dd.
+- 프론트(crefans_front): 게임 시작 시 timing-status 조회, start마다 낙관적 차감 후 서버 값으로 보정, 소진 시 버튼 "오늘 도전 끝"·"결과 사진을 공유하면 3번 더"(보너스 소진 시 "내일 오전 9시"), 결과 공유 완료 시 timing-share 호출·"초세기 도전 3번이 추가됐어요" 안내(비회원 이용권 안내가 먼저). 편집기 하단 공유(ManagementPages)도 조용히 적립. 기능 cde75f5(기준 prod 80151a5) → dev cfd2f88.
+- 개발 카카오: devbox ~/crefans-dev/.env KAKAO_JS_KEY(테스트 앱 JS 키, 저장소 미커밋) + compose.yml frontend build args NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY. 백업 compose.yml/.env .bak-kakao-20261130. 개발 번들에 키 포함 확인. 카카오 개발자 콘솔에 www-dev.crefans.com 웹 도메인 등록은 사용자 확인 필요(미확인).
+- 검증: 서버 tests/ai-photo-timing-reward.test.cjs 13/13(원래 코드 6 실패), 프론트 tests/ai-photo-timing-attempts.test.cjs 4/4(원래 코드 3 실패), game-flow 1/1(timing-status 순서 반영), timing-game 7/7·heart-game 3/3, typecheck 0. deploy-dev server 115109·front 115215 실패0. 개발 실측(비회원 Playwright): status 5/5 → start 1~5 남은 4..0 → 6번째 TIMING_ATTEMPTS, 없는 사진 공유 TIMING_SHARE_NOT_FOUND. 실제 공유로 +3 적립은 유료 생성이 필요해 단위 테스트로만 확인. 서버 MySQL 통합 테스트(ai-photo-timing-mysql.cjs) 미실행.
+- 미확인/결정 필요: 카카오 운영정책에서 보상형 공유 허용 여부(2026-11-30 검색으로 명시 조항 확인 못함, https://developers.kakao.com/terms/ko/site-policies-20231115 직접 확인 필요). 메타 App Development Guidelines는 플랫폼에 해가 없으면 공유 보상 허용(https://developers.facebook.com/docs/development/terms-and-policies/app-dev-guidelines/). 약관·처리방침 문구 반영은 사용자 수기 개정 사안. 운영 배포 미실시.
+
 ## 2026-11-28 Seedream 공통 실사·고해상도 개발 반영
 
 - 사용자 요청: 실사 보강 항상 적용·샘플1728×3072급 출력·개발배포. 공통PHOTO_REALISM_RULE 첫요청/재시도 모두 포함, 코스어 강제스튜디오광 삭제. 명시요청된 광택/화장/조명/소재는 유지. 9:16 1728×3072 등 고정비율 가로세로2배, 원본비율 목표5308416px·긴변4096상한. 회원 일반저장은 resize없으나 비회원 워터마크는2560상한이라 AI전용사이트워터마크만4096으로 상향. 회원 게시물 워터마크 기본2560상한은 보존.
