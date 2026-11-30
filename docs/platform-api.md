@@ -862,3 +862,16 @@ AI 사진 편집 FormData `deferGameSettlement=true`는 성공 생성의 하트 
 | GET | /guest/costume-licenses | 공개. 체결로 저장한 의상 카테고리 ID 목록 |
 | GET | /admin/costume-licenses | members.view. 체결 카테고리 목록 |
 | PUT | /admin/costume-licenses | members.update. category와 contracted를 받아 해당 분류의 체결 여부와 감사 로그를 한 트랜잭션으로 저장 |
+
+### 초세기 친구 공유
+
+| Method | 경로 | 동작 |
+| --- | --- | --- |
+| GET | /media/friend-share/connect | 회원 또는 체험 사용자에게 연결된 10분짜리 상태 쿠키를 발급하고 카카오 동의로 이동 |
+| GET | /media/friend-share/callback | 동일 사용자·state 검증 후 코드를 교환하고 암호화된 HttpOnly 쿠키 발급 |
+| GET | /media/friend-share/friends | 카카오가 앱에 제공하는 친구 목록을 50명씩 조회. 친구 선택 증명과 이름만 UI에 제공 |
+| POST | /media/friend-share/send | 본인 결과·친구 선택 증명·일일 한도 확인 후 카카오 친구 메시지 API 발송. 응답의 성공 수신자 UUID가 선택한 친구와 일치해야 +3회 |
+
+설정은 카카오 로그인, 친구 목록 및 메시지 발송 권한, friends 및 talk_message 동의, REST 키의 redirect URI 등록이 필요하다. 비회원도 카카오 친구에게 보낼 때는 카카오 계정을 연결한다. 토큰 쿠키와 인가 코드, 친구 목록, UUID는 운영 로그에 기록하지 않는다. 운영과 개발에서 각각 환경에 맞는 키와 HTTPS PUBLIC_API_ORIGIN을 사용한다.
+다른 사진의 성공한 공유에 대해 보상일(한국시간 09시 경계) 최대 10번, 도전 총 30회. 카카오의 불명확한 네트워크 응답은 지급하지 않고 해당 전송을 보류해 이중 발송을 방지한다. 링크 복사에 대한 별도 이용권 정책은 독립적으로 처리한다.
+공식 규격 확인 2026-11-30. [카카오 친구 목록](https://developers.kakao.com/docs/ko/kakaotalk-social/rest-api), [친구 메시지의 성공 수신자](https://developers.kakao.com/docs/ko/kakaotalk-message/rest-api), [카카오 로그인](https://developers.kakao.com/docs/ko/kakaologin/rest-api).

@@ -257,6 +257,10 @@
 | GET | `/api/v1/media/:id/thumbnail` | `src/platform/media.controller.ts::thumbnail` |
 | POST | `/api/v1/media/guest` | `src/platform/media.controller.ts::guestUpload` |
 | GET | `/api/v1/media/posts/:id/share-image` | `src/platform/media.controller.ts::shareImage` |
+| GET | `/api/v1/media/friend-share/callback` | `src/platform/media.controller.ts::finishFriendLogin` |
+| GET | `/api/v1/media/friend-share/connect` | `src/platform/media.controller.ts::connectFriend` |
+| GET | `/api/v1/media/friend-share/friends` | `src/platform/media.controller.ts::selectableFriends` |
+| POST | `/api/v1/media/friend-share/send` | `src/platform/media.controller.ts::sendFriend` |
 | POST | `/api/v1/media/result-shares` | `src/platform/media.controller.ts::createResultShare` |
 | GET | `/api/v1/media/result-shares/:code` | `src/platform/media.controller.ts::resultInfo` |
 | GET | `/api/v1/media/result-shares/:code/image` | `src/platform/media.controller.ts::resultImage` |
