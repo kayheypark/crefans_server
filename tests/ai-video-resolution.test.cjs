@@ -25,3 +25,22 @@ test('development AI videos require verified portrait for members and guests',as
   }
  }finally{if(old===undefined)delete process.env.DEV_SEEDANCE_PROJECT;else process.env.DEV_SEEDANCE_PROJECT=old;}
 });
+
+test('all person and camera presets reach the video request, including legacy selections',async()=>{
+ const {videoActions,videoCameras}=require('../dist/src/platform/video-presets');
+ const source=await sharp({create:{width:16,height:16,channels:3,background:'white'}}).png().toBuffer();
+ let text;
+ const service={service:{db:{media:{findMany:async()=>[]}}},source:async()=>source,videoKey:()=>{},limiter:{limit:async()=>{}},flagged:async()=>false,
+  videoApi:async(_,body)=>{text=body.content[0].text;return {id:'test'};},videoSignature:()=>'signature'};
+ const create=settings=>AiPhotoService.prototype.createVideo.call(service,'member',{size:480,seconds:4,selfPhotoConfirmed:true,sourceId:'image',...settings});
+ assert.equal(videoActions.size,9);
+ assert.equal(videoCameras.size,10);
+ for(const [action,movement] of videoActions){
+  for(const [camera,framing] of videoCameras){
+   await create({action,camera});
+   assert.ok(text.includes(movement)&&text.includes(framing));
+  }
+ }
+ for(const motion of ['wave','clap','zoom','slide','pull'])await create({motion});
+ for(const settings of [{action:'unknown'},{camera:'unknown'},{camera:'fixed'},{motion:'wave',action:'wave'}])await assert.rejects(create(settings),e=>e.getStatus()===400);
+});

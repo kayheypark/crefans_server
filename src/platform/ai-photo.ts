@@ -1,3 +1,4 @@
+import {videoActions as actions,videoCameras as cameras} from './video-presets';
 import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
@@ -295,8 +296,6 @@ export class AiPhotoService{
  }
  async createVideo(sub:string,input:any,guest=false){
   if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
-  const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
-  const cameras=new Map([['zoom','Slow gentle camera push in'],['slide','Slow smooth lateral camera slide'],['pull','Slow gentle camera pull back']]);
   // Older clients submit one preset in motion. New clients choose each category independently.
   const legacy=input?.motion;
   const action=input?.action??(actions.has(legacy)?legacy:undefined);
@@ -304,7 +303,7 @@ export class AiPhotoService{
   const custom=input?.prompt??'';
   if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
      (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
-     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&!camera&&!custom.trim())||
+     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&(!camera||camera==='fixed')&&!custom.trim())||
      ![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
@@ -324,7 +323,7 @@ export class AiPhotoService{
   const recent=await this.service.db.media.findMany({where:{type:'VIDEO',original_name:'crefans-video.mp4',metadata:{path:'$.generationSeconds',gt:0}},orderBy:{created_at:'desc'},take:30,select:{metadata:true}});
   const times=recent.map(item=>Number((item.metadata as any)?.generationSeconds)).filter(n=>Number.isFinite(n)&&n>0);
   const averageSeconds=times.length?Math.round(times.reduce((sum,n)=>sum+n,0)/times.length):null;
-  const task=await this.videoApi('',{model,content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false},!!verified);
+  const task=await this.videoApi('',{model,content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, proportions, clothing and the original setting. Follow the selected movement in one continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false},!!verified);
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   const jobId=task.id+(verified?'.portrait':'')+(guest||input.watermark!==false?'.marked':'');
   return {job:jobId+'.'+this.videoSignature(sub,jobId),averageSeconds};
