@@ -2523,3 +2523,17 @@ model DevPortraitReceipt {
   @@index([verified_at, expires_at], map: "dev_portrait_pending")
   @@map("dev_portrait_receipts")
 }
+
+model AiVideoJob {
+ id String @id @db.VarChar(80)
+ owner String @db.VarChar(191)
+ settings_hash String @db.Char(64)
+ units Int
+ status String @db.VarChar(16)
+ provider_job String? @db.VarChar(240)
+ result_url String? @db.VarChar(512)
+ next_check DateTime
+ created_at DateTime @default(now())
+ @@index([status,next_check])
+ @@map("ai_video_jobs")
+}

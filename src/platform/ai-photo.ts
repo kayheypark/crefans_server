@@ -1,3 +1,4 @@
+import {reserveVideo,settleVideo} from './video-billing';
 import {videoActions as actions,videoCameras as cameras} from './video-presets';
 import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
@@ -293,6 +294,54 @@ export class AiPhotoService{
  async devPortraitSource(grant:string){
   const {sub,id}=portraitSource(grant);
   return sharp(await this.source(sub,id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+ }
+
+ private videoTimer?:NodeJS.Timeout;
+ private videoSweepActive=false;
+ onApplicationBootstrap(){
+  if(process.env.DEV_SEEDANCE_PROJECT!=='crefans-seedance-dev'||!process.env.DEV_SEEDANCE_INFERENCE_KEY)return;
+  this.videoTimer=setInterval(()=>void this.reconcileVideos().catch(()=>this.logger.warn('video reconciliation deferred')),5000);
+  this.videoTimer.unref();
+ }
+ onModuleDestroy(){clearInterval(this.videoTimer);}
+ private async reconcileVideos(){
+  if(this.videoSweepActive)return;
+  this.videoSweepActive=true;
+  try{
+   const db=this.service.db;
+   const rows=await db.aiVideoJob.findMany({where:{status:{in:['submitting','pending']},next_check:{lte:new Date()}},orderBy:{next_check:'asc'},take:8});
+   for(const row of rows){
+    const claim=await db.aiVideoJob.updateMany({where:{id:row.id,status:row.status,next_check:row.next_check},data:{next_check:new Date(Date.now()+5*60000)}});
+    if(!claim.count)continue;
+    if(!row.provider_job||Date.now()-row.created_at.getTime()>86400000){await settleVideo(db,row.owner,row.id,null);continue;}
+    let delay=5000;
+    try{
+     const state=await this.videoStatus(row.owner,row.provider_job);
+     if(state.status==='done'||state.status==='failed'){await settleVideo(db,row.owner,row.id,state.url||null);continue;}
+    }catch{delay=30000;}
+    await db.aiVideoJob.updateMany({where:{id:row.id,status:'pending'},data:{next_check:new Date(Date.now()+delay)}});
+   }
+  }finally{this.videoSweepActive=false;}
+ }
+ async startPaidVideo(sub:string,input:any,guest=false){
+  if(guest)reject(403,'MEMBER_REQUIRED','구매·구독 이용권으로 영상을 만들 수 있어요. 로그인해 주세요.');
+  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인해 주세요.');
+  const db=this.service.db;
+  if(process.env.DEV_SEEDANCE_PROJECT!=='crefans-seedance-dev'||!process.env.DEV_SEEDANCE_INFERENCE_KEY)reject(503,'VIDEO_NOT_CONFIGURED','개발 영상 생성 서비스를 확인해 주세요.');
+  const {id,fresh}=await reserveVideo(db,sub,input);
+  if(!fresh)return {job:id};
+  try{
+   const submitted=await this.createVideo(sub,input);
+   const saved=await db.aiVideoJob.updateMany({where:{id,status:'submitting'},data:{provider_job:submitted.job,status:'pending',next_check:new Date()}});
+   if(!saved.count)reject(409,'VIDEO_EXPIRED','영상 요청이 만료됐어요.');
+   return {job:id,averageSeconds:submitted.averageSeconds};
+  }catch(error){await settleVideo(db,sub,id,null);throw error;}
+ }
+ async readVideo(sub:string,job:string,guest=false){
+  if(typeof job!=='string'||!/^video-[a-f0-9]{64}$/.test(job))return this.videoStatus(sub,job,guest);
+  const row=await this.service.db.aiVideoJob.findFirst({where:{id:job,owner:sub}});
+  if(!row)reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  return {status:row.status==='submitting'?'pending':row.status,...(row.status==='done'?{url:row.result_url}:{})};
  }
  async createVideo(sub:string,input:any,guest=false){
   if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
@@ -643,8 +692,8 @@ export class AiPhotoController{
  @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 서버에서 얼굴 인증을 사용할 수 없어요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
  @Post('video/portrait/confirm') @Header('Cache-Control','no-store') confirmPortrait(@Req() req:any,@Body() body:any){return this.photos.confirmVerifiedPortrait(req.user.sub,body?.token);}
  @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
- @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
- @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
+ @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.startPaidVideo(req.user.sub,body);}
+ @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.readVideo(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
