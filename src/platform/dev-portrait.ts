@@ -1,5 +1,6 @@
 // Development members only. Provider tokens and short-lived source grants stay in this API process.
 import {createHash,createHmac,randomBytes} from 'node:crypto';
+import type {PrismaClient} from '@prisma/client';
 import {reject} from './http-error';
 
 const origin='https://www-dev.crefans.com';
@@ -40,22 +41,39 @@ function session(sub:string){
  if(!s||s.expires<=Date.now()){sessions.delete(sub);reject(410,'PORTRAIT_EXPIRED','얼굴 인증을 다시 시작해 주세요.');}
  return s;
 }
-export async function beginPortrait(sub:string){
+type ReceiptStore=Pick<PrismaClient,'devPortraitReceipt'>;
+export async function beginPortrait(sub:string,db:ReceiptStore){
  const r=await call(sub,'CreateVisualValidateSession',{CallbackURL:origin+'/dev-portrait-complete.html'});
  if(typeof r.H5Link!=='string'||typeof r.BytedToken!=='string')reject(502,'PORTRAIT_LINK','인증 주소를 확인할 수 없어요.');
  const url=new URL(r.H5Link);
  if(url.protocol!=='https:'||!r.BytedToken)reject(502,'PORTRAIT_LINK','인증 주소를 확인할 수 없어요.');
  for(const [owner,existing] of sessions){if(existing.expires<=Date.now())sessions.delete(owner);}
- sessions.set(sub,{token:r.BytedToken,expires:Date.now()+30*60000});
+ const expires=Date.now()+30*60000;
+ await db.devPortraitReceipt.deleteMany({where:{verified_at:null,expires_at:{lte:new Date()}}});
+ await db.devPortraitReceipt.create({data:{member_id:sub,token_hash:hash(r.BytedToken),expires_at:new Date(expires)}});
+ sessions.set(sub,{token:r.BytedToken,expires});
  url.searchParams.set('lng','en');
  return {url:url.href};
 }
-export async function preparePortrait(sub:string,source:string){
+export async function confirmPortrait(sub:string,token:string,db:ReceiptStore){
+ configuration(sub);
+ if(typeof token!=='string'||!token||token.length>2048)reject(400,'PORTRAIT_TOKEN','인증 정보를 확인해 주세요.');
+ const token_hash=hash(token);
+ const receipt=await db.devPortraitReceipt.findUnique({where:{token_hash}});
+ if(!receipt||receipt.member_id!==sub)reject(404,'NOT_FOUND','인증 정보를 찾을 수 없어요.');
+ if(receipt.verified_at)return receipt.group_id;
+ if(receipt.expires_at.getTime()<=Date.now())reject(410,'PORTRAIT_EXPIRED','얼굴 인증을 다시 시작해 주세요.');
+ const result=await call(sub,'GetVisualValidateResult',{BytedToken:token});
+ if(typeof result.GroupId!=='string'||!result.GroupId||result.GroupId.length>191)reject(422,'PORTRAIT_PENDING','얼굴 인증을 마쳐 주세요.');
+ await db.devPortraitReceipt.updateMany({where:{token_hash,member_id:sub,verified_at:null},data:{group_id:result.GroupId,verified_at:new Date()}});
+ return result.GroupId;
+}
+export async function preparePortrait(sub:string,source:string,db:ReceiptStore){
  const s=session(sub);
  if(s.busy)reject(409,'PORTRAIT_BUSY','잠시 후 다시 확인해 주세요.');
  s.busy=true;
  try{
-  if(!s.group){const r=await call(sub,'GetVisualValidateResult',{BytedToken:s.token});if(!r.GroupId)reject(422,'PORTRAIT_PENDING','얼굴 인증을 마쳐 주세요.');s.group=r.GroupId;}
+  if(!s.group)s.group=await confirmPortrait(sub,s.token,db);
   if(s.source!==source||!s.asset){
    s.active=false;s.asset=undefined;s.source=source;s.grant=randomBytes(32).toString('hex');s.grantUntil=Date.now()+10*60000;
    const r=await call(sub,'CreateAsset',{GroupId:s.group,AssetType:'Image',URL:origin+'/api/v1/dev-portrait/source/'+s.grant});

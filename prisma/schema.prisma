@@ -1075,6 +1075,7 @@ enum PaymentStatus {
 //
 /// Identity key is the original Cognito sub; existing business tables are untouched.
 model Member {
+  dev_portrait_receipts DevPortraitReceipt[]
   id                 String   @id @db.VarChar(191)
   email              String   @unique @db.VarChar(191)
   cognito_username   String?  @unique @db.VarChar(191)
@@ -2509,4 +2510,16 @@ model AiPhotoEditJob {
  @@index([expires_at])
  @@index([owner_id,created_at])
  @@map("ai_photo_edit_jobs")
+}
+
+model DevPortraitReceipt {
+  token_hash  String    @id @db.Char(64)
+  member_id   String    @db.VarChar(191)
+  expires_at  DateTime  @db.DateTime(3)
+  group_id    String?   @db.VarChar(191)
+  verified_at DateTime? @db.DateTime(3)
+  member      Member    @relation(fields: [member_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([verified_at, expires_at], map: "dev_portrait_pending")
+  @@map("dev_portrait_receipts")
 }
