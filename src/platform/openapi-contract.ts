@@ -454,7 +454,7 @@ add('post','shop/webhook','결제','상점 결제 상태 변경 재조회 예약
 
 add('get','guest/ai-photo/edit-status','비회원 체험','사진 생성 접수 상태 복구',{query:[query('job',str('본인 생성 UUIDv4'))],response:photoEditReceipt,description:'현재 cf_guest 소유 작업만 조회. pending/done(result)/failed(error). 타소유자·만료404. 재생성하지 않음.'});
 add('get','studio/ai-photo/edit-status','스튜디오','사진 생성 접수 상태 복구',{query:[query('job',str('본인 생성 UUIDv4'))],response:photoEditReceipt,description:'로그인 회원 소유 작업만 조회. pending/done(result)/failed(error). 타소유자·만료404. 재생성하지 않음.'});
-add('get','studio/ai-photo/video/portrait/available','AI 사진','개발 얼굴 인증 사용 가능 여부',{response:object({available:bool})});
+add('get','studio/ai-photo/video/portrait/available','AI 사진','개발 얼굴 인증 사용 가능 여부',{response:object({available:bool,verified:bool})});
 add('post','studio/ai-photo/video/portrait/start','AI 사진','개발 테스터 얼굴 인증 시작',{response:object({url:str()})});
 add('post','studio/ai-photo/video/portrait/confirm','AI 사진','공급사 얼굴 인증 결과 저장',{body:object({token:str()},['token']),response:object({verified:bool})});
 add('post','studio/ai-photo/video/portrait/prepare','AI 사진','본인 인증 결과와 소유 사진 등록 상태 확인',{body:object({sourceId:str()},['sourceId']),response:object({ready:bool})});

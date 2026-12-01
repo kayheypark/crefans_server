@@ -14,3 +14,14 @@ test('video requests route by resolution and reject unsupported sizes before inf
  assert.deepEqual(calls.map(body=>[body.resolution,body.model]),[
   ['480p','dreamina-seedance-2-0-mini-260615'],['720p','dreamina-seedance-2-0-mini-260615'],['1080p','dreamina-seedance-2-0-260128']]);
 });
+
+test('development AI videos require verified portrait for members and guests',async t=>{
+ const old=process.env.DEV_SEEDANCE_PROJECT;
+ process.env.DEV_SEEDANCE_PROJECT='crefans-seedance-dev';
+ try{
+  const input={size:480,seconds:4,selfPhotoConfirmed:true,sourceId:'source',action:'wave'};
+  for(const guest of [false,true]){
+   await assert.rejects(AiPhotoService.prototype.createVideo.call({},'qa',input,guest),e=>e.getStatus()===403);
+  }
+ }finally{if(old===undefined)delete process.env.DEV_SEEDANCE_PROJECT;else process.env.DEV_SEEDANCE_PROJECT=old;}
+});

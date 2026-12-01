@@ -42,6 +42,10 @@ function session(sub:string){
  return s;
 }
 type ReceiptStore=Pick<PrismaClient,'devPortraitReceipt'>;
+export function latestVerifiedPortrait(sub:string,db:ReceiptStore){
+ configuration(sub);
+ return db.devPortraitReceipt.findFirst({where:{member_id:sub,verified_at:{not:null},group_id:{not:null}},orderBy:{verified_at:'desc'},select:{group_id:true}});
+}
 export async function beginPortrait(sub:string,db:ReceiptStore){
  const r=await call(sub,'CreateVisualValidateSession',{CallbackURL:origin+'/dev-portrait-complete.html'});
  if(typeof r.H5Link!=='string'||typeof r.BytedToken!=='string')reject(502,'PORTRAIT_LINK','인증 주소를 확인할 수 없어요.');
@@ -69,6 +73,13 @@ export async function confirmPortrait(sub:string,token:string,db:ReceiptStore){
  return result.GroupId;
 }
 export async function preparePortrait(sub:string,source:string,db:ReceiptStore){
+ configuration(sub);
+ const current=sessions.get(sub);
+ if(!current||current.expires<=Date.now()){
+  const receipt=await latestVerifiedPortrait(sub,db);
+  if(!receipt)reject(410,'PORTRAIT_EXPIRED','얼굴 인증을 다시 시작해 주세요.');
+  if(sessions.get(sub)===current)sessions.set(sub,{group:receipt.group_id,token:'',expires:Date.now()+30*60000});
+ }
  const s=session(sub);
  if(s.busy)reject(409,'PORTRAIT_BUSY','잠시 후 다시 확인해 주세요.');
  s.busy=true;

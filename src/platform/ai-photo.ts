@@ -1,4 +1,4 @@
-import {portraitAllowed,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
+import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal,timingAttempts} from './ai-photo-timing';
@@ -276,6 +276,10 @@ export class AiPhotoService{
   }
   return response.json();
  }
+ async portraitAvailability(user:{sub:string}){
+  const available=portraitAllowed(user);
+  return {available,verified:available&&!!await latestVerifiedPortrait(user.sub,this.service.db)};
+ }
  async beginVerifiedPortrait(sub:string){
   await this.limiter.limit('dev-portrait:start:'+sub,5,3600);
   return beginPortrait(sub,this.service.db);
@@ -305,6 +309,8 @@ export class AiPhotoService{
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
   if(guest&&input.verifiedPortrait===true)reject(403,'MEMBER_REQUIRED','로그인이 필요해요.');
+  if(process.env.DEV_SEEDANCE_PROJECT==='crefans-seedance-dev'&&(guest||input.verifiedPortrait!==true))
+   reject(403,'PORTRAIT_REQUIRED','로그인하고 얼굴 인증을 완료해 주세요.');
   const verified=input.verifiedPortrait===true?verifiedPortraitUri(sub,input.sourceId):undefined;
   this.videoKey();
   const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
@@ -631,7 +637,7 @@ export class AiPhotoController{
  @Post('face-profile') saveFaceProfile(@Req() req:any,@Body() body:any){return this.photos.saveFaceProfile(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
- @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return {available:portraitAllowed(req.user)};}
+ @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return this.photos.portraitAvailability(req.user);}
  @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 서버에서 얼굴 인증을 사용할 수 없어요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
  @Post('video/portrait/confirm') @Header('Cache-Control','no-store') confirmPortrait(@Req() req:any,@Body() body:any){return this.photos.confirmVerifiedPortrait(req.user.sub,body?.token);}
  @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
