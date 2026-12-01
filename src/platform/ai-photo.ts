@@ -1,3 +1,6 @@
+import {reserveVideo,settleVideo} from './video-billing';
+import {videoActions as actions,videoCameras as cameras} from './video-presets';
+import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal,timingAttempts} from './ai-photo-timing';
@@ -10,13 +13,15 @@ import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-
 // Studio AI photo editor (2026-11-08 user request): outfit (masked), makeup, expression, pose or background edits of the creator's own uploaded photo.
 // Order: allow-list → own completed image → text checks → daily limits → input moderation (fail closed) → Seedream image edit
 // → output moderation → saved as the creator's private media with metadata.aiGenerated. The original photo is never changed.
-import {Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Res,Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
-import {mkdir,readFile,unlink,writeFile} from 'fs/promises';
+import {mkdir,mkdtemp,readFile,rename,rm,stat,unlink,writeFile} from 'fs/promises';
+import {createWriteStream} from 'fs';
+import {pipeline} from 'stream/promises';
 import {join,resolve} from 'path';
-import {createHash,randomUUID} from 'crypto';
+import {createHash,createHmac,timingSafeEqual,randomUUID} from 'crypto';
 import {Readable} from 'stream';
 const sharp:typeof import('sharp').default = require('sharp');
 import {PlatformService} from './service';
@@ -246,6 +251,187 @@ export class AiPhotoService{
    if(typeof verdict!=='boolean'){this.report(stage,body?.error?.code||'MODERATION_UNAVAILABLE',res);return undefined;}
    if(verdict)this.report(stage,'moderation_blocked',res);return verdict;
   }catch(error){this.report(stage,diagnosticId(error?.cause?.code)||diagnosticId(error?.name)||'MODERATION_UNAVAILABLE');return undefined;}
+ }
+ private videoKey(){
+  if(!this.settings.seedreamKey)reject(503,'VIDEO_NOT_CONFIGURED','영상 생성 서비스가 아직 준비되지 않았어요.');
+  return this.settings.seedreamKey;
+ }
+ private videoSignature(sub:string,id:string){
+  return createHmac('sha256',this.videoKey()).update(JSON.stringify(['seedance-job',sub,id])).digest('hex');
+ }
+ private async videoApi(path:string,body?:object,portrait=false){
+  const key=portrait?process.env.SEEDANCE_INFERENCE_KEY:this.videoKey();
+  if(!key)reject(503,'VIDEO_NOT_CONFIGURED','개발 프로젝트 영상 키를 확인해 주세요.');
+  const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks'+path,{
+   method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)
+  });
+  if(!response.ok){
+   if(response.status===429)reject(429,'VIDEO_BUSY','영상 요청이 많아요. 잠시 후 다시 시도해 주세요.');
+   if(response.status===400){
+    const detail=await response.json().catch(()=>null);
+    if(detail?.error?.code==='InputImageSensitiveContentDetected.PrivacyInformation')
+     reject(422,'VIDEO_PORTRAIT_RESTRICTED','이 사진은 영상 모델의 인물 보호 기준으로 사용할 수 없어요. 본인 사진도 영상 모델의 별도 인증이 필요할 수 있어요.');
+   }
+   if(response.status===400)reject(422,'VIDEO_REJECTED','영상 생성 조건을 확인해 주세요. 다른 결과 사진으로도 시도할 수 있어요.');
+   reject(503,'VIDEO_UNAVAILABLE','영상 생성 서비스에 연결하지 못했어요.');
+  }
+  return response.json();
+ }
+ private async videoAllowed(sub:string){
+  return portraitAllowed({sub}) && !!await this.service.db.aiVideoGrant.findUnique({where:{member_id:sub},select:{member_id:true}});
+ }
+ private async requireVideoGrant(sub:string){
+  if(!await this.videoAllowed(sub))reject(403,'VIDEO_ACCESS_DENIED','영상 편집 권한이 없어요.');
+ }
+ async portraitAvailability(user:{sub:string}){
+  const available=await this.videoAllowed(user.sub);
+  return {available,verified:available&&!!await latestVerifiedPortrait(user.sub,this.service.db)};
+ }
+ async beginVerifiedPortrait(sub:string){
+  await this.requireVideoGrant(sub);
+  await this.limiter.limit('dev-portrait:start:'+sub,5,3600);
+  return beginPortrait(sub,this.service.db);
+ }
+ async confirmVerifiedPortrait(sub:string,token:string){await this.requireVideoGrant(sub);
+  await confirmPortrait(sub,token,this.service.db);return {verified:true};}
+ async prepareVerifiedPortrait(sub:string,id:string){
+  await this.requireVideoGrant(sub);
+  await this.source(sub,id);
+  return preparePortrait(sub,id,this.service.db);
+ }
+ async devPortraitSource(grant:string){
+  const {sub,id}=portraitSource(grant);
+  await this.requireVideoGrant(sub);
+  return sharp(await this.source(sub,id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+ }
+
+ private videoTimer?:NodeJS.Timeout;
+ private videoSweepActive=false;
+ onApplicationBootstrap(){
+  if(process.env.SEEDANCE_PROJECT!=='crefans-seedance-prod'||!process.env.SEEDANCE_INFERENCE_KEY)return;
+  this.videoTimer=setInterval(()=>void this.reconcileVideos().catch(()=>this.logger.warn('video reconciliation deferred')),5000);
+  this.videoTimer.unref();
+ }
+ onModuleDestroy(){clearInterval(this.videoTimer);}
+ private async reconcileVideos(){
+  if(this.videoSweepActive)return;
+  this.videoSweepActive=true;
+  try{
+   const db=this.service.db;
+   const rows=await db.aiVideoJob.findMany({where:{status:{in:['submitting','pending']},next_check:{lte:new Date()}},orderBy:{next_check:'asc'},take:8});
+   for(const row of rows){
+    const claim=await db.aiVideoJob.updateMany({where:{id:row.id,status:row.status,next_check:row.next_check},data:{next_check:new Date(Date.now()+5*60000)}});
+    if(!claim.count)continue;
+    if(!row.provider_job||Date.now()-row.created_at.getTime()>86400000){await settleVideo(db,row.owner,row.id,null);continue;}
+    let delay=5000;
+    try{
+     const state=await this.videoStatus(row.owner,row.provider_job);
+     if(state.status==='done'||state.status==='failed'){await settleVideo(db,row.owner,row.id,state.url||null);continue;}
+    }catch{delay=30000;}
+    await db.aiVideoJob.updateMany({where:{id:row.id,status:'pending'},data:{next_check:new Date(Date.now()+delay)}});
+   }
+  }finally{this.videoSweepActive=false;}
+ }
+ async startPaidVideo(sub:string,input:any,guest=false){
+  await this.requireVideoGrant(sub);
+  if(guest)reject(403,'MEMBER_REQUIRED','구매·구독 이용권으로 영상을 만들 수 있어요. 로그인해 주세요.');
+  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인해 주세요.');
+  const db=this.service.db;
+  if(process.env.SEEDANCE_PROJECT!=='crefans-seedance-prod'||!process.env.SEEDANCE_INFERENCE_KEY)reject(503,'VIDEO_NOT_CONFIGURED','개발 영상 생성 서비스를 확인해 주세요.');
+  if(input?.size===1080)reject(400,'VIDEO_QUALITY_UNAVAILABLE','현재 480p와 720p를 이용할 수 있어요.');
+  const {id,fresh}=await reserveVideo(db,sub,input);
+  if(!fresh)return {job:id};
+  try{
+   const submitted=await this.createVideo(sub,input);
+   const saved=await db.aiVideoJob.updateMany({where:{id,status:'submitting'},data:{provider_job:submitted.job,status:'pending',next_check:new Date()}});
+   if(!saved.count)reject(409,'VIDEO_EXPIRED','영상 요청이 만료됐어요.');
+   return {job:id,averageSeconds:submitted.averageSeconds};
+  }catch(error){await settleVideo(db,sub,id,null);throw error;}
+ }
+ async readVideo(sub:string,job:string,guest=false){
+  await this.requireVideoGrant(sub);
+  if(typeof job!=='string'||!/^video-[a-f0-9]{64}$/.test(job))return this.videoStatus(sub,job,guest);
+  const row=await this.service.db.aiVideoJob.findFirst({where:{id:job,owner:sub}});
+  if(!row)reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  return {status:row.status==='submitting'?'pending':row.status,...(row.status==='done'?{url:row.result_url}:{})};
+ }
+ async createVideo(sub:string,input:any,guest=false){
+  if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
+  // Older clients submit one preset in motion. New clients choose each category independently.
+  const legacy=input?.motion;
+  const action=input?.action??(actions.has(legacy)?legacy:undefined);
+  const camera=input?.camera??(cameras.has(legacy)?legacy:undefined);
+  const custom=input?.prompt??'';
+  if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
+     (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
+     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&(!camera||camera==='fixed'||camera==='original')&&!custom.trim())||
+     ![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
+   reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
+  const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
+  if(guest&&input.verifiedPortrait===true)reject(403,'MEMBER_REQUIRED','로그인이 필요해요.');
+  if(process.env.SEEDANCE_PROJECT==='crefans-seedance-prod'&&(guest||input.verifiedPortrait!==true))
+   reject(403,'PORTRAIT_REQUIRED','로그인하고 얼굴 인증을 완료해 주세요.');
+  const verified=input.verifiedPortrait===true?verifiedPortraitUri(sub,input.sourceId):undefined;
+  this.videoKey();
+  const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+  await this.limiter.limit('seedance:user:'+sub,3,86400);
+  await this.limiter.limit('seedance:development:total',12,86400);
+  const imageUrl='data:image/jpeg;base64,'+bytes.toString('base64');
+  const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
+  if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
+  const model=input.size===1080?'dreamina-seedance-2-0-260128':'dreamina-seedance-2-0-mini-260615';
+  const recent=await this.service.db.media.findMany({where:{type:'VIDEO',original_name:'crefans-video.mp4',metadata:{path:'$.generationSeconds',gt:0}},orderBy:{created_at:'desc'},take:30,select:{metadata:true}});
+  const times=recent.map(item=>Number((item.metadata as any)?.generationSeconds)).filter(n=>Number.isFinite(n)&&n>0);
+  const averageSeconds=times.length?Math.round(times.reduce((sum,n)=>sum+n,0)/times.length):null;
+  const task=await this.videoApi('',{model,content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, proportions, clothing and the original setting. Follow the selected movement in one continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false},!!verified);
+  if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
+  const jobId=task.id+(verified?'.portrait':'')+(guest||input.watermark!==false?'.marked':'');
+  return {job:jobId+'.'+this.videoSignature(sub,jobId),averageSeconds};
+ }
+ async videoStatus(sub:string,job:unknown,guest=false){
+  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.portrait)?(\.marked)?\.([a-f0-9]{64})$/.exec(job);
+  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||'')+(match[3]||''))),Buffer.from(match[4])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  const task=await this.videoApi('/'+match[1],undefined,!!match[2]);
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:await this.storedVideo(sub,match[1],task.content.video_url,guest||!!match[3],task.updated_at-task.created_at)};
+  if(['queued','running'].includes(task.status))return {status:'pending'};
+  return {status:'failed'};
+ }
+ private readonly renderingVideos=new Map<string,Promise<string>>();
+ private async storedVideo(sub:string,task:string,url:string,marked:boolean,generationSeconds:number){
+  const hash=createHash('sha256').update(JSON.stringify([marked?'guest-branded-video':'unmarked-video',sub,task])).digest('hex');
+  const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
+  const saved=await this.service.db.media.findUnique({where:{id}});
+  if(saved){
+   if(saved.is_deleted||saved.user_sub!==sub)reject(404,'MEDIA_NOT_FOUND','영상을 찾을 수 없어요.');
+   return saved.original_url;
+  }
+  const pending=this.renderingVideos.get(id);
+  if(pending)return pending;
+  const render=this.saveVideo(sub,id,url,marked,generationSeconds);
+  this.renderingVideos.set(id,render);
+  try{return await render;}finally{this.renderingVideos.delete(id);}
+ }
+ private async saveVideo(sub:string,id:string,url:string,marked:boolean,generationSeconds:number){
+  const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
+  await mkdir(root,{recursive:true});
+  const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
+  try{
+   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(60000)});
+   if(!response.ok||!response.body)throw Error('VIDEO_DOWNLOAD_FAILED');
+   let size=0;
+   await pipeline(Readable.from(response.body as any),async function*(chunks){
+    for await(const chunk of chunks){size+=chunk.length;if(size>64*1024*1024)throw Error('VIDEO_TOO_LARGE');yield chunk;}
+   },createWriteStream(input,{mode:0o600}));
+   if(marked)await watermarkSiteVideo(input,output);else await rename(input,output);
+   const bytes=(await stat(output)).size,remote=this.storage.enabled;
+   if(remote)await this.storage.put(id,output,'video/mp4',bytes);else await rename(output,join(root,id));
+   const localUrl=`/api/v1/media/${id}/file`;
+   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:marked,aiGenerated:true,...(Number.isSafeInteger(generationSeconds)&&generationSeconds>0?{generationSeconds}:{})}}});
+   return localUrl;
+  }catch{reject(503,'VIDEO_SAVE_UNAVAILABLE','완성된 영상을 저장하지 못했어요. 다시 시도해 주세요.');}
+  finally{await rm(dir,{recursive:true,force:true});}
  }
  private async source(sub:string,id:unknown){
   if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))reject(400,'INVALID_SOURCE','바꿀 사진을 다시 골라 주세요.');
@@ -515,6 +701,12 @@ export class AiPhotoController{
  @Post('face-profile') saveFaceProfile(@Req() req:any,@Body() body:any){return this.photos.saveFaceProfile(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
+ @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return this.photos.portraitAvailability(req.user);}
+ @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 서버에서 얼굴 인증을 사용할 수 없어요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
+ @Post('video/portrait/confirm') @Header('Cache-Control','no-store') confirmPortrait(@Req() req:any,@Body() body:any){return this.photos.confirmVerifiedPortrait(req.user.sub,body?.token);}
+ @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
+ @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.startPaidVideo(req.user.sub,body);}
+ @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.readVideo(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
  @Post('hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.hearts(req.user.sub,body);}
  @Get('review') reviewStatus(@Req() req:any){return this.photos.reviewStatus(req.user.sub);}
@@ -524,4 +716,13 @@ export class AiPhotoController{
  @Get('edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(req.user.sub,job);}
  @Post('edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
  edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return body?.async==='true'?this.photos.startEditJob(req.user.sub,body,mask):this.photos.edit(req.user.sub,body,mask);}
+}
+
+@Controller('dev-portrait')
+export class DevPortraitSourceController{
+ constructor(private photos:AiPhotoService){}
+ @Get('source/:grant') async asset(@Req() req:any,@Res() res:any){
+  const bytes=await this.photos.devPortraitSource(req.params.grant);
+  res.set('Cache-Control','private, no-store').type('jpeg').send(bytes);
+ }
 }
