@@ -73,3 +73,27 @@ export async function revokeAiCredits(db:PrismaClient,admin:any,memberId:string,
   return{revoked:amount,message:amount<g.quantity?`남아 있던 ${units(amount)}장만 회수했습니다(지급 ${units(g.quantity)}장 중 사용분은 회수 불가).`:`이용권 ${units(amount)}장을 회수했습니다.`};
  });
 }
+
+// A zero-price operator lot participates in the same expiry, reservation and restoration logic as a pack.
+export async function grantSharedCredits(db:PrismaClient,admin:any,memberId:string,input:any){
+ requirePermission(admin,'members','update');
+ const quantity=quantityOf(input?.quantity),reason=reasonOf(input?.reason),days=input?.validityDays;
+ if(!Number.isInteger(days)||days<1||days>365)reject(400,'INVALID_VALIDITY','유효기간은 1~365일로 입력해주세요.');
+ const requestId=requestIdOf(input?.requestId);
+ const key='admin_lot_'+contentDigest([admin.id,memberId,requestId]);
+ return db.$transaction(async tx=>{
+  await lockHeartUser(tx,memberId);
+  const member=await tx.member.findUnique({where:{id:memberId},select:{enabled:true,purged_at:true}});
+  if(!member?.enabled||member.purged_at)reject(409,'MEMBER_DISABLED','활성 회원에게만 지급할 수 있어요.');
+  const previous=await tx.aiShopOrder.findUnique({where:{request_key:key}});
+  if(previous){
+   if(previous.quantity!==quantity||previous.validity_days!==days||previous.terms!==reason)reject(409,'REQUEST_REUSED','다른 내용으로 처리된 요청입니다.');
+   return {message:'이미 지급된 요청입니다.'};
+  }
+  const now=new Date();
+  const order=await tx.aiShopOrder.create({data:{creator_id:memberId,product_id:'admin-shared-credit',request_key:key,name:'사진·영상 공용 이용권 지급',quantity,remaining:quantity,amount:0,validity_days:days,terms:reason,environment:'admin',status:'paid',paid_at:now,expires_at:new Date(now.getTime()+days*86400000)}});
+  await refreshMemberBalance(tx,memberId,['paid']);
+  await appendAudit(tx,{category:'admin',action:'admin.shared_ai_credits_granted',entityId:memberId,data:{changedBy:admin.id,orderId:order.id,count:quantity,after:{duration_days:days,contentHash:contentDigest(reason)}}});
+  return {message:`공용 이용권 ${units(quantity)}장을 지급했습니다.`};
+ });
+}

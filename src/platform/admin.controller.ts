@@ -8,7 +8,7 @@ import {listReservedHandles,reservedHandleHistory,saveReservedHandle,deleteReser
 import {aiPhotoGrantHistory,grantAiPhoto,listAiPhotoGrants,resetAiPhotoQuota,resetAllAiPhotoQuota,revokeAiPhoto,guestAiQuotaStatus,resetGuestAiQuota} from './ai-photo-grants';
 import {aiPhotoConfig} from './ai-photo';
 import {grantAiPhotoTickets,listAiPhotoTickets,revokeAiPhotoTickets} from './ai-photo-tickets';
-import {grantAiCredits,listAiCreditGrants,revokeAiCredits} from './ai-photo-credit-grants';
+import {grantSharedCredits,grantAiCredits,listAiCreditGrants,revokeAiCredits} from './ai-photo-credit-grants';
 import {ConfigService} from '@nestjs/config';
 import {CategoriesService} from './categories.service';
 import {Res,UploadedFile,UseInterceptors} from '@nestjs/common';
@@ -116,6 +116,7 @@ export class PlatformAdminController{
  @Delete('ai-photo-grants/:creatorId') @Permit(['members','update']) revokeAiPhoto(@Param('creatorId') id:string,@Body() body:any,@Req() req:any){return revokeAiPhoto(this.service.db,req.admin,id,body);}
  // 2026-11-24 user request: send AI photo 이용권 to any member (reward balance, not the paid shop ledger; ai-photo-credit-grants).
  @Get('members/:id/ai-credits') @Permit(['members','view']) aiCredits(@Param('id') id:string,@Req() req:any){return listAiCreditGrants(this.service.db,req.admin,id);}
+ @Post('members/:id/shared-ai-credits') @Permit(['members','update']) grantShared(@Param('id') id:string,@Body() body:any,@Req() req:any){return grantSharedCredits(this.service.db,req.admin,id,body);}
  @Post('members/:id/ai-credits') @Permit(['members','update']) grantAiCredits(@Param('id') id:string,@Body() body:any,@Req() req:any){return grantAiCredits(this.service.db,req.admin,id,body);}
  @Post('members/:id/ai-credits/:grantId/revoke') @Permit(['members','update']) revokeAiCredits(@Param('id') id:string,@Param('grantId') grantId:string,@Body() body:any,@Req() req:any){return revokeAiCredits(this.service.db,req.admin,id,grantId,body);}
  @Put('members/:id/favorite') @Permit(['members','update'])
