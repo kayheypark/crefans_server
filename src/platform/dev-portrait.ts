@@ -6,8 +6,15 @@ const origin='https://www-dev.crefans.com';
 const host='ark.ap-southeast-1.byteplusapi.com';
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 const mac=(key:string|Buffer,s:string)=>createHmac('sha256',key).update(s).digest();
+let verifiedMember:string|undefined;
+export function portraitAllowed(user:{sub:string;email:string}){
+ const allowed=process.env.DEV_SEEDANCE_TEST_EMAIL;
+ if(!allowed||!user.sub||allowed!==user.email||process.env.DEV_SEEDANCE_PROJECT!=='crefans-seedance-dev')return false;
+ verifiedMember=user.sub;
+ return true;
+}
 function configuration(sub:string){
- if(!sub||sub!==process.env.DEV_SEEDANCE_TEST_SUB)reject(404,'NOT_FOUND','개발 테스트 계정을 확인해 주세요.');
+ if(!sub||sub!==verifiedMember)reject(404,'NOT_FOUND','개발 테스트 계정을 확인해 주세요.');
  const ak=process.env.BYTEPLUS_ACCESS_KEY_ID,sk=process.env.BYTEPLUS_SECRET_ACCESS_KEY;
  if(!ak||!sk||process.env.DEV_SEEDANCE_PROJECT!=='crefans-seedance-dev')reject(503,'PORTRAIT_SETUP','개발 서버의 얼굴 인증 키를 설정해 주세요.');
  return {ak,sk};
@@ -67,7 +74,7 @@ export async function preparePortrait(sub:string,source:string){
  }finally{s.busy=false;}
 }
 export function portraitSource(grant:string){
- const sub=process.env.DEV_SEEDANCE_TEST_SUB,s=sub&&sessions.get(sub);
+ const sub=verifiedMember,s=sub&&sessions.get(sub);
  if(!sub||!s||!s.source||s.grant!==grant||s.expires<=Date.now()||!(s.grantUntil>Date.now()))reject(404,'NOT_FOUND','사진을 찾을 수 없어요.');
  return {sub,id:s.source};
 }

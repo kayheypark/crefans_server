@@ -1,4 +1,4 @@
-import {beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
+import {portraitAllowed,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal,timingAttempts} from './ai-photo-timing';
@@ -626,8 +626,8 @@ export class AiPhotoController{
  @Post('face-profile') saveFaceProfile(@Req() req:any,@Body() body:any){return this.photos.saveFaceProfile(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
- @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return {available:!!req.user.sub&&req.user.sub===process.env.DEV_SEEDANCE_TEST_SUB};}
- @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){return this.photos.beginVerifiedPortrait(req.user.sub);}
+ @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return {available:portraitAllowed(req.user)};}
+ @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 테스트 계정을 확인해 주세요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
  @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
  @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
  @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}

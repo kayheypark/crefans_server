@@ -1,8 +1,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {beginPortrait,preparePortrait,verifiedPortraitUri,portraitSource}=require('../dist/src/platform/dev-portrait');
+const {portraitAllowed,beginPortrait,preparePortrait,verifiedPortraitUri,portraitSource}=require('../dist/src/platform/dev-portrait');
 test('test account, provider result and matching active asset are required',async t=>{
- Object.assign(process.env,{DEV_SEEDANCE_TEST_SUB:'tester',DEV_SEEDANCE_PROJECT:'crefans-seedance-dev',BYTEPLUS_ACCESS_KEY_ID:'mock',BYTEPLUS_SECRET_ACCESS_KEY:'mock'});
+ Object.assign(process.env,{DEV_SEEDANCE_TEST_EMAIL:'qa@example.test',DEV_SEEDANCE_PROJECT:'crefans-seedance-dev',BYTEPLUS_ACCESS_KEY_ID:'mock',BYTEPLUS_SECRET_ACCESS_KEY:'mock'});
  let sourceURL,active=false;
  t.mock.method(global,'fetch',async (url,opts)=>{
   const action=new URL(url).searchParams.get('Action'),body=JSON.parse(opts.body);
@@ -12,6 +12,8 @@ test('test account, provider result and matching active asset are required',asyn
   return Response.json({Result:results[action]});
  });
  await assert.rejects(beginPortrait('other'));
+ assert.equal(portraitAllowed({sub:'other',email:'other@example.test'}),false);
+ assert.equal(portraitAllowed({sub:'tester',email:'qa@example.test'}),true);
  await beginPortrait('tester');
  assert.equal((await preparePortrait('tester','photo')).ready,false);
  const grant=sourceURL.pathname.split('/').at(-1);
