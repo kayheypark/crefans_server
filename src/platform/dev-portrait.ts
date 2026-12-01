@@ -28,7 +28,24 @@ async function call(sub:string,action:string,params:object){
  const scope=day+'/ap-southeast-1/ark/request';
  const key=mac(mac(mac(mac(sk,day),'ap-southeast-1'),'ark'),'request');
  const signature=mac(key,['HMAC-SHA256',date,scope,hash(canonical)].join('\n')).toString('hex');
- const res=await fetch('https://'+host+'/?'+query,{method:'POST',body,signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Date':date,'X-Content-Sha256':digest,Authorization:'HMAC-SHA256 Credential='+ak+'/'+scope+', SignedHeaders='+names+', Signature='+signature}});
+ const request=()=>fetch('https://'+host+'/?'+query,{method:'POST',body,signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Date':date,'X-Content-Sha256':digest,Authorization:'HMAC-SHA256 Credential='+ak+'/'+scope+', SignedHeaders='+names+', Signature='+signature}});
+ if(action==='GetAsset'){
+  for(let attempt=0;attempt<3;attempt++){
+   if(attempt)await new Promise(resolve=>setTimeout(resolve,400*attempt));
+   let res:Response;
+   try{res=await request();}catch{continue;}
+   if(res.status===429||res.status>=500)continue;
+   const json=await res.json().catch(()=>null);
+   const error=json?.ResponseMetadata?.Error;
+   if(error?.Code==='FaceMismatch')return {Status:'Failed',Error:{Code:'FaceMismatch'}};
+   if(res.ok&&!error&&json?.Result)return json.Result;
+   if(res.status===404&&attempt<2)continue;
+   console.warn('portrait status lookup failed',{status:res.status,code:String(error?.Code||'unknown').replace(/[^a-zA-Z0-9_.-]/g,'').slice(0,80)});
+   break;
+  }
+  reject(503,'PORTRAIT_LOOKUP','사진 확인 결과를 불러오지 못했어요. 잠시 후 같은 사진으로 다시 시도해 주세요.');
+ }
+ const res=await request();
  const json=await res.json();
  if(!res.ok||!json.Result||json.ResponseMetadata?.Error)reject(422,'PORTRAIT_PROVIDER','BytePlus에서 '+action+' 요청을 완료하지 못했어요.');
  return json.Result;
@@ -93,7 +110,11 @@ export async function preparePortrait(sub:string,source:string,db:ReceiptStore){
   }
   if(!s.active){
    const r=await call(sub,'GetAsset',{Id:s.asset});
-   if(r.Status==='Failed'){s.grant=undefined;s.asset=undefined;reject(422,'PORTRAIT_MISMATCH','본인 얼굴이 선명한 사진으로 다시 시도해 주세요.');}
+   if(r.Status==='Failed'){
+    s.grant=undefined;s.asset=undefined;
+    if(r.Error?.Code==='FaceMismatch')reject(422,'PORTRAIT_MISMATCH','이 사진의 얼굴이 인증한 얼굴과 일치하는지 확인할 수 없어요. 본인 얼굴이 혼자 선명하게 나온 사진을 선택해 주세요.');
+    reject(422,'PORTRAIT_ASSET','이 사진을 영상용으로 준비하지 못했어요. 얼굴이 선명하게 나온 다른 사진을 선택해 주세요.');
+   }
    s.active=r.Status==='Active';
    if(s.active)s.grant=undefined;
   }
