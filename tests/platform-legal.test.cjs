@@ -316,7 +316,7 @@ test('2026-11-18 franchise.1: operating policy adds the third-party-work costume
  assert.equal(d.version,'2026-11-18.franchise.1');assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.updatedAt,'2026-11-18');
  assert.match(d.notice,/^2026년 11월 18일부터 적용합니다\..*제3자 작품 모티프 의상을 사용한 AI 사진의 이용 제한/);
  assert.equal(before.documents.policy.version,'2026-11-17.adult.1','the previous day keeps adult.1');assert.doesNotMatch(JSON.stringify(before.documents.policy),/제한 사진/);
- for(const day of ['2026-11-18T00:00:00+09:00','2026-11-18T12:00:00+09:00','2027-01-01T12:00:00+09:00'])assert.deepEqual(legal.catalog(new Date(day)).documents.policy,d,day);
+ for(const day of ['2026-11-18T00:00:00+09:00','2026-11-18T12:00:00+09:00','2026-11-30T23:59:59+09:00'])assert.deepEqual(legal.catalog(new Date(day)).documents.policy,d,day);
  assert.deepEqual(d.sections.slice(0,-1),before.documents.policy.sections,'existing clauses unchanged');assert.deepEqual(d.sections.at(-1),sec);
  assert.equal(sec.title,'제3자 작품 모티프 의상을 사용한 AI 사진의 이용 제한');
  for(const phrase of ['① 적용 대상: AI 사진 편집(비회원 체험 포함)','상업적 이용 권한이 확보되지 않은 의상','게임·애니메이션 분류','1. 게시물 후원(콩 후원)을 받을 수 없습니다(크리에이터 프로필 후원은 영향 없음).','전체 공개로만 게시할 수 있습니다','3. 이미 유료 공개 범위로 게시된 게시물에 제한 사진을 추가할 수 없습니다.','회수·환불하지 않습니다','④ 판정 기준','의상 정보가 기록되지 않은 이전 사진은 제한하지 않습니다','내려받아 다시 올린 경우 포함',"'신고와 이의제기' 절차를 따릅니다","⑥ 기본 의상: '기본' 분류 의상으로 만든 사진은 이 조항의 제한을 받지 않습니다."])assert.ok(sec.body.includes(phrase),phrase);
@@ -583,4 +583,15 @@ test('PortOne payment integration appears once in article 8 from November 25 KST
  assert.ok(!prior.includes(entry));
  assert.ok(current.includes(entry));
  assert.equal(current.replace(entry,''),prior);
+});
+
+test('portrait policy takes effect at midnight KST and preserves existing rights and documents',()=>{
+ const legal=new LegalDocumentsService();
+ const before=legal.catalog(new Date('2026-11-30T23:59:59+09:00')).documents;
+ const after=legal.catalog(new Date('2026-12-01T00:00:00+09:00')).documents;
+ assert.equal(after.policy.version,'2026-12-01.portrait.1');
+ assert.deepEqual(after.policy.sections.slice(0,-1),before.policy.sections);
+ assert.match(after.policy.sections.at(-1).body,/본인 인증을 거쳐 자기 얼굴만/);
+ assert.deepEqual(after.terms,before.terms);
+ assert.deepEqual(after.privacy,before.privacy);
 });
