@@ -303,6 +303,7 @@ export class AiPhotoService{
      ![480,720].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
+  if(guest&&input.verifiedPortrait===true)reject(403,'MEMBER_REQUIRED','로그인이 필요해요.');
   const verified=input.verifiedPortrait===true?verifiedPortraitUri(sub,input.sourceId):undefined;
   this.videoKey();
   const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
@@ -629,7 +630,7 @@ export class AiPhotoController{
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
  @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return {available:portraitAllowed(req.user)};}
- @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 테스트 계정을 확인해 주세요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
+ @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){if(!portraitAllowed(req.user))reject(404,'NOT_FOUND','개발 서버에서 얼굴 인증을 사용할 수 없어요.');return this.photos.beginVerifiedPortrait(req.user.sub);}
  @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
  @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
  @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
