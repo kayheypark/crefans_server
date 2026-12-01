@@ -34,7 +34,7 @@ test('all person and camera presets reach the video request, including legacy se
   videoApi:async(_,body)=>{text=body.content[0].text;return {id:'test'};},videoSignature:()=>'signature'};
  const create=settings=>AiPhotoService.prototype.createVideo.call(service,'member',{size:480,seconds:4,selfPhotoConfirmed:true,sourceId:'image',...settings});
  assert.equal(videoActions.size,9);
- assert.equal(videoCameras.size,13);
+ assert.equal(videoCameras.size,14);
  assert.deepEqual([...videoCameras.keys()].slice(0,3),['selfie-front','selfie-rear','photographer']);
  for(const [action,movement] of videoActions){
   for(const [camera,framing] of videoCameras){
@@ -43,5 +43,5 @@ test('all person and camera presets reach the video request, including legacy se
   }
  }
  for(const motion of ['wave','clap','zoom','slide','pull'])await create({motion});
- for(const settings of [{action:'unknown'},{camera:'unknown'},{camera:'fixed'},{motion:'wave',action:'wave'}])await assert.rejects(create(settings),e=>e.getStatus()===400);
+ for(const settings of [{action:'unknown'},{camera:'unknown'},{camera:'fixed'},{camera:'original'},{motion:'wave',action:'wave'}])await assert.rejects(create(settings),e=>e.getStatus()===400);
 });

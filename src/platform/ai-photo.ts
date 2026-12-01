@@ -352,7 +352,7 @@ export class AiPhotoService{
   const custom=input?.prompt??'';
   if((legacy!==undefined&&(!actions.has(legacy)&&!cameras.has(legacy)||input.action!==undefined||input.camera!==undefined))||
      (action!==undefined&&!actions.has(action))||(camera!==undefined&&!cameras.has(camera))||
-     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&(!camera||camera==='fixed')&&!custom.trim())||
+     typeof custom!=='string'||custom.length>AI_PHOTO_PROMPT_MAX||(!action&&(!camera||camera==='fixed'||camera==='original')&&!custom.trim())||
      ![480,720,1080].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
