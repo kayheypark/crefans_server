@@ -1,3 +1,4 @@
+import {beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
 import {readFaceReferences,packFaceReferences,faceReferencePrompt} from './ai-photo-face-references';
 import {timingRewardTotal,timingAttempts} from './ai-photo-timing';
@@ -10,7 +11,7 @@ import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-
 // Studio AI photo editor (2026-11-08 user request): outfit (masked), makeup, expression, pose or background edits of the creator's own uploaded photo.
 // Order: allow-list → own completed image → text checks → daily limits → input moderation (fail closed) → Seedream image edit
 // → output moderation → saved as the creator's private media with metadata.aiGenerated. The original photo is never changed.
-import {Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Res,Header,Body,Controller,Get,Query,Injectable,Logger,Post,Req,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import {memoryStorage} from 'multer';
@@ -273,6 +274,18 @@ export class AiPhotoService{
   }
   return response.json();
  }
+ async beginVerifiedPortrait(sub:string){
+  await this.limiter.limit('dev-portrait:start:'+sub,5,3600);
+  return beginPortrait(sub);
+ }
+ async prepareVerifiedPortrait(sub:string,id:string){
+  await this.source(sub,id);
+  return preparePortrait(sub,id);
+ }
+ async devPortraitSource(grant:string){
+  const {sub,id}=portraitSource(grant);
+  return sharp(await this.source(sub,id)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
+ }
  async createVideo(sub:string,input:any,guest=false){
   if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
   const actions=new Map([['wave','The person raises one hand beside their shoulder, waves it twice, then lowers it naturally'],['clap','The subject raises both hands to chest level, claps twice naturally, then relaxes their hands']]);
@@ -288,6 +301,7 @@ export class AiPhotoService{
      ![480,720].includes(input?.size)||![4,5,8].includes(input?.seconds)||typeof input?.sourceId!=='string')
    reject(400,'INVALID_VIDEO_SETTINGS','영상 설정을 다시 선택해 주세요.');
   const motion=[actions.get(action),cameras.get(camera)??(action&&!custom.trim()?'Fixed camera':undefined),custom.trim()].filter(Boolean).join('. ');
+  const verified=input.verifiedPortrait===true?verifiedPortraitUri(sub,input.sourceId):undefined;
   this.videoKey();
   const bytes=await sharp(await this.source(sub,input.sourceId)).rotate().resize({width:1536,height:1536,fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer();
   await this.limiter.limit('seedance:user:'+sub,3,86400);
@@ -296,7 +310,7 @@ export class AiPhotoService{
   const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
   if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
-  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:'first_frame',image_url:{url:imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
   return {job:jobId+'.'+this.videoSignature(sub,jobId)};
@@ -612,6 +626,9 @@ export class AiPhotoController{
  @Post('face-profile') saveFaceProfile(@Req() req:any,@Body() body:any){return this.photos.saveFaceProfile(req.user.sub,body);}
  @Get('library/source') librarySource(@Req() req:any){return this.photos.librarySource(req.user.sub);}
  @Post('library/source') rememberLibrarySource(@Req() req:any,@Body() body:any){return this.photos.rememberLibrarySource(req.user.sub,body);}
+ @Get('video/portrait/available') @Header('Cache-Control','no-store') portraitAvailable(@Req() req:any){return {available:!!req.user.sub&&req.user.sub===process.env.DEV_SEEDANCE_TEST_SUB};}
+ @Post('video/portrait/start') @Header('Cache-Control','no-store') startPortrait(@Req() req:any){return this.photos.beginVerifiedPortrait(req.user.sub);}
+ @Post('video/portrait/prepare') preparePortrait(@Req() req:any,@Body() body:any){return this.photos.prepareVerifiedPortrait(req.user.sub,body?.sourceId);}
  @Post('video') createVideo(@Req() req:any,@Body() body:any){return this.photos.createVideo(req.user.sub,body);}
  @Get('video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.videoStatus(req.user.sub,job);}
  @Post('crop') crop(@Req() req:any,@Body() body:any){return this.photos.crop(req.user.sub,body);}
@@ -623,4 +640,13 @@ export class AiPhotoController{
  @Get('edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(req.user.sub,job);}
  @Post('edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
  edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){return body?.async==='true'?this.photos.startEditJob(req.user.sub,body,mask):this.photos.edit(req.user.sub,body,mask);}
+}
+
+@Controller('dev-portrait')
+export class DevPortraitSourceController{
+ constructor(private photos:AiPhotoService){}
+ @Get('source/:grant') async asset(@Req() req:any,@Res() res:any){
+  const bytes=await this.photos.devPortraitSource(req.params.grant);
+  res.set('Cache-Control','private, no-store').type('jpeg').send(bytes);
+ }
 }
