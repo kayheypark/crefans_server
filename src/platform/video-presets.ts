@@ -10,6 +10,9 @@ export const videoActions=new Map([
    ['turn','Make one smooth full turn in place, keeping balance, and finish facing the original direction'],
   ]);
 export const videoCameras=new Map([
+   ['selfie-front','Film from the front-facing phone camera held at arm’s length by the subject. Use a close, gently wide selfie framing and subtle handheld motion; keep the device outside the frame.'],
+   ['selfie-rear','Film a rear-camera mirror selfie. Show the same person reflected once, holding a phone to one side of the face, with gentle handheld movement and consistent reflection.'],
+   ['photographer','Film from another person’s eye-level viewpoint a few steps away. Keep the camera operator and equipment outside the shot, naturally following the subject.'],
    ['fixed','Fixed camera with the original viewpoint and framing throughout'],
    ['zoom','Slow gentle push toward the center of the subject'],
    ['pull','Begin slightly closer and ease back to the original photo framing'],

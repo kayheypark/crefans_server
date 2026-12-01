@@ -34,7 +34,8 @@ test('all person and camera presets reach the video request, including legacy se
   videoApi:async(_,body)=>{text=body.content[0].text;return {id:'test'};},videoSignature:()=>'signature'};
  const create=settings=>AiPhotoService.prototype.createVideo.call(service,'member',{size:480,seconds:4,selfPhotoConfirmed:true,sourceId:'image',...settings});
  assert.equal(videoActions.size,9);
- assert.equal(videoCameras.size,10);
+ assert.equal(videoCameras.size,13);
+ assert.deepEqual([...videoCameras.keys()].slice(0,3),['selfie-front','selfie-rear','photographer']);
  for(const [action,movement] of videoActions){
   for(const [camera,framing] of videoCameras){
    await create({action,camera});
