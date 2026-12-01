@@ -60,6 +60,13 @@ export async function settleVideo(db:any,owner:string,id:string,url:string|null)
  await db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM members WHERE id=${owner} FOR UPDATE`;
   const changed=await tx.aiVideoJob.updateMany({where:{id,owner,status:{in:['submitting','pending']}},data:{status:url?'done':'failed',result_url:url}});
-  if(changed.count)await finishPaidUnits(tx,id,!!url);
+  if(!changed.count)return;
+  await finishPaidUnits(tx,id,!!url);
+  const prior=await tx.memberNotification.findFirst({where:{id,member_id:owner},select:{path:true}});
+  const path=prior?.path||'/video-result/'+id;
+  const clip=url?.match(/^\/api\/v1\/media\/([0-9a-f-]{36})\/file$/)?.[1];
+  const data={type:url?'video_ready':'video_failed',text:url?'영상이 완성됐어요':'영상을 만들지 못했어요',path:clip?path+(path.includes('?')?'&':'?')+'clip='+clip:path,created_at:new Date(),read_at:null};
+  if(prior)await tx.memberNotification.update({where:{id},data});
+  else if(url)await tx.memberNotification.create({data:{id,member_id:owner,...data}});
  });
 }
