@@ -1,15 +1,39 @@
 import {createHash} from 'crypto';
 import {reservePaidUnits,finishPaidUnits} from './ai-shop';
+import {appendAudit} from './audit';
 import {reject} from './http-error';
 
-export function videoUnits(size:number,seconds:number){
- const units=new Map([[480,5],[720,10],[1080,20]]).get(size);
- if(!units||![4,5,8].includes(seconds))reject(400,'INVALID_VIDEO_SETTINGS','영상 화질과 길이를 다시 선택해 주세요.');
- return units;
+const priceKey='video-ticket-prices';
+const defaults={480:10,720:20,1080:50};
+type Prices=typeof defaults;
+const resolutions=[480,720,1080] as const;
+function validPrices(data:any):data is Prices{
+ return resolutions.every(size=>Number.isInteger(data?.[size])&&data[size]>0&&data[size]<=2147483647);
+}
+export async function videoPrices(db:any):Promise<Prices>{
+ const row=await db.platformSetting.findUnique({where:{key:priceKey}});
+ if(!row)return defaults;
+ if(!validPrices(row.value))reject(503,'VIDEO_PRICE_UNAVAILABLE','영상 이용권 설정을 확인할 수 없어요.');
+ return row.value;
+}
+export async function updateVideoPrices(db:any,adminId:string,input:any){
+ if(!validPrices(input?.prices)||!validPrices(input?.previous))reject(400,'INVALID_VIDEO_PRICE','각 화질의 이용권 수를 양의 정수로 입력해 주세요.');
+ const prices={480:input.prices[480],720:input.prices[720],1080:input.prices[1080]};
+ return db.$transaction(async(tx:any)=>{
+  await tx.$executeRaw`INSERT INTO platform_settings (\`key\`,value,updated_by,updated_at) VALUES (${priceKey},${JSON.stringify(defaults)},${adminId},CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE \`key\`=\`key\``;
+  const before=await videoPrices(tx);
+  if(resolutions.some(size=>before[size]!==input.previous[size]))reject(409,'VIDEO_PRICE_CHANGED','다른 관리자가 가격을 변경했어요. 새로고침 후 다시 확인해 주세요.');
+  await tx.platformSetting.update({where:{key:priceKey},data:{value:prices,updated_by:adminId}});
+  await appendAudit(tx,{category:'admin',action:'admin.video_prices_updated',entityId:priceKey,data:{changedBy:adminId,before,after:prices}});
+  return prices;
+ });
+}
+export function videoUnits(size:number,seconds:number,prices:Prices=defaults){
+ if(!resolutions.some(value=>value===size)||![4,5,8].includes(seconds))reject(400,'INVALID_VIDEO_SETTINGS','영상 화질과 길이를 다시 선택해 주세요.');
+ return prices[size as keyof Prices];
 }
 
 export async function reserveVideo(db:any,owner:string,input:any){
- const units=videoUnits(input?.size,input?.seconds);
  if(typeof input?.clientJobId!=='string'||!/^[a-f0-9-]{36}$/i.test(input.clientJobId))
   reject(400,'VIDEO_PRICE_CONFIRMATION_REQUIRED','화면을 새로 열어 영상 이용권 수를 확인해 주세요.');
  const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -22,7 +46,8 @@ export async function reserveVideo(db:any,owner:string,input:any){
    if(prior.settings_hash!==fingerprint)reject(409,'VIDEO_SETTINGS_CHANGED','영상 설정이 변경됐어요. 다시 시작해 주세요.');
    return {id,fresh:false};
   }
-  if(input.confirmedUnits!==units)reject(400,'VIDEO_PRICE_CONFIRMATION_REQUIRED','화면을 새로 열어 영상 이용권 수를 확인해 주세요.');
+  const units=videoUnits(input.size,input.seconds,await videoPrices(tx));
+  if(input.confirmedUnits!==units)reject(409,'VIDEO_PRICE_CONFIRMATION_REQUIRED','영상 가격이 변경됐어요. 영상 만들기를 다시 눌러 새 가격을 확인해 주세요.');
   const active=await tx.aiVideoJob.findFirst({where:{owner,settings_hash:fingerprint,status:{in:['submitting','pending']}}});
   if(active)return {id:active.id,fresh:false};
   await reservePaidUnits(tx,owner,id,units,()=>reject(409,'VIDEO_TICKETS_REQUIRED',`구매·구독 이용권 ${units}장이 필요해요. 무료 이용권은 영상에 사용할 수 없어요.`));
