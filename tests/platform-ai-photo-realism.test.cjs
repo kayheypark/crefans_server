@@ -33,3 +33,13 @@ test('precise edits use source proportions even with costume and makeup referenc
   for(const model of [DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL])assert.doesNotMatch(prompt(model),/head width relative to the shoulders/);
  }
 });
+
+test('idol outfit and pose fit the original visible torso on mannequin and composite paths',()=>{
+ for(const composite of [false,true]){
+  const render=kinds=>aiPhotoPrompt('combined','cosplay','아이돌 의상과 포즈',kinds,'female',1,false,composite);
+  assert.match(render(['outfit','pose']),/Preserve the visible chest volume, torso depth/);
+  assert.match(render(['outfit','pose']),/without flattening or enlarging the chest/);
+  assert.match(render(['outfit','pose','body']),/Change only a proportion explicitly requested/);
+  assert.doesNotMatch(render(['pose','makeup']),/Fit the garment to the person/);
+ }
+});
