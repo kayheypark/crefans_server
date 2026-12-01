@@ -1,3 +1,4 @@
+import {videoPrices,updateVideoPrices} from './video-billing';
 import {LocalMemberService} from '../auth/local/local-member.service';
 import {digest} from '../auth/local/credentials';
 import {requestContext} from './request-context';
@@ -29,6 +30,8 @@ export class AiShopController{
 @Controller('admin/shop') @UseGuards(PlatformAdminGuard)
 export class AiShopAdminController{
  constructor(private service:PlatformService){}
+ @Get('video-prices') @Header('Cache-Control','no-store') @Permit(['shop','view']) videoPrices(){return videoPrices(this.service.db);}
+ @Put('video-prices') @Permit(['shop','update']) setVideoPrices(@Req() req:any,@Body() body:any){return updateVideoPrices(this.service.db,req.admin.id,body);}
  @Get('products') @Permit(['shop','view']) async products(){return{total:await this.service.db.aiShopProduct.count({where:{deleted_at:null}}),items:(await this.service.db.aiShopProduct.findMany({where:{deleted_at:null},orderBy:{created_at:'desc'},take:100})).map(productView)};}
  @Post('products') @Permit(['shop','create']) create(@Body() b:any){return this.save(undefined,b);}
  @Put('products/:id') @Permit(['shop','update']) update(@Param('id') id:string,@Body() b:any){return this.save(id,b);}

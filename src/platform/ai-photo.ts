@@ -1,4 +1,4 @@
-import {reserveVideo,settleVideo} from './video-billing';
+import {reserveVideo,settleVideo,videoPrices} from './video-billing';
 import {videoActions as actions,videoCameras as cameras} from './video-presets';
 import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
 import {readFaceProfile,saveFaceProfile,validateStandardFaceSources,standardFaceHistory,activateStandardFace,archiveStandardFace,removeStandardFaceHistory} from './ai-photo-face-profile';
@@ -181,9 +181,9 @@ export class AiPhotoService{
  async quota(sub:string){
   await this.service.member(sub);
   const allowed=await aiPhotoAllowed(this.service.db,sub)&&this.configured();
-  const [paid,wallet]=await Promise.all([paidPhotoCount(this.service.db,sub),heartBalance(this.service.db,sub)]);
+  const [paid,wallet,prices]=await Promise.all([paidPhotoCount(this.service.db,sub),heartBalance(this.service.db,sub),videoPrices(this.service.db)]);
   const ownedTickets=paid+wallet.credits;
-  return{allowed,limit:this.settings.perDay,remaining:allowed?Math.max(0,this.settings.perDay-await this.used(this.creatorKey(sub)))+ownedTickets:0,ownedTickets,paidRemaining:allowed?paid:0,hearts:allowed?wallet.hearts:0,rewardRemaining:allowed?wallet.credits:0,typicalSeconds:allowed?await this.typicalSeconds():null,resetTickets:allowed?await ticketSummary(this.service.db,sub):{count:0,nextExpiresAt:null}};
+  return{videoPrices:prices,allowed,limit:this.settings.perDay,remaining:allowed?Math.max(0,this.settings.perDay-await this.used(this.creatorKey(sub)))+ownedTickets:0,ownedTickets,paidRemaining:allowed?paid:0,hearts:allowed?wallet.hearts:0,rewardRemaining:allowed?wallet.credits:0,typicalSeconds:allowed?await this.typicalSeconds():null,resetTickets:allowed?await ticketSummary(this.service.db,sub):{count:0,nextExpiresAt:null}};
  }
  async hearts(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');
   if(input?.action==='start')return createHeartGame(this.service.db,sub);
