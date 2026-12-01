@@ -257,9 +257,11 @@ export class AiPhotoService{
  private videoSignature(sub:string,id:string){
   return createHmac('sha256',this.videoKey()).update(JSON.stringify(['seedance-job',sub,id])).digest('hex');
  }
- private async videoApi(path:string,body?:object){
+ private async videoApi(path:string,body?:object,portrait=false){
+  const key=portrait?process.env.DEV_SEEDANCE_INFERENCE_KEY:this.videoKey();
+  if(!key)reject(503,'VIDEO_NOT_CONFIGURED','개발 프로젝트 영상 키를 확인해 주세요.');
   const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks'+path,{
-   method:body?'POST':'GET',headers:{Authorization:'Bearer '+this.videoKey(),'Content-Type':'application/json'},
+   method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
    body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)
   });
   if(!response.ok){
@@ -310,16 +312,16 @@ export class AiPhotoService{
   const flagged=await this.flagged([{type:'text',text:motion},{type:'image_url',image_url:{url:imageUrl}}],'input','video-source');
   if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
-  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false});
+  const task=await this.videoApi('',{model:'dreamina-seedance-2-0-mini-260615',content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false},!!verified);
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
-  const jobId=guest||input.watermark!==false?task.id+'.marked':task.id;
+  const jobId=task.id+(verified?'.portrait':'')+(guest||input.watermark!==false?'.marked':'');
   return {job:jobId+'.'+this.videoSignature(sub,jobId)};
  }
  async videoStatus(sub:string,job:unknown,guest=false){
-  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.marked)?\.([a-f0-9]{64})$/.exec(job);
-  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||''))),Buffer.from(match[3])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
-  const task=await this.videoApi('/'+match[1]);
-  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[2])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
+  const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.portrait)?(\.marked)?\.([a-f0-9]{64})$/.exec(job);
+  if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||'')+(match[3]||''))),Buffer.from(match[4])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
+  const task=await this.videoApi('/'+match[1],undefined,!!match[2]);
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[3])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
   if(['queued','running'].includes(task.status))return {status:'pending'};
   return {status:'failed'};
  }
