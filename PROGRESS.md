@@ -4178,3 +4178,4 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 2026-12-01 인증 촬영물 반출 조사. ModelArk H5/API Usage Rules 제3·5절 및 guide-preview 기준, 기준 이미지 보관과 개인 권리 요청 지원은 명시되나 인증 원본 고객 서버 자동 전달 API는 공개 문서에 없음. 이전/신규 세션 제공 가능 여부는 공급사 확인 필요. https://docs.byteplus.com/en/docs/ModelArk/BytePlus_Real_Person_Verification_H5_and_API_Usage_Rules?lang=en 및 https://docs.byteplus.com/en/docs/modelark/guide-preview. 문서 확인만, 기능 변경 없음.
 2026-12-01 개발 영상 편집 1080p 요청만 Seedance 2.0 일반 모델로 전달. npm run build 및 node --test tests/ai-video-resolution.test.cjs tests/dev-seedance-portrait.test.cjs 통과(2/2). 480/720 Mini, 1080 일반, 2160 거절 공급사 대역 확인. 실과금 호출 없음.
 2026-12-01 개발 AI 영상 생성은 얼굴 인증 자산을 필수로 검사. 회원별 저장된 인증 영수증에서 세션 복구. 게스트와 미인증 요청 403 및 기존 모델 매핑 테스트 통과. 운영 미배포.
+2026-12-01 개발 영상 결과를 워터마크 유무와 관계없이 소유자 미디어로 저장해 게시글 첨부 가능. 완료 작업의 공급사 updated_at−created_at(초) 영속화, 최근 유효한 30건 평균 및 빈 표본 null. 빌드 및 모델 매핑·평균·미인증 거절 테스트 통과. 실영상 생성 미실행.

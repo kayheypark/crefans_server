@@ -321,22 +321,25 @@ export class AiPhotoService{
   if(flagged===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
   if(flagged)reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진으로 영상을 만들 수 없어요.');
   const model=input.size===1080?'dreamina-seedance-2-0-260128':'dreamina-seedance-2-0-mini-260615';
+  const recent=await this.service.db.media.findMany({where:{type:'VIDEO',original_name:'crefans-video.mp4',metadata:{path:'$.generationSeconds',gt:0}},orderBy:{created_at:'desc'},take:30,select:{metadata:true}});
+  const times=recent.map(item=>Number((item.metadata as any)?.generationSeconds)).filter(n=>Number.isFinite(n)&&n>0);
+  const averageSeconds=times.length?Math.round(times.reduce((sum,n)=>sum+n,0)/times.length):null;
   const task=await this.videoApi('',{model,content:[{type:'text',text:'The uploader states that the photo depicts them and consents to this video edit. '+motion+'. Preserve subject identity, clothing and composition. Subtle natural subject motion, continuous shot.'},{type:'image_url',role:verified?'reference_image':'first_frame',image_url:{url:verified||imageUrl}}],resolution:input.size+'p',duration:input.seconds,ratio:'adaptive',generate_audio:false},!!verified);
   if(typeof task.id!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(task.id))reject(502,'VIDEO_TASK_MISSING','영상 요청을 확인하지 못했어요.');
   const jobId=task.id+(verified?'.portrait':'')+(guest||input.watermark!==false?'.marked':'');
-  return {job:jobId+'.'+this.videoSignature(sub,jobId)};
+  return {job:jobId+'.'+this.videoSignature(sub,jobId),averageSeconds};
  }
  async videoStatus(sub:string,job:unknown,guest=false){
   const match=typeof job==='string'&&/^([-a-zA-Z0-9_]{1,128})(\.portrait)?(\.marked)?\.([a-f0-9]{64})$/.exec(job);
   if(!match||!timingSafeEqual(Buffer.from(this.videoSignature(sub,match[1]+(match[2]||'')+(match[3]||''))),Buffer.from(match[4])))reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
   const task=await this.videoApi('/'+match[1],undefined,!!match[2]);
-  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:(guest||match[3])?await this.brandedVideo(sub,match[1],task.content.video_url):task.content.video_url};
+  if(task.status==='succeeded'&&typeof task.content?.video_url==='string'&&task.content.video_url.startsWith('https://'))return {status:'done',url:await this.storedVideo(sub,match[1],task.content.video_url,guest||!!match[3],task.updated_at-task.created_at)};
   if(['queued','running'].includes(task.status))return {status:'pending'};
   return {status:'failed'};
  }
  private readonly renderingVideos=new Map<string,Promise<string>>();
- private async brandedVideo(sub:string,task:string,url:string){
-  const hash=createHash('sha256').update(JSON.stringify(['guest-branded-video',sub,task])).digest('hex');
+ private async storedVideo(sub:string,task:string,url:string,marked:boolean,generationSeconds:number){
+  const hash=createHash('sha256').update(JSON.stringify([marked?'guest-branded-video':'unmarked-video',sub,task])).digest('hex');
   const id=[hash.slice(0,8),hash.slice(8,12),'5'+hash.slice(13,16),'8'+hash.slice(17,20),hash.slice(20,32)].join('-');
   const saved=await this.service.db.media.findUnique({where:{id}});
   if(saved){
@@ -345,11 +348,11 @@ export class AiPhotoService{
   }
   const pending=this.renderingVideos.get(id);
   if(pending)return pending;
-  const render=this.saveBrandedVideo(sub,id,url);
+  const render=this.saveVideo(sub,id,url,marked,generationSeconds);
   this.renderingVideos.set(id,render);
   try{return await render;}finally{this.renderingVideos.delete(id);}
  }
- private async saveBrandedVideo(sub:string,id:string,url:string){
+ private async saveVideo(sub:string,id:string,url:string,marked:boolean,generationSeconds:number){
   const root=resolve(this.configService.get('MEDIA_ROOT')||'.local/media');
   await mkdir(root,{recursive:true});
   const dir=await mkdtemp(join(root,'.guest-video-')),input=join(dir,'input.mp4'),output=join(dir,'branded.mp4');
@@ -360,13 +363,13 @@ export class AiPhotoService{
    await pipeline(Readable.from(response.body as any),async function*(chunks){
     for await(const chunk of chunks){size+=chunk.length;if(size>64*1024*1024)throw Error('VIDEO_TOO_LARGE');yield chunk;}
    },createWriteStream(input,{mode:0o600}));
-   await watermarkSiteVideo(input,output);
+   if(marked)await watermarkSiteVideo(input,output);else await rename(input,output);
    const bytes=(await stat(output)).size,remote=this.storage.enabled;
    if(remote)await this.storage.put(id,output,'video/mp4',bytes);else await rename(output,join(root,id));
    const localUrl=`/api/v1/media/${id}/file`;
-   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:true}}});
+   await this.service.db.media.upsert({where:{id},update:{},create:{id,user_sub:sub,type:'VIDEO',original_name:'crefans-video.mp4',file_name:id,file_size:bytes,mime_type:'video/mp4',original_url:localUrl,s3_upload_key:(remote?'platform/':'local/')+id,processing_status:'COMPLETED',processed_at:new Date(),metadata:{siteWatermark:marked,aiGenerated:true,...(Number.isSafeInteger(generationSeconds)&&generationSeconds>0?{generationSeconds}:{})}}});
    return localUrl;
-  }catch{reject(503,'VIDEO_WATERMARK_UNAVAILABLE','영상에 워터마크를 넣지 못했어요. 다시 시도해 주세요.');}
+  }catch{reject(503,'VIDEO_SAVE_UNAVAILABLE','완성된 영상을 저장하지 못했어요. 다시 시도해 주세요.');}
   finally{await rm(dir,{recursive:true,force:true});}
  }
  private async source(sub:string,id:unknown){
