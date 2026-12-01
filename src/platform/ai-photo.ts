@@ -339,7 +339,6 @@ export class AiPhotoService{
   if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인해 주세요.');
   const db=this.service.db;
   if(process.env.SEEDANCE_PROJECT!=='crefans-seedance-prod'||!process.env.SEEDANCE_INFERENCE_KEY)reject(503,'VIDEO_NOT_CONFIGURED','개발 영상 생성 서비스를 확인해 주세요.');
-  if(input?.size===1080)reject(400,'VIDEO_QUALITY_UNAVAILABLE','현재 480p와 720p를 이용할 수 있어요.');
   const {id,fresh}=await reserveVideo(db,sub,input);
   if(!fresh)return {job:id};
   try{
