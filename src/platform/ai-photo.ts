@@ -343,8 +343,14 @@ export class AiPhotoService{
   if(!fresh)return {job:id};
   try{
    const submitted=await this.createVideo(sub,input);
-   const saved=await db.aiVideoJob.updateMany({where:{id,status:'submitting'},data:{provider_job:submitted.job,status:'pending',next_check:new Date()}});
-   if(!saved.count)reject(409,'VIDEO_EXPIRED','영상 요청이 만료됐어요.');
+   await db.$transaction(async tx=>{
+    const saved=await tx.aiVideoJob.updateMany({where:{id,status:'submitting'},data:{provider_job:submitted.job,status:'pending',next_check:new Date()}});
+    if(!saved.count)reject(409,'VIDEO_EXPIRED','영상 요청이 만료됐어요.');
+    const preset=input.action||input.camera||input.motion;
+    const params=new URLSearchParams({seconds:String(input.seconds),size:String(input.size)});
+    if(actions.has(preset)||cameras.has(preset))params.set('preset',preset);
+    await tx.memberNotification.create({data:{id,member_id:sub,type:'video_pending',text:'영상을 만들고 있어요',path:`/video-result/${id}?${params}`,read_at:new Date()}});
+   });
    return {job:id,averageSeconds:submitted.averageSeconds};
   }catch(error){await settleVideo(db,sub,id,null);throw error;}
  }
@@ -353,7 +359,8 @@ export class AiPhotoService{
   if(typeof job!=='string'||!/^video-[a-f0-9]{64}$/.test(job))return this.videoStatus(sub,job,guest);
   const row=await this.service.db.aiVideoJob.findFirst({where:{id:job,owner:sub}});
   if(!row)reject(404,'VIDEO_NOT_FOUND','내 영상 요청을 찾을 수 없어요.');
-  return {status:row.status==='submitting'?'pending':row.status,...(row.status==='done'?{url:row.result_url}:{})};
+  const notice=row.status==='done'||row.status==='failed'?await this.service.db.memberNotification.findFirst({where:{id:job,member_id:sub},select:{path:true}}):null;
+  return {...(notice?{noticeHref:'/service'+notice.path}:{}),status:row.status==='submitting'?'pending':row.status,...(row.status==='done'?{url:row.result_url}:{})};
  }
  async createVideo(sub:string,input:any,guest=false){
   if(input?.selfPhotoConfirmed!==true)reject(400,'SELF_PHOTO_CONFIRMATION_REQUIRED','본인 사진인지 확인한 뒤 영상을 만들어 주세요.');
