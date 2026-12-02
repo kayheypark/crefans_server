@@ -118,6 +118,9 @@ add('post','media/result-shares','비회원 체험','내 AI 결과 공유 링크
 add('get','media/friend-share/connect','비회원 체험','카카오 친구 공유 연결',{response:json});
 add('get','media/friend-share/callback','비회원 체험','카카오 계정 연결 완료',{response:json});
 add('get','media/friend-share/friends','비회원 체험','메시지를 보낼 수 있는 카카오 친구 조회',{response:json});
+add('post','media/friend-share/intent','비회원 체험','내 결과의 카카오톡 공유 준비',{body:object({code:str()}),response:json});
+add('post','media/friend-share/status','비회원 체험','내 공유의 전송 확인 결과',{body:object({intent:str()}),response:json});
+add('post','media/friend-share/webhook','비회원 체험','카카오톡 공유 완료 알림',{body:json,response:json,successStatus:200});
 add('post','media/friend-share/send','비회원 체험','선택한 친구에게 결과 메시지 발송',{body:object({code:str(),uuid:str(),proof:str(),title:str()}),response:json});
 add('get','media/result-shares/{code}','비회원 체험','공유 결과 프리셋 조회',{response:object({presets:strings,campaign:nullable(str())})});
 add('get','media/result-shares/{code}/preview.jpg','비회원 체험','공유 미리보기 JPEG',{description:'전체 결과를 여백에 맞춘 1200×630 이미지.'});

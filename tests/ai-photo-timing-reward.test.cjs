@@ -81,3 +81,21 @@ test('member and guest legacy share reports cannot request any attempt award',as
   await a.rejects(AiPhotoService.prototype[entry].call(service,'actor',{action:'timing-share',mediaId:'own1'}),e=>e.getResponse().code==='INVALID_GAME');
  }
 });
+test('official share callback only rewards one confirmed DirectChat per photo and ten per day',async()=>{
+ const {PlatformMediaController:C}=require('../src/platform/media.controller');
+ const {createHash}=require('node:crypto');
+ const {sealSession}=require('../src/platform/friend-share');
+ const key='a'.repeat(32),f=fixture(),ctrl=Object.create(C.prototype);
+ ctrl.service={db:f.db};ctrl.config={get:k=>k==='LOCAL_AUTH_SECRET'?process.env.LOCAL_AUTH_SECRET:createHash('sha256').update(key).digest('hex')};
+ const issue=(i)=>sealSession(process.env.LOCAL_AUTH_SECRET,{actor:'kakao-delivery',token:'member',state:'own'+i,expires:Date.now()+60000});
+ const req=(id,auth=key)=>({get:k=>k==='Authorization'?'KakaoAK '+auth:id});
+ const body={cf_intent:issue(0),HASH_CHAT_ID:'chat',CHAT_TYPE:'DirectChat'};
+ await a.rejects(ctrl.shareDelivered(req('e','0'.repeat(32)),body));
+ for(const type of ['MemoChat','OpenDirectChat','OpenMultiChat','MultiChat'])await ctrl.shareDelivered(req('e'),{...body,CHAT_TYPE:type});
+ a.equal((await timingAttempts(f.db,'member')).sharesLeft,10);
+ await ctrl.shareDelivered(req('e'),body);await ctrl.shareDelivered(req('e'),body);
+ await ctrl.shareDelivered(req('other'),{...body,cf_intent:issue(0)});
+ a.equal((await timingAttempts(f.db,'member')).remaining,8);
+ for(let i=1;i<=10;i++)await ctrl.shareDelivered(req('e'+i),{...body,cf_intent:issue(i)});
+ a.equal((await timingAttempts(f.db,'member')).remaining,35);
+});

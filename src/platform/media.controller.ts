@@ -1,12 +1,12 @@
 import {cookieName,cookieOptions,sealSession,readSession,kakaoFriends,verifiedRecipient,deliverToFriend} from './friend-share';
-import {timingAttempts,timingShareBonus} from './ai-photo-timing';
+import {recordKakaoDelivery,kakaoDeliveryStatus,timingAttempts,timingShareBonus} from './ai-photo-timing';
 import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
 import {PlatformAdminGuard} from './admin.controller';
 import {appendAudit} from './audit';
 import {Permit} from './admin-permissions';
-import {Body,Controller,Get,Put,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Body,Controller,Get,Put,HttpCode,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import type {Media} from '@prisma/client';
@@ -14,7 +14,7 @@ import {mkdir,writeFile,readFile,open,rename,stat,unlink} from 'fs/promises';
 import {mkdirSync} from 'fs';
 import {diskStorage} from 'multer';
 import {join,resolve} from 'path';
-import {randomUUID} from 'crypto';
+import {randomUUID,createHash,timingSafeEqual} from 'crypto';
 const sharp:typeof import('sharp').default = require('sharp');
 import {Readable} from 'stream';
 import {pipeline} from 'stream/promises';
@@ -164,6 +164,35 @@ export class PlatformMediaController {
   const {token}=this.friendSession(req);if(!token)reject(403,'FRIEND_LOGIN_REQUIRED','카카오 계정을 연결해 주세요.');
   const offset=Number(req.query.offset||0);if(!Number.isSafeInteger(offset)||offset<0)reject(400,'INVALID_OFFSET','친구 목록을 다시 열어 주세요.');
   return kakaoFriends(this.config.get('LOCAL_AUTH_SECRET'),token,offset);
+ }
+ @Post('friend-share/intent') @UseGuards(PlatformOptionalAuthGuard)
+ async shareIntent(@Req() req:any,@Body() body:any){
+  const actor=this.friendOwner(req),{media}=await this.sharedResult(body?.code);
+  if(media.user_sub!==actor)reject(403,'INVALID_OWNER','내 결과 사진을 선택해 주세요.');
+  if(!this.config.get('KAKAO_WEBHOOK_KEY_SHA256'))reject(503,'FRIEND_SHARE_CONFIG','공유 설정을 확인해 주세요.');
+  const expires=Date.now()+30*60000;
+  return {intent:sealSession(this.config.get('LOCAL_AUTH_SECRET'),{actor:'kakao-delivery',token:actor,state:media.id,expires}),expires};
+ }
+ private deliveryIntent(value:unknown){
+  if(typeof value!=='string'||value.length>2048)reject(400,'INVALID_INTENT','공유 화면을 다시 열어 주세요.');
+  return readSession(this.config.get('LOCAL_AUTH_SECRET'),value,'kakao-delivery');
+ }
+ @Post('friend-share/status') @UseGuards(PlatformOptionalAuthGuard)
+ async deliveryStatus(@Req() req:any,@Body() body:any){
+  const actor=this.friendOwner(req),session=this.deliveryIntent(body?.intent);
+  if(session.token!==actor)reject(403,'INVALID_OWNER','내 공유 결과를 확인해 주세요.');
+  return kakaoDeliveryStatus(this.service.db,actor,body.intent);
+ }
+ @Post('friend-share/webhook') @HttpCode(200)
+ async shareDelivered(@Req() req:any,@Body() body:any){
+  const expected=this.config.get<string>('KAKAO_WEBHOOK_KEY_SHA256')||'';
+  const key=/^KakaoAK ([a-f0-9]{32})$/i.exec(req.get('Authorization')||'')?.[1];
+  if(!key||!/^[a-f0-9]{64}$/.test(expected)||!timingSafeEqual(Buffer.from(expected,'hex'),createHash('sha256').update(key).digest()))reject(401,'INVALID_CALLBACK','유효한 카카오 알림이 필요해요.');
+  const resource=req.get('X-Kakao-Resource-ID');
+  if(body?.CHAT_TYPE!=='DirectChat'||!body.HASH_CHAT_ID||!body.cf_intent||!resource||resource.length>256)return;
+  let session:ReturnType<typeof readSession>;
+  try{session=this.deliveryIntent(body.cf_intent);}catch{return;}
+  if(session.token&&session.state)await recordKakaoDelivery(this.service.db,session.token,session.state,body.cf_intent,resource);
  }
  @Post('friend-share/send') @UseGuards(PlatformOptionalAuthGuard)
  async sendFriend(@Req() req:any,@Body() body:any){

@@ -129,3 +129,30 @@ export async function settleTimingReward(tx:any,user:string,g:any){
  await appendAudit(tx,{category:'business',action:'ai-photo.timing_reward',entityId:user,data:{targetId:g.id,count:awarded,dailyCap:TIMING_REWARD}});
  return{hearts:0,earned:0,converted:0,timing:receipt};
 }
+
+// Kakao has already delivered the message. Keep the receipt and award in one transaction.
+export async function recordKakaoDelivery(db:any,actor:string,mediaId:string,intent:string,resource:string){
+ const now=Date.now(),photo=digest(`ai-photo:timing-share-photo:${guestRewardDay(now)}:${actor}:${mediaId}`);
+ const receipt=digest('kakao-share-status:'+intent),event=digest('kakao-delivery:'+resource);
+ return db.$transaction(async(tx:any)=>{
+  await lockHeartUser(tx,actor);
+  if(await tx.authRateBucket.findUnique({where:{id:receipt}})||await tx.authRateBucket.findUnique({where:{id:event}}))return;
+  const owned=await tx.media.findFirst({where:{id:mediaId,user_sub:actor,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
+  if(!owned)return;
+  const prior=await tx.authRateBucket.findUnique({where:{id:photo}});
+  const reserved=await tx.authRateBucket.findUnique({where:{id:digest('timing-share-reserved:'+photo)}});
+  const pending=await tx.authRateBucket.findUnique({where:{id:dayKey('pending-shares',actor,now)}});
+  const canGrant=!prior&&!reserved?.count&&(await timingAttempts(tx,actor,now)).sharesLeft>Number(pending?.count||0);
+  await bump(tx,event,now);
+  await tx.authRateBucket.create({data:{id:receipt,count:canGrant?1:2,expires_at:new Date(Math.max(+dayEnd(now),now+30*60000))}});
+  if(canGrant){
+   await bump(tx,photo,now);
+   await bump(tx,dayKey('shares',actor,now),now);
+   await appendAudit(tx,{category:'business',action:'ai-photo.timing_share_bonus',entityId:actor,data:{targetId:mediaId,count:TIMING_SHARE_ATTEMPTS}});
+  }
+ });
+}
+export async function kakaoDeliveryStatus(db:any,actor:string,intent:string){
+ const row=await db.authRateBucket.findUnique({where:{id:digest('kakao-share-status:'+intent)}});
+ return {status:!row?'waiting':row.count===1?'granted':'limit',attempts:await timingAttempts(db,actor)};
+}
