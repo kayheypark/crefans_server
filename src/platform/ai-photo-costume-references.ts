@@ -535,6 +535,7 @@ const CHRISTMAS_MALE_DETAILS:Record<string,string>={
  '3324f9':'burgundy velvet dinner jacket, white dress shirt, black bow tie, black tailored long trousers and black dress shoes',
 };
 export function costumeGenderRule(ids:string[],targetGender?:string):string{
+ if(targetGender==='female' && ids.includes('b36814'))return 'For the pink bunny Santa look, retain the exact hair color, cut and texture of image 1 under the bunny headband. Transfer only the costume from image 2. Keep the shoulders strapless, two white pompoms down the center and two lace trims when visible.';
  if(targetGender!=='male')return '';
  const details=ids.map(id=>CHRISTMAS_MALE_DETAILS[canonicalId(id)||'']).filter(Boolean);
  return details.length?'Seasonal menswear: '+details.join('; ')+'. Apply these masculine garment cuts rather than the female dress variant. Keep an adult male presentation, natural male body proportions and the source facial identity, hair color, hairstyle, age, pose and background; never copy the mannequin body or the reference face. Only requested headwear may cover the original hair.':'';
