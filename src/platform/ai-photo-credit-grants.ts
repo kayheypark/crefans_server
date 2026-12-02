@@ -94,6 +94,6 @@ export async function grantSharedCredits(db:PrismaClient,admin:any,memberId:stri
   const order=await tx.aiShopOrder.create({data:{creator_id:memberId,product_id:'admin-shared-credit',request_key:key,name:'사진·영상 공용 이용권 지급',quantity,remaining:quantity,amount:0,validity_days:days,terms:reason,environment:'admin',status:'paid',paid_at:now,expires_at:new Date(now.getTime()+days*86400000)}});
   await refreshMemberBalance(tx,memberId,['paid']);
   await appendAudit(tx,{category:'admin',action:'admin.shared_ai_credits_granted',entityId:memberId,data:{changedBy:admin.id,orderId:order.id,count:quantity,after:{duration_days:days,contentHash:contentDigest(reason)}}});
-  return {message:`공용 이용권 ${units(quantity)}장을 지급했습니다.`};
+  return {message:`AI 이용권 ${units(quantity)}장을 지급했습니다.`};
  });
 }
