@@ -4,6 +4,7 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "b36814":"christmas-pink-bunny-santa",
  "d6a974": "christmas-santa-bikini",
  "b464fe": "christmas-santa-girl",
  "299249": "christmas-santa",
@@ -542,6 +543,7 @@ export async function readCostumeReference(id:string,targetGender?:string):Promi
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
  if(canonical==='d6a974'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타 비키니는 여성 인물만 선택할 수 있어요.');
  if(canonical==='b464fe'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타걸은 여성 인물만 선택할 수 있어요.');
+ if(canonical==='b36814'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
