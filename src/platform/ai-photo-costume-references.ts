@@ -5,6 +5,7 @@ import {reject} from './http-error';
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
  "d6a974": "christmas-santa-bikini",
+ "a4c6e2":"christmas-karina-santa-girl",
  "b36814":"christmas-pink-bunny-santa",
  "3e501b":"christmas-santa-hot-girl",
  "751f69":"christmas-santa-hot-daddy",
@@ -545,7 +546,7 @@ export function costumeGenderRule(ids:string[],targetGender?:string):string{
 }
 export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
- if(['b464fe','3e501b','b36814','d6a974'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
+ if(['b464fe','3e501b','b36814','a4c6e2','d6a974'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
