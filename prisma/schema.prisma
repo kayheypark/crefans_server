@@ -1231,6 +1231,7 @@ model ServiceDocument {
   category String @default("")
   content Json
   pinned Boolean @default(false)
+  banner_visible Boolean @default(false)
   published Boolean @default(false)
   updated_at DateTime @updatedAt
   @@index([kind, published])
