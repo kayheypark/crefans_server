@@ -283,7 +283,7 @@ test('2026-11-18 posthog.1: privacy 7-10 disclose PostHog analytics and replay; 
  assert.equal(d.status,'published');assert.equal(d.publishedAt,'2026-11-18');assert.equal(d.effectiveAt,'2026-11-18');assert.equal(d.version,'2026-11-18.posthog.1');
  assert.deepEqual(c.documents.privacy,d,'KST midnight of 2026-11-18 serves posthog.1');assert.match(d.notice,/2026-11-18 개정: 7항·8항·9항·10항/);
  assert.equal(legal.catalog(new Date('2026-11-17T23:59:00+09:00')).documents.privacy.version,'2026-11-17.phone.3','the previous day keeps phone.3');
- assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2027-01-01T12:00:00+09:00')).documents.privacy.version,'2026-11-28.prompt-translation.2','later revisions follow (separate test)');
+ assert.equal(legal.catalog(new Date('2026-11-18T23:59:00+09:00')).documents.privacy.version,'2026-11-18.posthog.1');assert.equal(legal.catalog(new Date('2026-12-02T12:00:00+09:00')).documents.privacy.version,'2026-11-28.prompt-translation.2','later revisions follow (separate test)');
  const signup=legal.signup();assert.equal(signup.signupReady,true);assert.match(signup.versions.privacy,currentPrivacy(legal));assert.match(JSON.stringify(signup.documents.privacy),/PostHog/);
  assert.equal(c.documents.terms.version,'2026-11-18.beans.1','terms: only the bean revision (separate test)');assert.equal(c.documents.policy.version,'2026-11-18.franchise.1','policy: only the franchise clause (separate test)');
  const body=title=>d.sections.find(s=>s.title.startsWith(title)).body;
@@ -456,7 +456,7 @@ test('2026-11-23 generic.1: same article numbers/titles, every statutory element
  const day=new Date(GENERIC_PRIVACY_EFFECTIVE+'T00:00:00+09:00');
  assert.deepEqual(legal.catalog(day).documents.privacy,m.GENERIC4_PRIVACY,'generic.2, .3 and .4 (same day) supersede generic.1 in the catalog');
  assert.equal(legal.catalog(new Date(day.getTime()-60000)).documents.privacy.version,'2026-11-22.x-ads.1');
- assert.equal(legal.catalog(new Date('2027-06-01T12:00:00+09:00')).documents.privacy.version,'2026-11-28.prompt-translation.2');
+ assert.equal(legal.catalog(new Date('2026-12-02T12:00:00+09:00')).documents.privacy.version,'2026-11-28.prompt-translation.2');
  // only the privacy policy and (generic.2) the signup collection notice change
  const before=legal.catalog(new Date(day.getTime()-60000)),after=legal.catalog(day);
  for(const k of ['terms','policy'])assert.deepEqual(after.documents[k],before.documents[k],k);
@@ -594,4 +594,37 @@ test('portrait policy takes effect at midnight KST and preserves existing rights
  assert.match(after.policy.sections.at(-1).body,/본인 인증을 거쳐 자기 얼굴만/);
  assert.deepEqual(after.terms,before.terms);
  assert.deepEqual(after.privacy,before.privacy);
+});
+
+
+test('KCP signup publishes the processing notice, keeps past consent and distinguishes phone ownership',()=>{
+ const legal=new LegalDocumentsService();
+ const before=legal.catalog(new Date('2026-12-02T23:59:59+09:00'));
+ const after=legal.catalog(new Date('2026-12-03T00:00:00+09:00'));
+ const section=(doc,prefix)=>doc.sections.find(s=>s.title.startsWith(prefix));
+ const providers=section(after.documents.privacy,'8. ');
+ assert.equal(before.documents.privacy.version,'2026-11-28.prompt-translation.2');
+ assert.equal(before.documents.terms.version,'2026-11-29.guest-reward.1');
+ assert.match(section(before.documents.privacy,'8. ').body,/KG이니시스 통합인증/);
+ assert.match(providers.body,/포트원.*결제 연동.*휴대폰 본인확인/);
+ assert.match(providers.body,/NHN KCP.*출금 비밀번호.*인증 결과 전달/);
+ assert.match(providers.body,/옥토버스.*번호 소유 확인/);
+ assert.match(providers.body,/KG이니시스: 결제/);
+ assert.doesNotMatch(providers.body,/KG이니시스 통합인증/);
+ assert.ok(providers.links.some(l=>l.href==='https://kcp.co.kr/renewPolicy?type=3'));
+ assert.match(section(after.documents.privacy,'2. ').body,/생년월일은 연령을 확인할 때만.*CI.*대조용 값/);
+ assert.match(after.collection.sections[0].body,/NHN KCP.*만 19세 이상.*번호는 암호화/);
+ assert.match(after.collection.sections[0].body,/가입 경로 정보/);
+ assert.match(section(after.documents.privacy,'14. ').body,/2026년 12월 3일.*NHN KCP/);
+ assert.doesNotMatch(section(after.documents.terms,'2. ').body,/연동은 준비 중|누구나 이메일 인증으로/);
+ assert.deepEqual(after.documents.policy,before.documents.policy);
+ assert.deepEqual(after.marketing,before.marketing);
+ legal.catalog=()=>before;
+ const oldVersions=legal.signup().versions;
+ legal.catalog=()=>after;
+ const versions=legal.signup().versions;
+ assert.notEqual(oldVersions.terms,versions.terms);
+ assert.notEqual(oldVersions.privacy,versions.privacy);
+ assert.throws(()=>legal.consents({policyVersions:oldVersions}),error('POLICY_VERSION_CHANGED'));
+ assert.deepEqual(legal.consents({policyVersions:versions})[1].document_snapshot.collection,after.collection);
 });

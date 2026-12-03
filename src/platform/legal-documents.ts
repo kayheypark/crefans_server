@@ -764,12 +764,43 @@ const portraitPolicyCatalog:LegalCatalog={...singleRewardCatalog,documents:{...s
  notice:'AI 동영상용 얼굴 사진과 의상 자료의 등록 및 권리 보호 기준을 안내합니다.',
  sections:[...singleRewardCatalog.documents.policy.sections,{title:'AI 동영상용 얼굴 사진과 의상',body:'AI 동영상의 실인물 등록 기능이 제공되는 경우, 이용자는 본인 인증을 거쳐 자기 얼굴만 등록할 수 있습니다. 다른 사람이 촬영한 사진은 AI 영상 제작에 사용할 권한을 확보한 뒤 등록해 주세요. 타인 사칭과 동의 없는 얼굴 합성은 금지합니다.\n\n직접 추가하는 의상 디자인, 캐릭터, 로고는 직접 창작했거나 해당 용도로 사용할 권한을 확보한 자료여야 합니다. 등록만으로 사진이나 제3자 창작물의 권리가 크레팬스에 이전되지는 않습니다. 권리 침해는 고객센터로 신고할 수 있으며, 기존 신고 및 이의제기 절차에 따라 해당 자료의 이용이나 게시가 제한될 수 있습니다.'}]
 }}};
+// A new snapshot also covers the transition window while signup still uses phone ownership checks.
+const kcpDate='2026-12-03';
+const kcpRevision={version:'2026-12-03.kcp.1',updatedAt:kcpDate,publishedAt:kcpDate,effectiveAt:kcpDate};
+const kcpNotice='2026년 12월 3일 개정. 신규 가입에 도입하는 휴대폰 본인확인의 처리 항목과 포트원·NHN KCP의 업무를 안내합니다. 이미 가입한 회원의 로그인과 이전 동의 기록은 그대로 유지됩니다.';
+const kcpCollectionText='휴대폰 본인확인으로 가입할 때에는 포트원을 통해 NHN KCP가 확인한 실명·휴대폰 번호·만 19세 이상 여부와 인증 결과를 보관합니다. 생년월일은 연령을 확인할 때만 사용하고, 암호화된 이용자 확인값(CI)은 원문 대신 중복 가입을 확인하는 대조용 값만 보관합니다. 번호는 암호화해 보관합니다.';
+const kcpCatalog:LegalCatalog={...portraitPolicyCatalog,documents:{...portraitPolicyCatalog.documents,
+ terms:{...portraitPolicyCatalog.documents.terms,...kcpRevision,notice:'2026년 12월 3일 개정. 신규 가입 시 이메일 인증에 이어 진행하는 휴대폰 본인확인 절차를 제2조에 안내합니다.',
+  sections:portraitPolicyCatalog.documents.terms.sections.map(section=>section.title.startsWith('2. ')?{...section,body:
+   '크레팬스는 생일 기준 만 19세 이상만 가입할 수 있으며 성인 콘텐츠는 제공하지 않습니다(제7조). 가입할 때 이메일을 인증하고 필수 약관을 확인합니다. 휴대폰 본인확인이 적용된 가입 화면에서는 휴대폰 명의와 만 19세 이상 여부도 인증해야 합니다. 번호 소유만 확인하는 기존 가입 절차에서는 만 19세 이상임을 직접 확인하며, 이 절차로 본인·성인인증이 완료되지는 않습니다. 법정대리인의 동의로 가입 연령 기준을 대신할 수 없습니다.\n다른 사람의 정보로 가입하거나 인증 결과를 위조해서는 안 됩니다. 회원은 비밀번호와 로그인 상태를 안전하게 관리하고 도용이 의심되면 비밀번호를 변경하고 고객센터에 알려야 합니다. 출금에 필요한 본인확인은 별도로 진행합니다.'}:section)},
+ privacy:{...portraitPolicyCatalog.documents.privacy,...kcpRevision,notice:kcpNotice,
+  sections:portraitPolicyCatalog.documents.privacy.sections.map(section=>{
+   let body=section.body;
+   if(section.title.startsWith('2. ')){
+    body=swapIn(section.title,body,GENERIC2_P2_TO,'프로필 주소, 휴대폰 번호(암호화 보관, 4조 참고), 이메일 인증 상태,')
+     .replace(/^본인확인을 하는 경우:.*$/m,kcpCollectionText+' 가입을 완료하면 인증된 번호를 회원 정보와 연결합니다. DI(중복가입확인정보), 성별과 내·외국인 여부는 회원 정보에 저장하지 않습니다. 인증기관이 직접 수집하는 정보는 인증창에서 확인할 수 있습니다.');
+   }else if(section.title.startsWith('4. ')){
+    body=body.replace(/^휴대폰 번호 확인:.*$/m,'휴대폰 번호는 중복 가입과 프로모션 혜택의 중복 수령 방지, 고객 문의 처리에 사용합니다. 휴대폰 본인확인으로 가입할 때는 인증 결과에서 확인한 번호를 사용합니다. 기존 회원이 프로모션 혜택을 신청할 때 등 번호 소유만 확인하는 절차에서는 일회용 확인 코드를 사용합니다. 번호는 암호화해 보관하고 운영 화면에는 일부만 표시하며 전체 번호를 열람하면 기록을 남깁니다.');
+   }else if(section.title.startsWith('8. ')){
+    body=swapIn(section.title,body,'- 포트원(코리아포트원): 결제 연동 업무','- 포트원(코리아포트원): 결제 연동, NHN KCP 휴대폰 본인확인 요청 및 인증 결과 전달')
+     .replace(/^- KG이니시스 통합인증과 .*$/m,'- 엔에이치엔케이씨피 주식회사(NHN KCP): 회원가입 및 출금 비밀번호 설정·재설정을 위한 휴대폰 본인확인과 인증 결과 전달(제2조)')
+     .replace('회원가입·프로모션 혜택 수령 전 휴대폰 번호 확인(휴대폰 번호, 일회용 확인 코드)','기존 가입 방식이나 프로모션 혜택 수령 등에서 별도로 진행하는 휴대폰 번호 소유 확인(휴대폰 번호, 일회용 확인 코드)');
+    return {...section,body,links:[...(section.links||[]),{label:'NHN KCP 휴대폰 본인확인 개인정보처리방침',href:'https://kcp.co.kr/renewPolicy?type=3'}]};
+   }else if(section.title.startsWith('14. ')){
+    body+='\n'+kcpNotice;
+   }
+   return {...section,body};
+  })}},
+ collection:{...portraitPolicyCatalog.collection,...kcpRevision,notice:kcpNotice,
+  sections:portraitPolicyCatalog.collection.sections.map(section=>section.title==='처리 목적과 항목'?{...section,body:
+   section.body.replace(/가입 때 번호 하나에 계정 하나만 만들도록 .*? 임시 이메일 가입에서는 이를 수집하지 않습니다\./,kcpCollectionText+' 번호 소유만 확인한 가입에서는 법적 본인확인 결과를 생성하지 않습니다.')}:section)}
+};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=portraitPolicyDate?portraitPolicyCatalog:day>=singleRewardDate?singleRewardCatalog:now.getTime()>=Date.parse(translationOnlyAt)?translationOnlyCatalog:day>=promptToolsDate?promptToolsCatalog:day>=ongoingDate?ongoingCatalog:day>=portoneDate?portoneCatalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=kcpDate?kcpCatalog:day>=portraitPolicyDate?portraitPolicyCatalog:day>=singleRewardDate?singleRewardCatalog:now.getTime()>=Date.parse(translationOnlyAt)?translationOnlyCatalog:day>=promptToolsDate?promptToolsCatalog:day>=ongoingDate?ongoingCatalog:day>=portoneDate?portoneCatalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)
