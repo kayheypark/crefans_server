@@ -21,8 +21,16 @@ export const subscriptionTerms=usageTerms+' 구독 회차 이용권은 '+subscri
 // 2026-11-16 loss guard (user decision): worst-case Seedream cost USD 0.059/photo × 1,450 KRW ≈ 86원, kept after VAT (÷1.1) and PG fee
 // (~3.5%) → at least 98원 per generation. Products below it cannot be saved (admin) or sold.
 export const AI_SHOP_MIN_UNIT_KRW=98;
-export const productView=(p:any)=>({portOneCard:portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:p.kind==='subscription'?'AI 이용권 구독형':'AI 이용권 횟수형',unitPrice:Math.floor(p.amount/p.quantity),name:p.name,description:p.description,amount:p.amount,quantity:p.quantity,validityDays:p.validity_days,benefit:`AI 사진 편집 이용권 ${p.quantity}개`,validityLabel:p.kind==='subscription'?subscriptionValidityLabel:`구매 후 ${p.validity_days}일`,terms:p.kind==='subscription'?subscriptionTerms:shopTerms,termsVersion:p.kind==='subscription'?AI_SUBSCRIPTION_TERMS:AI_SHOP_TERMS,visible:p.visible,onSale:p.on_sale,version:p.version,deletedAt:p.deleted_at});
-export const orderView=(o:any)=>({id:o.id,subscription:String(o.request_key||'').startsWith('aisub_'),name:o.name,amount:o.amount,quantity:o.quantity,remaining:o.remaining,benefit:`AI 사진 편집 이용권 ${o.quantity}개`,status:o.status,method:o.environment==='admin'?'admin_grant':o.environment==='bank'?'bank_transfer':'card',statusLabel:o.environment==='admin'?'운영 지급':({pending:o.environment==='bank'?'입금 대기':'결제 대기',cancelled:'주문 취소',processing:'결제 확인 중',paid:'구매 완료',failed:'결제 실패',review:'운영 확인 필요',refunding:o.environment==='bank'?'환불 이체 대기':'환불 확인 중',refunded:'잔여 횟수 환불 완료'} as any)[o.status]||o.status,createdAt:o.created_at,paidAt:o.paid_at,expiresAt:o.expires_at,refundAmount:o.refund_amount,refundedAt:o.refunded_at,environment:o.environment});
+export function productView(p:any){
+ const subscription=p.kind==='subscription';
+ return {portOneCard:portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:subscription?'월 구독':'개별 구매',
+  unitPrice:Math.floor(p.amount/p.quantity),name:p.name,description:p.description,amount:p.amount,quantity:p.quantity,validityDays:p.validity_days,
+  benefit:subscription?`회차당 AI 이용권 ${p.quantity}장`:`AI 이용권 ${p.quantity}장`,
+  validityLabel:subscription?subscriptionValidityLabel:`결제 완료 후 ${p.validity_days}일`,
+  terms:subscription?subscriptionTerms:shopTerms,termsVersion:subscription?AI_SUBSCRIPTION_TERMS:AI_SHOP_TERMS,
+  visible:p.visible,onSale:p.on_sale,version:p.version,deletedAt:p.deleted_at};
+}
+export const orderView=(o:any)=>({id:o.id,subscription:String(o.request_key||'').startsWith('aisub_'),name:o.name,amount:o.amount,quantity:o.quantity,remaining:o.remaining,benefit:`AI 이용권 ${o.quantity}장`,status:o.status,method:o.environment==='admin'?'admin_grant':o.environment==='bank'?'bank_transfer':'card',statusLabel:o.environment==='admin'?'운영 지급':({pending:o.environment==='bank'?'입금 대기':'결제 대기',cancelled:'주문 취소',processing:'결제 확인 중',paid:'구매 완료',failed:'결제 실패',review:'운영 확인 필요',refunding:o.environment==='bank'?'환불 이체 대기':'환불 확인 중',refunded:'잔여 횟수 환불 완료'} as any)[o.status]||o.status,createdAt:o.created_at,paidAt:o.paid_at,expiresAt:o.expires_at,refundAmount:o.refund_amount,refundedAt:o.refunded_at,environment:o.environment});
 function usablePaidOrders(creator:string,now=new Date()){
  // Escape the literal underscore in Prisma's MySQL LIKE prefix. Historic one-off orders keep their original eligibility.
  return {creator_id:creator,status:'paid',expires_at:{gt:now},OR:[{paid_at:{lte:now}},{NOT:{request_key:{startsWith:'aisub\\_'}}}]};
