@@ -23,15 +23,30 @@ test('guest AI watermark preserves the high-resolution photo instead of shrinkin
  const input=await sharp({create:{width:1728,height:3072,channels:3,background:'#aaa'}}).png().toBuffer();const result=await watermarkSiteImage(input),m=await sharp(result).metadata();assert.equal(m.width,1728);assert.equal(m.height,3072);
 });
 
-test('precise edits use source proportions even with costume and makeup references',()=>{
+test('an outfit alone keeps the original chest-up crop on every tier and costume reference path',()=>{
  const {PRO_SEEDREAM_MODEL,DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL}=require('../dist/src/platform/ai-photo-cost');
- for(const composite of [false,true]){
-  const prompt=model=>aiPhotoPrompt('combined','cosplay','의상, 데일리 메이크업, 반가운 표정',['outfit','makeup','expression'],'female',1,false,composite,model);
-  const precise=prompt(PRO_SEEDREAM_MODEL);
-  assert.match(precise,/head width relative to the shoulders/);
-  assert.match(precise,/unless the user explicitly requests a change to that aspect/);
-  for(const model of [DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL])assert.doesNotMatch(prompt(model),/head width relative to the shoulders/);
+ for(const model of [DEFAULT_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL,PRO_SEEDREAM_MODEL]){
+  for(const [guide,composite] of [[false,false],[true,false],[false,true]]){
+   const p=aiPhotoPrompt('outfit','cosplay','카리나 산타걸 의상만 입혀줘',['outfit'],'female',1,guide,composite,model);
+   assert.match(p,/same body landmarks at the image edges/);
+   assert.match(p,/cropped at the upper chest must still end at the upper chest/);
+   assert.match(p,/leave the waist, skirt hem, thighs and shoes outside that crop/);
+   assert.doesNotMatch(p,/apply the requested complete costume|unless a framing or pose change/);
+  }
  }
+});
+
+test('changing pose alone retains framing; an explicit wide shot scales the whole person',()=>{
+ for(const [kinds,request] of [[['outfit','pose'],'양팔을 올린 전신 포즈로 바꿔줘'],[['outfit','camera'],'머리부터 발끝까지 잘리지 않는 전신 구도로 바꿔줘']]){
+  const p=aiPhotoPrompt('combined','cosplay',request,kinds,'female',1,false,false);
+  assert.ok(p.includes('Requested change: '+request));
+  assert.match(p,/A pose or costume change alone keeps that framing/);
+  assert.match(p,/full-length shot is explicitly requested, move the camera back and scale the entire person together/);
+ }
+ const {PRO_SEEDREAM_MODEL}=require('../dist/src/platform/ai-photo-cost');
+ const makeup=aiPhotoPrompt('makeup','photo','데일리 메이크업',['makeup'],undefined,0,false,false,PRO_SEEDREAM_MODEL);
+ assert.match(makeup,/head width relative to the shoulders/);
+ assert.doesNotMatch(makeup,/skirt hem/);
 });
 
 test('idol outfit and pose fit the original visible torso on mannequin and composite paths',()=>{

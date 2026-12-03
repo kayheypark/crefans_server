@@ -141,7 +141,7 @@ test('cosplay complete look sends original plus guide and allows explicitly requ
  reset();await photos.edit(user,base({sourceId:id,kind:'outfit',style:'cosplay',prompt:'검정에서 보라색으로 이어지는 올림머리 가발, 나비 머리핀, 칼집, 샌들'}),await mask());
  const edit=calls.find(c=>c.kind==='edit');assert.equal(edit.images.length,2);assert.ok(!edit.fields.mask);assert.match(edit.fields.prompt,/wig hair color, hairstyle, headwear, accessories, props and footwear/);assert.match(edit.fields.prompt,/may extend beyond it/);assert.match(edit.fields.prompt,/Keep the face, identity and unrequested details unchanged/);assert.match(edit.fields.prompt,/Never reproduce the pink guide/);assert.match(edit.fields.prompt,/source framing/);assert.doesNotMatch(edit.fields.prompt,/Keep everything outside the mask unchanged/);assert.equal(edit.fields.n,undefined);assert.equal(edit.fields.watermark,false);
  reset();await photos.edit(user,base({sourceId:id,kind:'combined',editKinds:['outfit','background'],style:'cosplay',prompt:'같은 가발과 소품, 흰 스튜디오'}),await mask());
- assert.match(calls.find(c=>c.kind==='edit').fields.prompt,/Cosplay: apply the requested complete costume/);
+ assert.match(calls.find(c=>c.kind==='edit').fields.prompt,/Cosplay: apply the requested costume within the source framing/);
  reset();await photos.edit(user,base({sourceId:id,mode:'cosplay',kind:'outfit',style:'photo'}),await mask());
  const ordinary=calls.find(c=>c.kind==='edit');assert.equal(ordinary.images.length,2);assert.ok(!ordinary.fields.mask);assert.match(ordinary.fields.prompt,/Keep everything outside the pink guide unchanged/);assert.doesNotMatch(ordinary.fields.prompt,/Cosplay: apply/);
 });
