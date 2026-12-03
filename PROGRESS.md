@@ -4177,3 +4177,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 2026-12-03 모바일 회원 카드용으로 권한이 있는 기존 adminMembers 목록 projection에 member.picture 및 creator.avatar 포함. 해당 작업본 Prisma generate 후 tsc --noEmit --incremental false 및 git diff --check 통과. 운영 DB 조회와 배포 미실행.
 2026-12-03 10:02 KST 회원 프로필 카드 운영 배포 member-profile-1203. API 0f11730 및 admin e9236db 릴리스 exit 0, 운영 콘솔 CSS 새 카드 열·아바타 토큰 확인, 회원 목록 비인증 HTTP 401. 실회원 사진 열람 미실행.
 2026-12-03 GET /admin/daily-signups, overview.view. members.created_at 기준 KST로 그룹 집계, 가입 후 탈퇴 포함·새 계정 재가입 별도, 일자 0 채움. 테이블 추가 없음. tsc --noEmit --incremental false, /tmp/cf-signup-query-verify.cjs 개발 DB 읽기전용 7·30·90일 행별 Prisma count 대조, 윤일·빈 기간·무효 기간 및 미래 거절 통과(exit 0). 운영 배포 전.
+2026-12-03 KST 운영 daily-signups-r3-1203. API d234607, admin cdfb7a8 배포 exit 0. 초기 OpenAPI 계약 누락으로 일시 502·롤백 후 수정, 배포 이미지에서 buildPlatformOpenApi 검사 통과. 최종 운영 DB 7/30/90일 총합과 오늘 count 독립 대조 통과. 비인증 HTTP 401, 운영 대시보드 CSS 확인. 로그인된 운영자 화면 육안검사는 미실행.
