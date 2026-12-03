@@ -32,8 +32,49 @@ test('product guard: subscription terms describe a billing period and packs keep
  await assert.rejects(admin.create({kind:'pack',name:'x',description:'x',amount:970,quantity:10,validityDays:30,visible:false,onSale:false}),code('PRICE_BELOW_COST'));
  await assert.rejects(admin.create({kind:'subscription',name:'x',description:'x',amount:9900,quantity:66,validityDays:31,visible:false,onSale:false}),code('INVALID_PRODUCT'));
  await assert.rejects(admin.create({kind:'weekly',name:'x',description:'x',amount:9900,quantity:66,validityDays:30,visible:false,onSale:false}),code('INVALID_PRODUCT'));
- assert.equal(plan.kind,'subscription');assert.equal(plan.kindLabel,'AI 이용권 구독형');assert.equal(plan.unitPrice,150);assert.equal(pack.kindLabel,'AI 이용권 횟수형');
+ assert.equal(plan.kind,'subscription');assert.equal(plan.kindLabel,'월 구독');assert.equal(plan.unitPrice,150);assert.equal(pack.kindLabel,'개별 구매');
  await assert.rejects(shop.create(creator,{productId:plan.id,version:plan.version,termsVersion:pack.termsVersion,requestId:randomUUID()}),code('SUBSCRIPTION_PRODUCT'));
+});
+
+test('one member keeps 365-day pack credits and their original expiry after cancelling and using a monthly subscription',async t=>{
+ const paidAt=Date.parse('2024-12-15T09:00:00+09:00'),monthEnd=Date.parse('2025-01-15T09:00:00+09:00'),packEnd=paidAt+365*86400000;
+ t.mock.timers.enable({apis:['Date'],now:paidAt});
+ const annualPack=await admin.create({kind:'pack',name:'365일 10장',description:'검증',amount:1900,quantity:10,validityDays:365,visible:true,onSale:true});
+ productIds.push(annualPack.id);
+ assert.equal(annualPack.validityLabel,'결제 완료 후 365일');assert.equal(annualPack.benefit,'AI 이용권 10장');
+ assert.equal(plan.benefit,'회차당 AI 이용권 66장');
+ const checkout=new AiShopService(service,{
+  configForClient:()=>({clientKey:'test_ck_pack'}),lookup:async()=>null,
+  confirm:async(key,o)=>({orderId:o.id,paymentKey:key,totalAmount:o.amount,balanceAmount:o.amount,currency:'KRW',method:'카드',status:'DONE',approvedAt:new Date().toISOString()})
+ });
+ const individual=await checkout.create(creator,{productId:annualPack.id,version:annualPack.version,termsVersion:annualPack.termsVersion,requestId:randomUUID()});
+ await checkout.confirm(creator,individual.id,{orderId:individual.id,amount:annualPack.amount,paymentKey:'test-'+individual.id});
+ const monthly=new AiSubscriptionService(service,new ConfigService({}));
+ monthly.setProvider({...provider,charge:async()=>({tid:'test-mixed-'+randomUUID(),paidAt:new Date()})});
+ const {id}=await monthly.start(creator,{productId:plan.id,version:plan.version,termsVersion:plan.termsVersion});
+ await monthly.activate(id,'test-billing-key','테스트 카드');
+ const {order_id:monthlyOrderId}=await db.aiSubscriptionCharge.findFirstOrThrow({where:{subscription_id:id,status:'paid'}});
+ assert.notEqual(individual.id,monthlyOrderId);
+ const assertOrders=async(packRemaining,subscriptionRemaining)=>{
+  const orders=await checkout.orders(creator),packOrder=orders.find(o=>o.id===individual.id),monthlyOrder=orders.find(o=>o.id===monthlyOrderId);
+  assert.deepEqual([packOrder.subscription,packOrder.remaining,packOrder.expiresAt.getTime()],[false,packRemaining,packEnd]);
+  assert.deepEqual([monthlyOrder.subscription,monthlyOrder.remaining,monthlyOrder.expiresAt.getTime()],[true,subscriptionRemaining,monthEnd]);
+ };
+ const useOne=async expectedOrder=>{
+  const used=await reservePaidPhoto(db,creator);
+  assert.equal(used.order_id,expectedOrder);
+  await finishPaidPhoto(db,used.id,true);
+ };
+ assert.equal(await paidPhotoCount(db,creator),76);await assertOrders(10,66);
+ await useOne(monthlyOrderId);await assertOrders(10,65);
+ assert.equal((await monthly.cancel(creator,id)).status,'cancel_scheduled');
+ t.mock.timers.setTime(monthEnd-1);assert.equal(await paidPhotoCount(db,creator),75);
+ t.mock.timers.setTime(monthEnd);assert.equal(await monthly.tick(v=>v),0);
+ assert.equal(await paidPhotoCount(db,creator),10);await assertOrders(10,65);
+ await useOne(individual.id);assert.equal(await paidPhotoCount(db,creator),9);await assertOrders(9,65);
+ t.mock.timers.setTime(packEnd-1);assert.equal(await paidPhotoCount(db,creator),9);
+ t.mock.timers.setTime(packEnd);assert.equal(await paidPhotoCount(db,creator),0);
+ await assert.rejects(reservePaidPhoto(db,creator),code('DAILY_LIMIT'));
 });
 
 test('paid subscription periods follow PG approval, expire at the exact boundary and keep the original monthly billing day',async t=>{
