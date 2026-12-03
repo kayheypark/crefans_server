@@ -33,6 +33,17 @@ export async function listPhotoLibrary(db:any,sub:string,query:any){
  const [rows,total]=await Promise.all([db.media.findMany({where,orderBy:[{created_at:'desc'},{id:'desc'}],skip:page*24,take:25}),db.media.count({where})]);
  return {items:rows.slice(0,24).map(libraryAsset),hasMore:rows.length>24,total};
 }
+// The signup transaction adopts only the selected generated result. Other trial media and posts retain their owner.
+export async function saveGuestSignupPhoto(tx:any,member:string,guest:string,id:unknown){
+ if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))return false;
+ const where={id,user_sub:guest,type:'IMAGE',processing_status:'COMPLETED',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}};
+ const row=await tx.media.findFirst({where,select:{metadata:true}});
+ if(!row||libraryPostScope(row.metadata)||row.metadata.aiLibrary?.deleted)return false;
+ const changed=await tx.media.updateMany({where:{...where,metadata:{equals:row.metadata}},data:{user_sub:member,origin_guest_trial:guest,metadata:{...row.metadata,aiLibrary:{active:true,title:'AI로 만든 사진',category:'pose',savedAt:new Date().toISOString()}}}});
+ if(!changed.count)return false;
+ await enqueueOperation(tx,'library.photo_added',{memberId:member},`library-upload:${id}`);
+ return true;
+}
 export async function savePhotoLibrary(db:any,sub:string,input:any){
  const id=input?.id,title=typeof input?.title==='string'?input.title.trim():'',category=input?.category,remove=input?.remove===true,sourceVideoId=input?.sourceVideoId;
  const standaloneVideo=category==='video';
