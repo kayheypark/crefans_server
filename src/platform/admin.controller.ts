@@ -5,7 +5,7 @@ import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash} from './phone-verification';
 import {beanPolicy} from './bean-policy';
 import {listReservedHandles,reservedHandleHistory,saveReservedHandle,deleteReservedHandle} from './reserved-handles';
-import {aiPhotoGrantHistory,grantAiPhoto,listAiPhotoGrants,resetAiPhotoQuota,resetAllAiPhotoQuota,revokeAiPhoto,guestAiQuotaStatus,resetGuestAiQuota} from './ai-photo-grants';
+import {aiPhotoGrantHistory,grantAiPhoto,listAiPhotoGrants,resetAiPhotoQuota,resetAllAiPhotoQuota,revokeAiPhoto,saveGuestDailyCap,guestAiQuotaStatus,resetGuestAiQuota} from './ai-photo-grants';
 import {aiPhotoConfig} from './ai-photo';
 import {grantAiPhotoTickets,listAiPhotoTickets,revokeAiPhotoTickets} from './ai-photo-tickets';
 import {grantSharedCredits,grantAiCredits,listAiCreditGrants,revokeAiCredits} from './ai-photo-credit-grants';
@@ -112,6 +112,7 @@ export class PlatformAdminController{
  @Post('ai-photo-grants/:creatorId/quota-reset') @Permit(['members','update']) resetAiPhotoQuota(@Param('creatorId') id:string,@Body() body:any,@Req() req:any){return resetAiPhotoQuota(this.service.db,req.admin,id,body);}
  @Get('ai-photo-grants/:creatorId/history') @Permit(['members','view']) aiPhotoGrantHistory(@Param('creatorId') id:string,@Query() query:any,@Req() req:any){return aiPhotoGrantHistory(this.service.db,req.admin,id,query);}
  @Get('ai-photo-guest-quota') @Permit(['members','view']) guestAiQuota(@Req() req:any){return guestAiQuotaStatus(this.service.db,req.admin);}
+ @Put('ai-photo-guest-quota') @Permit(['members','update']) saveGuestCap(@Body() body:any,@Req() req:any){return saveGuestDailyCap(this.service.db,req.admin,body);}
  @Post('ai-photo-guest-quota/reset') @Permit(['members','update']) resetGuestAiQuota(@Body() body:any,@Req() req:any){return resetGuestAiQuota(this.service.db,req.admin,body);}
  @Post('ai-photo-grants') @Permit(['members','update']) grantAiPhoto(@Body() body:any,@Req() req:any){return grantAiPhoto(this.service.db,req.admin,body);}
  @Delete('ai-photo-grants/:creatorId') @Permit(['members','update']) revokeAiPhoto(@Param('creatorId') id:string,@Body() body:any,@Req() req:any){return revokeAiPhoto(this.service.db,req.admin,id,body);}
