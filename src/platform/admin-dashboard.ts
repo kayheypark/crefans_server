@@ -39,3 +39,17 @@ export async function adminDashboard(db:any,admin:any,query:any,now=new Date()){
    trendTotal:metrics(daily.reduce((sum:any,r:any)=>{for(const key of Object.keys(sum))sum[key]+=integer(r[key]);return sum;},{newSubscriptions:0,paymentCount:0,gross:0,refunds:0,platformFees:0})),currentActive,summary:rows.get(p.day)||zero(),previous:metrics(previous[0]),trend};
  },{isolationLevel:'RepeatableRead'});
 }
+
+export async function dailySignups(db:Pick<Prisma.TransactionClient,'$queryRaw'>,query:any,now=new Date()){
+ const period=dashboardPeriod(query,now);
+ const rows=await db.$queryRaw<{day:string;total:bigint}[]>(Prisma.sql`
+   SELECT DATE_FORMAT(DATE_ADD(created_at, INTERVAL 9 HOUR),'%Y-%m-%d') AS day, COUNT(*) AS total
+   FROM members WHERE created_at >= ${period.trendStart} AND created_at < ${period.end}
+   GROUP BY day ORDER BY day`);
+ const counts=new Map(rows.map(row=>[row.day,integer(row.total)]));
+ const daily=Array.from({length:period.days},(_,i)=>{
+  const date=dateOnly(new Date(+period.trendStart+i*DAY));
+  return {date,count:counts.get(date)??0};
+ });
+ return {daily,total:daily.reduce((sum,row)=>sum+row.count,0),partial:period.partial,cutoff:period.end.toISOString()};
+}
