@@ -1,3 +1,4 @@
+import {offerClosureBonus} from './guest-closure-bonus';
 import {reserveVideo,settleVideo,videoPrices} from './video-billing';
 import {videoActions as actions,videoCameras as cameras} from './video-presets';
 import {portraitAllowed,latestVerifiedPortrait,confirmPortrait,beginPortrait,preparePortrait,portraitSource,verifiedPortraitUri} from './dev-portrait';
@@ -618,7 +619,10 @@ export class AiPhotoService{
   let usage:Awaited<ReturnType<typeof reserveMemberUsage>>;
   if(guest){
    try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true)));}
-   catch(error){if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED')await this.guestUsageAlert(true);throw error;}
+   catch(error){if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED'){
+    await this.guestUsageAlert(true);
+    if(await offerClosureBonus(this.service.db,sub))reject(429,'GUEST_CLOSURE_SIGNUP_BONUS','오늘 비회원 체험이 마감됐어요. 회원가입하면 AI 이용권 3장을 더 드려요.');
+   }throw error;}
   }else{
    usage=await reserveMemberUsage(this.service.db,sub,requestId,selectedUnits,{key,seconds:DAY,max:this.settings.perDay},{key:'ai-photo:total',seconds:DAY,max:this.settings.dailyTotal});
   }

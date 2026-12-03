@@ -1,0 +1,7 @@
+CREATE TABLE guest_closure_offers (
+ guest_id VARCHAR(46) NOT NULL PRIMARY KEY,
+ offered_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ claimed_by VARCHAR(191) NULL,
+ account_root VARCHAR(191) NULL UNIQUE,
+ claimed_at DATETIME(3) NULL
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
