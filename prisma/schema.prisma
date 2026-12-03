@@ -2547,3 +2547,12 @@ model AiVideoGrant {
  created_at DateTime @default(now())
  @@map("ai_video_grants")
 }
+
+model GuestClosureOffer {
+ guest_id String @id @db.VarChar(46)
+ offered_at DateTime @default(now()) @db.DateTime(3)
+ claimed_by String? @db.VarChar(191)
+ account_root String? @unique @db.VarChar(191)
+ claimed_at DateTime? @db.DateTime(3)
+ @@map("guest_closure_offers")
+}

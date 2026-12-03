@@ -1,3 +1,4 @@
+import {claimClosureBonus} from './guest-closure-bonus';
 import {saveGuestSignupPhoto} from './ai-photo-library';
 import {lockHandlePolicy,availableSignupHandle} from './handles';
 import {ensureBeanWallet} from './bean-ledger';
@@ -120,7 +121,8 @@ export class PlatformAuthService {
        phone_encrypted:new PaymentProvider(this.config).encrypt(identityPhone),last_four:identityPhone.slice(-4)
      }});
      // 2026-11-24 user decision: a withdrawn person signing up again gets a new account, linked for one-time rewards.
-     await linkRejoinedMember(tx,member.id);
+     const root=await linkRejoinedMember(tx,member.id);
+     if(guestId)await claimClosureBonus(tx,guestId,member.id,root||member.id);
      if(this.config.get('BEAN_LEDGER_ENABLED')==='true')await ensureBeanWallet(tx,member.id);
      // 2026-11-23 user decision (가입 시 첫 유입 utm 저장): the tab's first visit, validated; invalid values are dropped.
      await recordMemberEntrySource(tx,member.id,input.source);
