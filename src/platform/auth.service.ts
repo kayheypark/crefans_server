@@ -7,6 +7,7 @@ import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash,PhoneVerificationService} from './phone-verification';
 import {LegalDocumentsService} from './legal-documents';
 import {INVITE_REQUIRED_MESSAGE,signupPolicy} from './signup-policy';
+import {kcpIdentityId} from './inicis-identity';
 import {consumeInvite} from './signup-invites';
 import {actorContext,observeAudit,safeError} from './audit';
 import {enqueueOperation} from './operations-events';
@@ -68,8 +69,13 @@ export class PlatformAuthService {
    const result=await this.db.signupChallenge.updateMany({where:{email,code_hash:this.codeHash(email,code),verified_at:null,expires_at:{gt:new Date()},attempts:{lte:5}},data:{proof_hash:digest(proof),verified_at:new Date(),expires_at:new Date(Date.now()+1800000)}});
    if(!result.count)reject(400,'INVALID_CODE','인증 코드가 일치하지 않습니다.');return{message:'이메일 인증이 완료되었습니다.',proof};
  }
- async signupPhoneStart(input:any){if(!this.phones)reject(503,'PHONE_VERIFICATION_UNAVAILABLE','휴대폰 확인을 준비 중이에요.');return this.phones!.signupStart(this.email(input?.email),input);}
- async signupPhoneConfirm(input:any){if(!this.phones)reject(503,'PHONE_VERIFICATION_UNAVAILABLE','휴대폰 확인을 준비 중이에요.');return this.phones!.signupConfirm(this.email(input?.email),input);}
+ private signupPhones(){
+   if(signupPolicy(this.config).kcpIdentityRequired)reject(409,'SIGNUP_IDENTITY_CHANGED','가입 인증 방식이 변경되었어요. 휴대폰 본인인증을 진행해 주세요.');
+   if(!this.phones)reject(503,'PHONE_VERIFICATION_UNAVAILABLE','휴대폰 확인을 준비 중이에요.');
+   return this.phones;
+ }
+ async signupPhoneStart(input:any){return this.signupPhones().signupStart(this.email(input?.email),input);}
+ async signupPhoneConfirm(input:any){return this.signupPhones().signupConfirm(this.email(input?.email),input);}
  async identity(){reject(503,'PASS_NOT_CONFIGURED','PASS 본인인증 공급자 설정이 필요합니다.');}
  async signup(input:any){const email=this.email(input.email),nickname=text(input.nickname,40);
    const name=input.name===undefined?'':text(input.name,80);
@@ -78,8 +84,8 @@ export class PlatformAuthService {
    // Signing up through a referral link shows the referrer a masked email; the invitee agrees to it here (2026-11-02).
    if(referred&&input.referralDisclosure!==true)reject(400,'REFERRAL_DISCLOSURE_REQUIRED','초대한 회원에게 표시되는 정보에 동의해야 초대 링크로 가입할 수 있습니다.');
    if(!policy.identityRequired&&input.ageAcknowledged!==true)reject(400,'AGE_ACKNOWLEDGEMENT_REQUIRED','만 19세 이상 가입 조건을 확인해주세요.');
-   // 2026-11-16: once OCTOMO is configured, signup needs a verified phone number (one account per number; keyed hash only).
-   if(this.phones?.enabled()&&(typeof input.phone!=='string'||typeof input.phoneProof!=='string'))reject(403,'PHONE_VERIFICATION_REQUIRED','휴대폰 번호 확인이 필요해요.');
+   if(policy.kcpIdentityRequired&&!input.identityProof)reject(403,'IDENTITY_VERIFICATION_REQUIRED','휴대폰 본인인증을 진행해 주세요.');
+   if(policy.phoneRequired&&(typeof input.phone!=='string'||typeof input.phoneProof!=='string'))reject(403,'PHONE_VERIFICATION_REQUIRED','휴대폰 번호 확인이 필요해요.');
    const password_hash=await hashPassword(password);
    let memberId='';
    await this.db.$transaction(async tx=>{
@@ -90,6 +96,7 @@ export class PlatformAuthService {
      if(policy.identityRequired){
        const proof=await tx.identityProof.findUnique({where:{token_hash:digest(text(input.identityProof,100))}});
        if(!proof||proof.purpose!=='signup'||proof.member_id||proof.consumed_at||proof.expires_at<=new Date())reject(403,'IDENTITY_VERIFICATION_REQUIRED','본인인증이 필요합니다.');
+       if(policy.kcpIdentityRequired&&(proof.provider_reference!==kcpIdentityId(proof.attempt_id)||!proof.signup_phone_encrypted))reject(403,'IDENTITY_VERIFICATION_REQUIRED','휴대폰 본인인증을 다시 진행해 주세요.');
        if(proof.adult_verified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 가입할 수 있습니다.');
        const consumed=await tx.identityProof.updateMany({where:{id:proof.id,consumed_at:null},data:{consumed_at:new Date(),signup_phone_encrypted:null}});if(consumed.count!==1)reject(409,'PROOF_USED','사용된 본인인증입니다.');
        if(proof.signup_phone_encrypted)identityPhone=new PaymentProvider(this.config).decrypt(proof.signup_phone_encrypted);
@@ -103,7 +110,10 @@ export class PlatformAuthService {
      if(!await consumeInvite(tx,email,member.id)&&policy.inviteOnly&&!policy.listed(email)&&!referred)reject(403,'SIGNUP_INVITE_REQUIRED',INVITE_REQUIRED_MESSAGE);
      if(referred&&!await linkReferralSignup(tx,input.referralCode,member.id))reject(400,'INVALID_REFERRAL','초대 링크를 확인해주세요.');
      if(referred)await tx.memberConsent.create({data:{member_id:member.id,kind:REFERRAL_DISCLOSURE_KIND,document_id:`code:referral-disclosure:${REFERRAL_DISCLOSURE.version}`,document_snapshot:{...REFERRAL_DISCLOSURE}}});
-     if(this.phones?.enabled())await this.phones.attachSignup(tx,email,input,member.id);
+     if(policy.phoneRequired){
+       if(!this.phones)reject(503,'PHONE_VERIFICATION_UNAVAILABLE','휴대폰 확인을 준비 중이에요.');
+       await this.phones.attachSignup(tx,email,input,member.id);
+     }
      else if(identityPhone)await tx.memberPhone.create({data:{
        member_id:member.id,phone_hash:memberPhoneHash(this.config,identityPhone),
        phone_encrypted:new PaymentProvider(this.config).encrypt(identityPhone),last_four:identityPhone.slice(-4)

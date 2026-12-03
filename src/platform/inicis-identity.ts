@@ -2,9 +2,12 @@ import {developmentStore,identityTestChannel,devBillingEnabled} from './portone-
 import {ConfigService} from '@nestjs/config';
 import {dateOnly,reject} from './http';
 
+export const kcpChannelKey=(config:ConfigService)=>config.get<string>(config.get('APP_ENV')==='devbox'?'PORTONE_DEV_KCP_IDENTITY_CHANNEL_KEY':'PORTONE_KCP_IDENTITY_CHANNEL_KEY')?.trim();
+export const kcpIdentityId=(attemptId:string)=>'kcp'+attemptId.replace(/-/g,'');
+
 export function identityChannel(config:ConfigService){
  const dev=config.get('APP_ENV')==='devbox';
- const kcpKey=config.get<string>(dev?'PORTONE_DEV_KCP_IDENTITY_CHANNEL_KEY':'PORTONE_KCP_IDENTITY_CHANNEL_KEY');
+ const kcpKey=kcpChannelKey(config);
  if(kcpKey){
   const storeId=dev?developmentStore:config.get<string>('PORTONE_IDENTITY_STORE_ID');
   const secret=config.get<string>(dev?'PORTONE_DEV_API_SECRET':'PORTONE_API_SECRET');
