@@ -37,7 +37,7 @@ import {reject} from './http';
 import {contentDigest} from './audit';
 import {requestContext} from './request-context';
 import {PlatformOperationsService} from './operations.service';
-import {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX} from './guest-policy';
+import {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX} from './guest-policy';
 import {aiFailureTrace,diagnosticId,recordAiFailure,recordAiRequest,traceAiEvent,AiFailureTrace} from './ai-photo-failures';
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {backgroundReferenceId,readBackgroundReference} from './ai-photo-background-references';
@@ -147,7 +147,7 @@ export class AiPhotoService{
  fetcher:typeof fetch=fetch;
  constructor(private configService:ConfigService,private service:PlatformService,private storage:PlatformMediaStorage,private limiter:LocalMemberService,private operations:PlatformOperationsService){this.settings=aiPhotoConfig(configService);}
  // Guest trial (2026-11-15): 3 credits plus a publishing reward, 10 requests per IP per day, 200 for all visitors per day. No hearts, tickets or library.
- private guestKeys(sub:string,guest:{ipHash:string},epoch:number,limit:number,arcadeNetworkReward=0){return[{key:guestQuotaKey('ai-photo:guest:',sub,epoch),max:limit,seconds:DAY,code:'GUEST_AI_LIMIT',message:'선택한 생성 방식에 필요한 체험 잔여 횟수가 부족해요. 다른 방식을 선택하거나 회원가입 후 이용해 주세요.'},{key:guestQuotaKey('ai-photo:guest-ip:',guest.ipHash,epoch),max:GUEST_IP_DAILY+arcadeNetworkReward,seconds:DAY,code:'GUEST_IP_LIMIT',message:'이 네트워크에서는 오늘 체험 횟수를 모두 썼어요. 회원가입하면 계속 이용할 수 있어요.'},{key:'ai-photo:guest-total',max:GUEST_DAILY_TOTAL,seconds:DAY,code:'GUEST_DAILY_CLOSED',message:'오늘 비회원 체험이 마감됐어요. 회원가입 후 이용해 주세요.'}];}
+ private guestKeys(sub:string,guest:{ipHash:string},epoch:number,limit:number,arcadeNetworkReward=0,dailyCap=GUEST_DAILY_TOTAL){return[{key:guestQuotaKey('ai-photo:guest:',sub,epoch),max:limit,seconds:DAY,code:'GUEST_AI_LIMIT',message:'선택한 생성 방식에 필요한 체험 잔여 횟수가 부족해요. 다른 방식을 선택하거나 회원가입 후 이용해 주세요.'},{key:guestQuotaKey('ai-photo:guest-ip:',guest.ipHash,epoch),max:GUEST_IP_DAILY+arcadeNetworkReward,seconds:DAY,code:'GUEST_IP_LIMIT',message:'이 네트워크에서는 오늘 체험 횟수를 모두 썼어요. 회원가입하면 계속 이용할 수 있어요.'},{key:'ai-photo:guest-total',max:dailyCap,seconds:DAY,code:'GUEST_DAILY_CLOSED',message:'오늘 비회원 체험이 마감됐어요. 회원가입 후 이용해 주세요.'}];}
  private bucket(key:string,seconds:number){return digest(`${key}:${Math.floor(Date.now()/(seconds*1000))}`);}
  private async usedIn(key:string,seconds:number){const row=await this.service.db.authRateBucket.findUnique({where:{id:this.bucket(key,seconds)}});return row?.count??0;}
  async guestQuota(id:string){
@@ -174,7 +174,7 @@ export class AiPhotoService{
   await this.operations.record('ai-photo.succeeded',{actor:guest||sub.startsWith('guest:')?'guest':'member',mode:diagnosticId(input?.mode)||'general',style:diagnosticId(input?.style)||'photo',kinds:kinds.join(','),...(trace.costumeIds?.length?{costumeIds:trace.costumeIds.join(',')}:{}),presets:presets||'없음',references:trace.referenceImages??0,durationMs:Date.now()-started,...(trace.estimatedMilliUsd?{estimatedUsd:(trace.estimatedMilliUsd/1000).toFixed(3)}:{})});
  }catch{this.logger.warn({event:'ai-photo.success_alert_failed',requestId:trace.requestId});}}
  // Telegram: every 50 guest generations a day and when the daily cap closes (operations alert queue, one message per milestone).
- private async guestUsageAlert(closed=false){try{const used=await this.usedIn('ai-photo:guest-total',DAY);if(closed)await this.operations.record('guest.ai_closed',{used:Math.min(used,GUEST_DAILY_TOTAL),limit:GUEST_DAILY_TOTAL},`guest-ai-closed:${this.window()}`);else if(used>0&&(used%50===0||used===GUEST_DAILY_TOTAL))await this.operations.record('guest.ai_usage',{used,limit:GUEST_DAILY_TOTAL},`guest-ai:${this.window()}:${used}`);}catch{}}
+ private async guestUsageAlert(closed=false){try{const limit=await guestDailyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total',DAY);if(closed)await this.operations.record('guest.ai_closed',{used,limit},`guest-ai-closed:${this.window()}`);else if(used>0&&(used%50===0||used===limit))await this.operations.record('guest.ai_usage',{used,limit},`guest-ai:${this.window()}:${used}`);}catch{}}
  costDay(){return kstDay();}
  /** 2026-11-18 user decision: counts every Seedream request against the KST-day cap (900) and estimated spend; alerts once per day. */
  private async providerCall(inputImages:number,model:SeedreamModel,outputPixels:number){
@@ -618,7 +618,7 @@ export class AiPhotoService{
   const {selectedUnits=1,requestId}=aiFailureTrace.getStore();
   let usage:Awaited<ReturnType<typeof reserveMemberUsage>>;
   if(guest){
-   try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true)));}
+   try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true),await guestDailyCap(this.service.db)));}
    catch(error){if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED'){
     await this.guestUsageAlert(true);
     if(await offerClosureBonus(this.service.db,sub))reject(429,'GUEST_CLOSURE_SIGNUP_BONUS','오늘 비회원 체험이 마감됐어요. 회원가입하면 AI 이용권 3장을 더 드려요.');

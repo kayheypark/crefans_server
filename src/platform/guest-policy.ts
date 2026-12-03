@@ -8,6 +8,14 @@ import {createHash,createHmac} from 'node:crypto';
 // - Signing in (or signing up) on the same browser moves the guest posts and photos to that account.
 // - AI credits: three per visitor plus a one-time publishing reward. Network and service caps count requests.
 export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=1,GUEST_SHARE_REWARD=1,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
+export const GUEST_CAP_KEY='ai_photo_guest_daily_cap';
+export function validGuestCap(value:unknown):value is number {
+ return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=2147483647;
+}
+export async function guestDailyCap(db:any):Promise<number>{
+ const row=await db.platformSetting.findUnique({where:{key:GUEST_CAP_KEY}});
+ return validGuestCap(row?.value?.limit)?row.value.limit:GUEST_DAILY_TOTAL;
+}
 export const GUEST_CONSENT_VERSION='2026-11-26.guest.6';
 export const GUEST_REPLAY_CONSENT_VERSION='2026-11-19.replay.1';
 export const isGuestId=(id?:string|null)=>typeof id==='string'&&id.startsWith(GUEST_PREFIX);
