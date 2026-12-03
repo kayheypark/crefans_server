@@ -33,6 +33,7 @@ test('loss guard: products under 98원 per generation cannot be saved; kinds are
 test('first month is charged on activation and grants that month only; renewal charges the same day next month without carry-over',async()=>{
  const started=await subs.start(creator,{productId:plan.id,version:plan.version,termsVersion:AI_SHOP_TERMS});
  const active=await subs.activate(started.id,'enc-billkey','신한 **** 1234');
+ const firstCharge=await db.aiSubscriptionCharge.findFirstOrThrow({where:{subscription_id:started.id,status:'paid'}});assert.equal(await db.platformOperationalEvent.count({where:{dedupe_key:'ai_subscription.paid:'+firstCharge.order_id}}),1);
  assert.equal(active.status,'active');assert.equal(charges.length,1);assert.equal(charges[0].amount,9900);assert.equal(charges[0].billingKey,'enc-billkey');
  assert.equal(await paidPhotoCount(db,creator),66);
  const row=await db.aiSubscription.findUniqueOrThrow({where:{id:started.id}});assert.equal(row.next_charge_at.getTime(),row.current_period_end.getTime());

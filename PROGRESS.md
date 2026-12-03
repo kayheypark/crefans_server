@@ -4179,3 +4179,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 2026-12-03 GET /admin/daily-signups, overview.view. members.created_at 기준 KST로 그룹 집계, 가입 후 탈퇴 포함·새 계정 재가입 별도, 일자 0 채움. 테이블 추가 없음. tsc --noEmit --incremental false, /tmp/cf-signup-query-verify.cjs 개발 DB 읽기전용 7·30·90일 행별 Prisma count 대조, 윤일·빈 기간·무효 기간 및 미래 거절 통과(exit 0). 운영 배포 전.
 2026-12-03 KST 운영 daily-signups-r3-1203. API d234607, admin cdfb7a8 배포 exit 0. 초기 OpenAPI 계약 누락으로 일시 502·롤백 후 수정, 배포 이미지에서 buildPlatformOpenApi 검사 통과. 최종 운영 DB 7/30/90일 총합과 오늘 count 독립 대조 통과. 비인증 HTTP 401, 운영 대시보드 CSS 확인. 로그인된 운영자 화면 육안검사는 미실행.
 2026-12-03 텔레그램 기존 이벤트 제목에서 가입 🎉 및 결제 💳 표시. 기존 멤버십·콩·무통장 및 결제 예외 알림 라벨만 변경. tsc --noEmit --incremental false, 실제 operationsAlertText 6종 비교(일반 공유 대조 포함), git diff --check 종료 0. 실발송·운영 배포 전.
+2026-12-03 AI 이용권 결제 알림. 결제·지급 트랜잭션 내 shop.order_paid(카드/입금 확인), ai_subscription.paid(회차별) 이벤트 생성. 주문 ID 중복 방지, 상품명과 금액, 접속 IP 미전송. devbox 격리 MySQL 8 + 결제 대역, 상점 및 구독 16/16, 무통장 8/8 통과. 운영 배포 대기.
