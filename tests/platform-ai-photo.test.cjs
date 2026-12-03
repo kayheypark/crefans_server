@@ -846,15 +846,18 @@ test('2026-11-18: estimated cost alerts fire once when crossing $30 and once whe
  const {digest}=require('../dist/src/auth/local/credentials'),{estimateMilliUsd}=require('../dist/src/platform/ai-photo-cost'),prev=photos.costDay,record=photos.operations.record,day='cost-'+tag,cost=digest(`ai-photo:provider-cost-milli:${day}`),seen=[];
  const user=await makeCreator('aicost_'+tag),id=await media(user),set=value=>db.authRateBucket.update({where:{id:cost},data:{count:value}}),alerts=()=>seen.filter(t=>t.startsWith('ai-photo.cost'));
  try{photos.costDay=()=>day;photos.operations.record=function(type,...rest){seen.push(type);return record.call(this,type,...rest);};
-  assert.equal(estimateMilliUsd(1),28,'one input $0.008 + one output $0.020');
-  reset();await photos.edit(user,base({sourceId:id}));assert.equal((await db.authRateBucket.findUnique({where:{id:cost}})).count,28);assert.deepEqual(alerts(),[]);
-  await set(30000-29);reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),[],'below $30 no alert');
+  const standard='dola-seedream-5-5-261028';
+  for(const [pixels,expected] of [[2601123,28],[2601124,43],[4624220,43],[4624221,87],[1728*3072,87]]){
+   assert.equal(estimateMilliUsd(1,standard,pixels),expected);
+  }
+  reset();await photos.edit(user,base({sourceId:id}));assert.equal((await db.authRateBucket.findUnique({where:{id:cost}})).count,87);assert.deepEqual(alerts(),[]);
+  await set(30000-88);reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),[],'below $30 no alert');
   reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),['ai-photo.cost_warning']);
   reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),['ai-photo.cost_warning'],'not repeated above $30');
   await set(60000-1);reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),['ai-photo.cost_warning','ai-photo.cost_critical']);
   reset();await photos.edit(user,base({sourceId:id}));assert.deepEqual(alerts(),['ai-photo.cost_warning','ai-photo.cost_critical'],'not repeated above $60');
   const warn=await db.platformOperationalEvent.findMany({where:{dedupe_key:`ai-photo.cost_warning:${day}`}}),crit=await db.platformOperationalEvent.findMany({where:{dedupe_key:`ai-photo.cost_critical:${day}`}});
-  assert.equal(warn.length,1);assert.equal(crit.length,1);assert.deepEqual([warn[0].data.thresholdUsd,crit[0].data.thresholdUsd,crit[0].data.estimatedUsd],[30,60,'60.03']);assert.equal(warn[0].ip,null);
+  assert.equal(warn.length,1);assert.equal(crit.length,1);assert.deepEqual([warn[0].data.thresholdUsd,crit[0].data.thresholdUsd,crit[0].data.estimatedUsd],[30,60,'60.09']);assert.equal(warn[0].ip,null);
  }finally{photos.costDay=prev;photos.operations.record=record;}
 });
 
@@ -875,8 +878,8 @@ test('Flash configuration reaches generation, saved media and the estimated budg
  assert.equal(sent.model,flash);assert.equal(sent.image.length,2);
  assert.equal((await db.media.findUniqueOrThrow({where:{id:result.images[0].id}})).metadata.aiModel,flash);
  assert.equal((await db.authRateBucket.findUniqueOrThrow({where:{id:digest('ai-photo:provider-cost-milli:'+dayKey)}})).count,18);
- assert.equal(estimateMilliUsd(1,flash),18);
- assert.equal(estimateMilliUsd(10,flash),18);
+ assert.equal(estimateMilliUsd(1,flash,2048*2048),18);
+ assert.equal(estimateMilliUsd(10,flash,2048*2048),18);
 });
 
 
@@ -889,18 +892,18 @@ test('generationMethod selects the server model, usage and actual budget for bot
  t.after(async()=>{photos.fetcher=stub;photos.costDay=previousDay;await db.media.deleteMany({where:{user_sub:visitor}});});
  const methods=[
   ['fast','dola-seedream-5-0-flash-260915',0.5,18],
-  ['standard','dola-seedream-5-5-261028',1,36],
+  ['standard','dola-seedream-5-5-261028',1,95],
   ['precise','dola-seedream-5-0-pro-260628',2,48]
  ];
  const legacyDefault=photos.settings.model;
  assert.deepEqual(resolveAiPhotoMethod(undefined,legacyDefault),{model:legacyDefault,units:1});
- assert.equal(estimateMilliUsd(1,methods[2][1]),45);
- assert.equal(estimateMilliUsd(10,methods[2][1]),72);
+ assert.equal(estimateMilliUsd(1,methods[2][1],2048*2048),45);
+ assert.equal(estimateMilliUsd(10,methods[2][1],2048*2048),72);
  let spent=0;
  for(const [owner,guest] of [[user,undefined],[visitor,{ipHash:'method-'+tag}]]){
   const id=await media(owner);
   if(guest)await require('../dist/src/platform/guest-policy').grantGuestPostReward(db,owner);
-  let remaining=guest?6:10;
+  let remaining=guest?4:10;
   reset();
   for(const invalid of ['',[],null,'constructor',methods[2][1]]){
    await assert.rejects(photos.edit(owner,base({sourceId:id,generationMethod:invalid}),undefined,guest),code('INVALID_GENERATION_METHOD'));

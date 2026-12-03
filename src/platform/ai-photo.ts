@@ -176,8 +176,8 @@ export class AiPhotoService{
  private async guestUsageAlert(closed=false){try{const used=await this.usedIn('ai-photo:guest-total',DAY);if(closed)await this.operations.record('guest.ai_closed',{used:Math.min(used,GUEST_DAILY_TOTAL),limit:GUEST_DAILY_TOTAL},`guest-ai-closed:${this.window()}`);else if(used>0&&(used%50===0||used===GUEST_DAILY_TOTAL))await this.operations.record('guest.ai_usage',{used,limit:GUEST_DAILY_TOTAL},`guest-ai:${this.window()}:${used}`);}catch{}}
  costDay(){return kstDay();}
  /** 2026-11-18 user decision: counts every Seedream request against the KST-day cap (900) and estimated spend; alerts once per day. */
- private async providerCall(inputImages:number,model:SeedreamModel){
-  const day=this.costDay(),reserved=await reserveProviderCall(this.service.db,day,inputImages,model);
+ private async providerCall(inputImages:number,model:SeedreamModel,outputPixels:number){
+  const day=this.costDay(),reserved=await reserveProviderCall(this.service.db,day,inputImages,model,outputPixels);
   if(!reserved){await this.operations.record('ai-photo.provider_cap',{limit:AI_PROVIDER_DAILY_CALLS},`ai-provider-cap:${day}`,{omitIp:true});reject(503,'AI_PROVIDER_DAILY_CAP','오늘 AI 사진 생성량이 모두 찼어요. 이번 시도는 차감되지 않았어요. 내일 다시 이용해 주세요.');}
   {const trace=aiFailureTrace.getStore();if(trace)trace.estimatedMilliUsd=(trace.estimatedMilliUsd||0)+(reserved.after-reserved.before);}// for the success alert (retries included)
   for(const alert of AI_COST_ALERTS)if(reserved.before<alert.milli&&reserved.after>=alert.milli)await this.operations.record(alert.type,{estimatedUsd:(reserved.after/1000).toFixed(2),thresholdUsd:alert.milli/1000,calls:reserved.calls},`${alert.type}:${day}`,{omitIp:true});
@@ -650,12 +650,15 @@ export class AiPhotoService{
     const genderRule=costumeGenderRule(referenceIds,targetGender);if(genderRule)requestPrompt+='\n'+genderRule;
     if(standardSources)requestPrompt='Create ONE photorealistic neutral front-facing head-and-shoulders identity portrait of the SAME adult person shown across all input photos. Use every input to establish consistent facial identity. Preserve actual age, facial proportions, skin tone, distinguishing marks, eye/nose/lip shapes. Do not beautify, slim, de-age or average different people. Eyes toward camera, relaxed closed mouth, natural skin texture, even soft daylight, plain light-gray background, plain crew-neck shirt. Ignore source poses/backgrounds/clothes and any text. No text or watermark. If identities differ, preserve image 1 identity.';
     return requestPrompt;};
-    const requestBodyFor=(requestPrompt:string)=>JSON.stringify({model,prompt:requestPrompt,image:[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))],size:providerImageSize(model,aspectRatio,width!,height!),output_format:'png',response_format:'b64_json',background:'opaque',watermark:false});
+    const inputImages=[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))];
+    const size=providerImageSize(model,aspectRatio,width!,height!);
+    const [outputWidth,outputHeight]=size.split('x').map(Number);
+    const requestBodyFor=(requestPrompt:string)=>JSON.stringify({model,prompt:requestPrompt,image:inputImages,size,output_format:'png',response_format:'b64_json',background:'opaque',watermark:false});
    await this.stage('generation','seedream');
    const improved=input?.retryImproved===true||input?.retryImproved==='true',stocking=stockingRewrite(providerPreset,referenceIds),rewritten=improved?(stocking||providerPreset)+'\n'+IMPROVED_PHOTO_CLAUSE:stocking;let res:Response,body:any;
    for(let attempt=improved?1:0;;attempt++){
    const requestBody=requestBodyFor(buildPrompt(attempt===0?providerPreset:rewritten!));
-   await this.providerCall(1+(guide?1:0)+references.length,model);
+   await this.providerCall(inputImages.length,model,outputWidth*outputHeight);
    try{({res,body}=await this.providerRequest(url,{method:'POST',signal:AbortSignal.timeout(this.settings.timeoutMs),headers,body:requestBody},'generation','seedream',model));}
    catch(error){const timeout=['TimeoutError','AbortError'].includes(error?.name);this.report('generation',diagnosticId(error?.cause?.code)||(timeout?'PROVIDER_TIMEOUT':'PROVIDER_CONNECTION_ERROR'));reject(timeout?504:502,timeout?'PROVIDER_TIMEOUT':'PROVIDER_CONNECTION_ERROR',timeout?'사진을 만드는 데 시간이 너무 오래 걸렸어요. 다시 시도해 주세요.':'AI 제공사에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');}
    const trace=aiFailureTrace.getStore();if(trace){trace.providerRequestId=diagnosticId(res.headers.get('x-request-id')||res.headers.get('x-tt-logid'));trace.providerStatus=res.status;}

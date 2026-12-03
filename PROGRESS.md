@@ -4228,3 +4228,5 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 2026-12-03 KCP 가입 전환 변경 a978d51 반영. 개발 테스트 및 운영 검증 상태는 KCP 전환 기록 참고.
 
 2026-12-03 가입 인증 복귀 수정. 올바른 state와 미사용 signup proof에만 검증 이름 및 휴대폰 번호를 반환. 가입 소비 후 번호 비노출 테스트 추가.
+
+2026-12-03 Seedream 5.5 비용 알림: 실제 공급사 요청 이미지 배열 길이와 출력 크기로 매 호출 예약. 입력 1장 1728×3072는 87 milli-USD. BytePlus 공개 요금 https://docs.byteplus.com/en/docs/modelark/model-pricing 대조. 이전 집계는 당시 추정값. 운영 청구서 대조는 별도.
