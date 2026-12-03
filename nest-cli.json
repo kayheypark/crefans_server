@@ -6,6 +6,10 @@
     "deleteOutDir": true,
     "assets": [
       {
+        "include": "platform/face-detector/*",
+        "outDir": "dist/src"
+      },
+      {
         "include": "platform/ai-photo-costumes/*.webp",
         "outDir": "dist/src"
       },
