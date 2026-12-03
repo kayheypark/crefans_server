@@ -39,7 +39,8 @@ export class InicisBillingProvider implements AiBillingProvider{
   const body=await this.post('/api/v1/billing',{type:f.type,paymethod:f.paymethod,timestamp:ts,clientIp:f.clientIp,mid:f.mid,url:s.siteUrl,moid:f.moid,goodName:input.goodName,buyerName:input.buyerName,buyerEmail:input.buyerEmail||'',price:String(f.price),billKey:f.billKey,authentification:'00',hashData:billingHash(s.apiKey,f)});
   if(body.resultCode!=='00'||!body.tid)reject(402,`INICIS_${String(body.resultCode||'FAILED').slice(0,40)}`,'카드 결제가 승인되지 않았어요.');
   if(Number(body.price)!==input.amount)reject(502,'BILLING_UNCERTAIN','결제 금액을 확인해야 해요.');
-  const d=String(body.payDate||''),t=String(body.payTime||'');const paidAt=/^\d{8}$/.test(d)&&/^\d{6}$/.test(t)?new Date(`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}T${t.slice(0,2)}:${t.slice(2,4)}:${t.slice(4,6)}+09:00`):new Date();
+  const d=String(body.payDate||''),t=String(body.payTime||'');const paidAt=/^\d{8}$/.test(d)&&/^\d{6}$/.test(t)?new Date(`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6,8)}T${t.slice(0,2)}:${t.slice(2,4)}:${t.slice(4,6)}+09:00`):null;
+  if(!paidAt||timestamp(paidAt)!==d+t)reject(502,'BILLING_UNCERTAIN','결제 승인 일시를 확인해야 해요.');
   return{tid:String(body.tid),paidAt};}
  async cancel(input:{tid:string;amount:number;remainingAmount:number;reason:string}){const s=this.settings(),ts=timestamp(),partial=input.remainingAmount>0;
   const f={type:partial?'PartialRefund':'Refund',paymethod:'Card',timestamp:ts,clientIp:s.serverIp,mid:s.mid,tid:input.tid,...(partial?{price:input.amount,confirmPrice:input.remainingAmount}:{})};

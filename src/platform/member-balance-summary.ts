@@ -9,7 +9,8 @@ const usageId=(id:string,now:Date)=>digest(`ai-photo:creator-day:${id}:${dayOf(n
 
 function remaining(expiries:unknown,now:Date){
  if(!Array.isArray(expiries))return 0;
- return expiries.reduce((total,[expiry,amount])=>expiry===null||expiry>now.getTime()?total+amount:total,0);
+ const at=now.getTime();
+ return expiries.reduce((total,[expiry,amount,start])=>(start==null||start<=at)&&(expiry===null||expiry>at)?total+amount:total,0);
 }
 
 // Update only the affected fields, so two independent ledgers cannot overwrite each other.
@@ -21,8 +22,13 @@ export async function refreshMemberBalance(tx:Prisma.TransactionClient,id:string
   update.bean_expiries=lots.map(lot=>[lot.expires_at?.getTime()??null,lot._sum.available??0]);
  }
  if(sources.includes('paid')){
-  const orders=await tx.aiShopOrder.groupBy({by:['expires_at'],where:{creator_id:id,status:'paid',remaining:{gt:0},expires_at:{gt:now}},_sum:{remaining:true}});
-  update.paid_expiries=orders.map(order=>[order.expires_at?.getTime()??null,order._sum.remaining??0]);
+  const orders=await tx.aiShopOrder.findMany({where:{creator_id:id,status:'paid',remaining:{gt:0},expires_at:{gt:now}},select:{request_key:true,paid_at:true,expires_at:true,remaining:true}});
+  // Existing pairs remain readable. Subscription triples also cross their start boundary without a cache refresh.
+  update.paid_expiries=orders.flatMap(order=>{
+   const lot=[order.expires_at!.getTime(),order.remaining];
+   if(!order.request_key.startsWith('aisub_'))return [lot];
+   return order.paid_at?[[...lot,order.paid_at.getTime()]]:[];
+  });
  }
  if(sources.includes('rewards')){
   update.reward_remaining=(await tx.aiHeartWallet.findUnique({where:{user_id:id},select:{credits:true}}))?.credits??0;
