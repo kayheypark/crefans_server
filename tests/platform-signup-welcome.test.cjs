@@ -78,3 +78,20 @@ test('delivery sends once, a mail failure never fails signup and retries are bou
  await worker(settings({WELCOME_MAIL_ENABLED:'false'})).deliver();
  assert.equal((await db.memberNotice.findUniqueOrThrow({where:{dedupe_key:welcomeKey(lm.id)}})).outcome,'disabled');assert.equal(sent.length,before);
 });
+test('signup saves only the selected generated photo owned by the guest cookie',async t=>{
+ const {randomBytes}=require('node:crypto'),{guestIdFromToken}=require('../dist/src/platform/guest-policy');
+ const {listPhotoLibrary}=require('../dist/src/platform/ai-photo-library');
+ const {auth,controller}=setup(),token=randomBytes(32).toString('base64url'),guest=guestIdFromToken(token),req={cookies:{cf_guest:token}};
+ const ids=[randomUUID(),randomUUID()];
+ t.after(async()=>{await db.media.deleteMany({where:{id:{in:ids}}});await db.platformOperationalEvent.deleteMany({where:{dedupe_key:'library-upload:'+ids[0]}});});
+ for(const id of ids)await db.media.create({data:{id,user_sub:guest,type:'IMAGE',original_name:'trial.webp',file_name:id,file_size:1,mime_type:'image/webp',original_url:'/api/v1/media/'+id+'/file',s3_upload_key:'local/'+id,processing_status:'COMPLETED',metadata:{aiGenerated:true}}});
+ const signup=async cookie=>{const data=await input(auth);const responseData=await controller.signup({...data,saveGuestPhotoId:ids[0],guestId:guest},response(),cookie);return [responseData,await memberOf(data.email)];};
+ for(const cookies of [{},{cf_guest:randomBytes(32).toString('base64url')}]){
+  const [result,member]=await signup({cookies});assert.equal(result.photoSaved,false);assert.equal((await listPhotoLibrary(db,member.id,{})).total,0);
+ }
+ const [result,member]=await signup(req);assert.equal(result.photoSaved,true);
+ assert.deepEqual((await listPhotoLibrary(db,member.id,{})).items.map(item=>item.id),[ids[0]]);
+ assert.equal((await db.media.findUniqueOrThrow({where:{id:ids[1]}})).user_sub,guest);
+ const [repeat]=await signup(req);assert.equal(repeat.photoSaved,false);
+ assert.equal(await db.platformOperationalEvent.count({where:{dedupe_key:'library-upload:'+ids[0]}}),1);
+});

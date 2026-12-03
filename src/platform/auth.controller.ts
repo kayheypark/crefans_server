@@ -4,6 +4,7 @@ import {ConfigService} from '@nestjs/config';
 import {PlatformAuthService} from './auth.service';
 import {LocalMemberService} from '../auth/local/local-member.service';
 import {setAuthCookies,clearAuthCookies} from '../auth/utils/cookie.util';
+import {guestFromRequest} from './guest-policy';
 @Controller('auth')
 export class PlatformAuthController {
  constructor(private auth:PlatformAuthService,private local:LocalMemberService,private config:ConfigService){}
@@ -14,7 +15,7 @@ export class PlatformAuthController {
  @Post('identity') identity(){return this.auth.identity();}
  // 2026-11-18 user decision: a finished signup signs the new member in through the same login path (session row, HttpOnly
  // cookies, audit, Origin guard). If that sign-in fails the account still exists and autoLogin=false sends them to the login form.
- @Post('signup') async signup(@Body() body:any,@Res({passthrough:true}) res:Response){const result=await this.auth.signup(body);
+ @Post('signup') async signup(@Body() body:any,@Res({passthrough:true}) res:Response,@Req() req?:any){const result=await this.auth.signup(body,guestFromRequest(req));
   try{const tokens=await this.auth.login({email:body.email,password:body.password});setAuthCookies(res,tokens,this.config);return{...result,autoLogin:true};}catch{return{...result,autoLogin:false};}}
  @Post('login') async login(@Body() body:any,@Res({passthrough:true}) res:Response){const tokens=await this.auth.login(body);setAuthCookies(res,tokens,this.config);return{message:'로그인했습니다.'};}
  @Post('logout') async logout(@Req() req:any,@Res({passthrough:true}) res:Response){await this.auth.logout(req.cookies?.access_token,req.cookies?.refresh_token);clearAuthCookies(res,this.config);return{message:'로그아웃했습니다.'};}

@@ -1,3 +1,4 @@
+import {saveGuestSignupPhoto} from './ai-photo-library';
 import {lockHandlePolicy,availableSignupHandle} from './handles';
 import {ensureBeanWallet} from './bean-ledger';
 import {recordMarketingChoice} from './marketing.service';
@@ -77,7 +78,7 @@ export class PlatformAuthService {
  async signupPhoneStart(input:any){return this.signupPhones().signupStart(this.email(input?.email),input);}
  async signupPhoneConfirm(input:any){return this.signupPhones().signupConfirm(this.email(input?.email),input);}
  async identity(){reject(503,'PASS_NOT_CONFIGURED','PASS 본인인증 공급자 설정이 필요합니다.');}
- async signup(input:any){const email=this.email(input.email),nickname=text(input.nickname,40);
+ async signup(input:any,guestId?:string){const email=this.email(input.email),nickname=text(input.nickname,40);
    const name=input.name===undefined?'':text(input.name,80);
    if(input.terms!==true||input.privacy!==true)reject(400,'INVALID_INPUT','비밀번호와 필수 동의를 확인해주세요.');const password=assertNewPassword(input.password);
    const policy=signupPolicy(this.config),referred=await this.assertInvitedOrReferred(email,input.referralCode);
@@ -87,7 +88,7 @@ export class PlatformAuthService {
    if(policy.kcpIdentityRequired&&!input.identityProof)reject(403,'IDENTITY_VERIFICATION_REQUIRED','휴대폰 본인인증을 진행해 주세요.');
    if(policy.phoneRequired&&(typeof input.phone!=='string'||typeof input.phoneProof!=='string'))reject(403,'PHONE_VERIFICATION_REQUIRED','휴대폰 번호 확인이 필요해요.');
    const password_hash=await hashPassword(password);
-   let memberId='';
+   let memberId='',photoSaved=false;
    await this.db.$transaction(async tx=>{
      await lockHandlePolicy(tx);const challenge=await tx.signupChallenge.findUnique({where:{email}});
      if(!challenge?.verified_at||challenge.expires_at<=new Date()||challenge.proof_hash!==digest(text(input.emailProof,100)))reject(403,'EMAIL_VERIFICATION_REQUIRED','이메일 인증이 필요합니다.');
@@ -125,6 +126,7 @@ export class PlatformAuthService {
      await recordMemberEntrySource(tx,member.id,input.source);
      await tx.accountPreference.create({data:{member_id:member.id,marketing_alert:false}});
      await tx.memberConsent.createMany({data:consents.filter(c=>c.kind!=='marketing').map(c=>({...c,member_id:member.id}))});if(input.marketing===true)await recordMarketingChoice(tx,member.id,true,'signup',this.legal.signup().documents.marketing,new Date(),marketingRewardOn(this.config));await tx.signupChallenge.delete({where:{email}});await enqueueOperation(tx,'member.signup',{memberId:member.id},`member.signup:${member.id}`);
+     if(input.saveGuestPhotoId && guestId)photoSaved=await saveGuestSignupPhoto(tx,member.id,guestId,input.saveGuestPhotoId);
      // 2026-11-18: informational welcome mail, queued once per member and sent later by the member-notices job.
      if(welcomeMailEnabled(this.config))await enqueueWelcome(tx,member.id);
    }).catch((error:any)=>{
@@ -134,7 +136,7 @@ export class PlatformAuthService {
    });await recordFunnelStep(this.db,'signup_completed');
    // 2026-11-21 user request: X Conversion API sign-up (hashed email only; skipped without X_PIXEL_TOKEN).
    void sendXConversion({eventId:X_EVENT_SIGNUP,conversionId:'signup-'+memberId,email,eventSourceUrl:'https://crefans.com/signup'});
-   return{message:'회원가입이 완료되었습니다.'};
+   return{message:'회원가입이 완료되었습니다.',...(input.saveGuestPhotoId?{photoSaved}:{})};
  }
  async logout(access?:string,refresh?:string){if(access){try{actorContext(await this.local.validateToken(access));}catch{}}if(access)await this.local.signOut(access);if(refresh){const session=await this.db.memberSession.findUnique({where:{refresh_hash:digest(refresh)}});if(session)await this.db.memberSession.deleteMany({where:{member_id:session.member_id}});}await observeAudit(this.db,{category:'auth',action:'auth.logout',data:{outcome:'completed'}});return{message:'로그아웃했습니다.'};}
  async login(input:any){try{const tokens=await this.local.signIn(this.email(input.email),signInPassword(input.password),async()=>null,async()=>null,async()=>null);actorContext(await this.local.validateToken(tokens.accessToken));await observeAudit(this.db,{category:'auth',action:'auth.login',data:{outcome:'success'}});return tokens;}catch(error){await observeAudit(this.db,{category:'auth',action:'auth.login',level:'warning',data:{outcome:'failure',...safeError(error)}});throw error;}}
