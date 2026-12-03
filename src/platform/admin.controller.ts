@@ -34,7 +34,7 @@ import {PlatformService} from './service';
 import {policyView,updateFinancialPolicy} from './financial-policy';
 import {dateOnly,reject,text} from './http';
 import {enqueueOperation} from './operations-events';
-import {adminDashboard} from './admin-dashboard';
+import {adminDashboard,dailySignups} from './admin-dashboard';
 import {adminReferralLink,adminReferrals,updateReferralSettings} from './admin-referrals';
 import {revokeReferralReward} from './referrals';
 import {adminRevenue,adminOverview,adminMembers,adminPosts,adminPayments,adminWithdrawals} from './admin-console';
@@ -86,6 +86,7 @@ export class PlatformAdminController{
  @Put('operators/:id') @Permit('super') updateOperator(@Param('id') id:string,@Body() body:any,@Req() req:any){return updateOperator(this.service.db,req.admin,id,body);}
  @Post('operators/:id/password-reset') @Permit('super') resetOperator(@Param('id') id:string,@Req() req:any){return resetOperatorPassword(this.service.db,req.admin,id);}
  @Delete('operators/:id') @Permit('super') deactivateOperator(@Param('id') id:string,@Req() req:any){return updateOperator(this.service.db,req.admin,id,{isActive:false});}
+ @Get('daily-signups') @Permit(['overview','view']) dailySignups(@Query() query:any){return dailySignups(this.service.db,query);}
  @Get('dashboard') @Permit(['overview','view']) dashboard(@Query() query:any,@Req() req:any){return adminDashboard(this.service.db,req.admin,query);}
  @Get('overview') @Permit(['overview','view']) overview(){return adminOverview(this.service.db);}
  @Get('funnel-stats') @Permit(['overview','view']) funnel(){return funnelStats(this.service.db);}
