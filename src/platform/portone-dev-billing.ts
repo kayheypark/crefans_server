@@ -44,7 +44,7 @@ export async function lookupBillingPayment(config:ConfigService,id:string,amount
      p.amount?.total!==amount||p.method?.type!=='PaymentMethodCard'||!Number.isSafeInteger(p.amount.cancelled)||
      p.amount.cancelled<0||p.amount.cancelled>amount)reject(503,'PAYMENT_UNCERTAIN','결제 정보가 일치하지 않습니다.');
   const status=({PAID:'DONE',FAILED:'ABORTED',CANCELLED:'CANCELED',PARTIAL_CANCELLED:'PARTIAL_CANCELED'} as Record<string,string>)[p.status];
-  return {status,orderId:id,paymentKey:billingPrefix+id,totalAmount:amount,balanceAmount:amount-p.amount.cancelled,method:'카드'};
+  return {status,approvedAt:p.paidAt,orderId:id,paymentKey:billingPrefix+id,totalAmount:amount,balanceAmount:amount-p.amount.cancelled,method:'카드'};
 }
 
 export async function chargeBilling(config:ConfigService,key:string,customer:string,id:string,order:any) {

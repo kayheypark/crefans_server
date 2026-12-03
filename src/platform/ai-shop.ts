@@ -13,16 +13,24 @@ import {reject,text} from './http';
 import {sendXConversion,X_EVENT_PURCHASE} from './x-conversions';
 // 2026-11-16: '횟수권' → 'AI 이용권' (shop name), so the purchase terms version moves.
 export const AI_SHOP_TERMS='2026-11-19.1';
-export const shopTerms='무료 횟수와 하트 보상 횟수를 먼저 사용하며, 부족한 만큼 AI 이용권을 사용합니다. 선택한 생성 방식에 따라 사진 1장에 이용권 0.5개, 1개 또는 2개가 필요합니다. 생성 실패 시 유료 횟수는 복구됩니다. 남은 이용권은 구매 당시 1개 단가에 비례해 환불하며 1원 미만은 버립니다. 생성 중에는 완료 후 환불할 수 있습니다. 유효기간은 결제 완료 시점부터 계산하며, 만료 후에는 생성에 사용할 수 없지만 미사용분 환불은 요청할 수 있습니다.';
+export const AI_SUBSCRIPTION_TERMS='2026-12-03.subscription.1';
+const usageTerms='무료 횟수와 하트 보상 횟수를 먼저 사용하며, 부족한 만큼 AI 이용권을 사용합니다. 선택한 생성 방식에 따라 사진 1장에 이용권 0.5개, 1개 또는 2개가 필요합니다. 생성 실패 시 유료 횟수는 복구됩니다. 남은 이용권은 구매 당시 1개 단가에 비례해 환불하며 1원 미만은 버립니다. 생성 중에는 완료 후 환불할 수 있습니다.';
+export const shopTerms=usageTerms+' 유효기간은 결제 완료 시점부터 계산하며, 만료 후에는 생성에 사용할 수 없지만 미사용분 환불은 요청할 수 있습니다.';
+export const subscriptionValidityLabel='결제 완료 시각부터 다음 정기결제 예정 시각 직전까지';
+export const subscriptionTerms=usageTerms+' 구독 회차 이용권은 '+subscriptionValidityLabel+' 사용할 수 있으며 이월되지 않습니다. 매달 최초 결제일과 같은 날에 갱신되며 해당 일이 없는 달은 말일에 갱신됩니다. 해지 예약 후에도 이미 결제한 회차가 끝날 때까지 사용할 수 있습니다. 현재 결제 회차의 미사용분은 환불을 요청할 수 있으며 환불이 완료되면 구독이 종료됩니다.';
 // 2026-11-16 loss guard (user decision): worst-case Seedream cost USD 0.059/photo × 1,450 KRW ≈ 86원, kept after VAT (÷1.1) and PG fee
 // (~3.5%) → at least 98원 per generation. Products below it cannot be saved (admin) or sold.
 export const AI_SHOP_MIN_UNIT_KRW=98;
-export const productView=(p:any)=>({portOneCard:portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:p.kind==='subscription'?'AI 이용권 구독형':'AI 이용권 횟수형',unitPrice:Math.floor(p.amount/p.quantity),name:p.name,description:p.description,amount:p.amount,quantity:p.quantity,validityDays:p.validity_days,benefit:`AI 사진 편집 이용권 ${p.quantity}개`,validityLabel:`구매 후 ${p.validity_days}일`,terms:shopTerms,termsVersion:AI_SHOP_TERMS,visible:p.visible,onSale:p.on_sale,version:p.version,deletedAt:p.deleted_at});
+export const productView=(p:any)=>({portOneCard:portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:p.kind==='subscription'?'AI 이용권 구독형':'AI 이용권 횟수형',unitPrice:Math.floor(p.amount/p.quantity),name:p.name,description:p.description,amount:p.amount,quantity:p.quantity,validityDays:p.validity_days,benefit:`AI 사진 편집 이용권 ${p.quantity}개`,validityLabel:p.kind==='subscription'?subscriptionValidityLabel:`구매 후 ${p.validity_days}일`,terms:p.kind==='subscription'?subscriptionTerms:shopTerms,termsVersion:p.kind==='subscription'?AI_SUBSCRIPTION_TERMS:AI_SHOP_TERMS,visible:p.visible,onSale:p.on_sale,version:p.version,deletedAt:p.deleted_at});
 export const orderView=(o:any)=>({id:o.id,subscription:String(o.request_key||'').startsWith('aisub_'),name:o.name,amount:o.amount,quantity:o.quantity,remaining:o.remaining,benefit:`AI 사진 편집 이용권 ${o.quantity}개`,status:o.status,method:o.environment==='bank'?'bank_transfer':'card',statusLabel:({pending:o.environment==='bank'?'입금 대기':'결제 대기',cancelled:'주문 취소',processing:'결제 확인 중',paid:'구매 완료',failed:'결제 실패',review:'운영 확인 필요',refunding:o.environment==='bank'?'환불 이체 대기':'환불 확인 중',refunded:'잔여 횟수 환불 완료'} as any)[o.status]||o.status,createdAt:o.created_at,paidAt:o.paid_at,expiresAt:o.expires_at,refundAmount:o.refund_amount,refundedAt:o.refunded_at,environment:o.environment});
-export async function paidPhotoCount(db:any,creator:string){const rows=await db.aiShopOrder.aggregate({where:{creator_id:creator,status:'paid',expires_at:{gt:new Date()}},_sum:{remaining:true}});return rows._sum.remaining||0;}
+function usablePaidOrders(creator:string,now=new Date()){
+ // Escape the literal underscore in Prisma's MySQL LIKE prefix. Historic one-off orders keep their original eligibility.
+ return {creator_id:creator,status:'paid',expires_at:{gt:now},OR:[{paid_at:{lte:now}},{NOT:{request_key:{startsWith:'aisub\\_'}}}]};
+}
+export async function paidPhotoCount(db:any,creator:string){const rows=await db.aiShopOrder.aggregate({where:usablePaidOrders(creator),_sum:{remaining:true}});return rows._sum.remaining||0;}
 // Caller holds the member row lock, shared with refunds and subscription cancellation.
 export async function reservePaidUnits(tx:any,creator:string,requestId:string,units:number,onInsufficient:()=>never){
- const orders=await tx.aiShopOrder.findMany({where:{creator_id:creator,status:'paid',remaining:{gt:0},expires_at:{gt:new Date()}},orderBy:[{expires_at:'asc'},{id:'asc'}],take:Math.ceil(units*2)});
+ const orders=await tx.aiShopOrder.findMany({where:{...usablePaidOrders(creator),remaining:{gt:0}},orderBy:[{expires_at:'asc'},{id:'asc'}],take:Math.ceil(units*2)});
  let needed=units;
  for(const order of orders){
   const debit=Math.min(needed,order.remaining);

@@ -7,7 +7,7 @@ test('development channel ownership, charge, lookup and partial refund',async t=
  const config={get:k=>({APP_ENV:'devbox',PORTONE_DEV_API_SECRET:'fixture'})[k]};
  const channel={type:'TEST',key:billingChannel,pgProvider:'INICIS_V2',pgMerchantId:'INIBillTst'};
  const key={status:'ISSUED',storeId:developmentStore,billingKey:'bk',issueId:'r',channels:[channel],customer:{id:'c'},methods:[{type:'BillingKeyPaymentMethodCard'}]};
- const p={status:'PAID',storeId:developmentStore,id:'cf-dev-order',channel,currency:'KRW',amount:{total:1000,cancelled:0},method:{type:'PaymentMethodCard'}};
+ const p={status:'PAID',paidAt:'2026-01-31T00:01:02.345+09:00',storeId:developmentStore,id:'cf-dev-order',channel,currency:'KRW',amount:{total:1000,cancelled:0},method:{type:'PaymentMethodCard'}};
  const id={id:'attempt',status:'VERIFIED',channel:{type:'TEST',key:identityTestChannel,pgProvider:'INICIS_UNIFIED'},verifiedCustomer:{ci:'fixture',name:'test',birthDate:'2000-01-01'}};
  let deletes=0;
  t.mock.method(global,'fetch',async(url,opts)=>{
@@ -24,7 +24,8 @@ test('development channel ownership, charge, lookup and partial refund',async t=
  id.channel.type='LIVE';await assert.rejects(lookupPortOneIdentity(config,'attempt'));
  assert.equal((await verifyBillingKey(config,'bk','c','r')).billingKey,'portone-dev:bk');
  await assert.rejects(verifyBillingKey(config,'bk','other','r'));await assert.rejects(verifyBillingKey(config,'bk','c','wrong'));
- assert.equal((await chargeBilling(config,'bk','c','order',{amount:1000,snapshot:{name:'test'}})).status,'DONE');
+ const paid=await chargeBilling(config,'bk','c','order',{amount:1000,snapshot:{name:'test'}});
+ assert.equal(paid.status,'DONE');assert.equal(paid.approvedAt,p.paidAt);
  await refundBillingPart(config,'order',1000,400,'test');assert.equal(p.amount.cancelled,400);
  await revokeBilling(config,'bk');assert.equal(deletes,1);
  channel.type='LIVE';await assert.rejects(verifyBillingKey(config,'bk','c','r'));await assert.rejects(revokeBilling(config,'bk'));assert.equal(deletes,1);
