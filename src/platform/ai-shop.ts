@@ -11,11 +11,11 @@ import {enqueueOperation} from './operations-events';
 import {appendAudit} from './audit';
 import {reject,text} from './http';
 import {sendXConversion,X_EVENT_PURCHASE} from './x-conversions';
-// 2026-11-16: '횟수권' → 'AI 이용권' (shop name), so the purchase terms version moves.
-export const AI_SHOP_TERMS='2026-11-19.1';
+export const AI_SHOP_PACK_MAX_DAYS=90;
+export const AI_SHOP_TERMS='2026-12-03.pack.1';
 export const AI_SUBSCRIPTION_TERMS='2026-12-03.subscription.1';
 const usageTerms='무료 횟수와 하트 보상 횟수를 먼저 사용하며, 부족한 만큼 AI 이용권을 사용합니다. 선택한 생성 방식에 따라 사진 1장에 이용권 0.5개, 1개 또는 2개가 필요합니다. 생성 실패 시 유료 횟수는 복구됩니다. 남은 이용권은 구매 당시 1개 단가에 비례해 환불하며 1원 미만은 버립니다. 생성 중에는 완료 후 환불할 수 있습니다.';
-export const shopTerms=usageTerms+' 유효기간은 결제 완료 시점부터 계산하며, 만료 후에는 생성에 사용할 수 없지만 미사용분 환불은 요청할 수 있습니다.';
+export const shopTerms=usageTerms+` 개별 구매 이용권은 결제 완료 시각부터 상품에 표시된 기간(최대 ${AI_SHOP_PACK_MAX_DAYS}일) 동안 사용할 수 있습니다. 만료 후에는 생성에 사용할 수 없지만 미사용분 환불은 요청할 수 있습니다.`;
 export const subscriptionValidityLabel='결제 완료 시각부터 다음 정기결제 예정 시각 직전까지';
 export const subscriptionTerms=usageTerms+' 구독 회차 이용권은 '+subscriptionValidityLabel+' 사용할 수 있으며 이월되지 않습니다. 매달 최초 결제일과 같은 날에 갱신되며 해당 일이 없는 달은 말일에 갱신됩니다. 해지 예약 후에도 이미 결제한 회차가 끝날 때까지 사용할 수 있습니다. 현재 결제 회차의 미사용분은 환불을 요청할 수 있으며 환불이 완료되면 구독이 종료됩니다.';
 // 2026-11-16 loss guard (user decision): worst-case Seedream cost USD 0.059/photo × 1,450 KRW ≈ 86원, kept after VAT (÷1.1) and PG fee
@@ -94,7 +94,34 @@ export class AiShopService{
  async publicCatalog(){return (await this.db.aiShopProduct.findMany({where:{deleted_at:null,visible:true},orderBy:{created_at:'desc'},take:100})).map(productView);}
  async orders(member:string){await this.service.member(member);return (await this.db.aiShopOrder.findMany({where:{creator_id:member},orderBy:{created_at:'desc'},take:100})).map(orderView);}
  async order(member:string,id:string){const o=await this.db.aiShopOrder.findFirst({where:{id,creator_id:member}});if(!o)reject(404,'SHOP_ORDER_NOT_FOUND','구매 내역을 찾을 수 없어요.');return o;}
- async create(member:string,input:any){await this.allowed(member);if(String(input?.requestId||'').startsWith('aisub_'))reject(400,'INVALID_REQUEST','주문 요청을 확인해 주세요.');if(input?.termsVersion!==AI_SHOP_TERMS)reject(400,'PAYMENT_TERMS_REQUIRED','구매 조건을 다시 확인해 주세요.');const key=text(input.requestId,100),byBank=input?.method==='bank_transfer',account=byBank?await this.transfers.requireOpen():null;return this.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;const old=await tx.aiShopOrder.findUnique({where:{request_key:key}});if(old){if(old.creator_id!==member||old.product_id!==input.productId)reject(409,'REQUEST_CONFLICT','다른 구매 요청입니다.');return orderView(old);}const p=await tx.aiShopProduct.findUnique({where:{id:String(input.productId)}});if(!p||p.deleted_at||!p.visible||!p.on_sale)reject(409,'PRODUCT_UNAVAILABLE','판매 중인 상품이 아닙니다.');if(p.kind==='subscription')reject(409,'SUBSCRIPTION_PRODUCT','구독형 상품은 구독 시작으로 신청해 주세요.');if(p.amount/p.quantity<AI_SHOP_MIN_UNIT_KRW)reject(409,'PRODUCT_UNAVAILABLE','판매 조건을 확인 중인 상품입니다.');if(p.version!==input.version)reject(409,'PRODUCT_CHANGED','상품 조건이 변경되었습니다. 다시 확인해 주세요.');if(await tx.aiShopOrder.count({where:{creator_id:member,status:{in:['pending','processing']}}})>=5)reject(429,'OPEN_ORDER_LIMIT','진행 중인 구매를 먼저 확인해 주세요.');const environment=byBank?'bank':portOneShopProduct(p)?'portone':this.environment();const o=await tx.aiShopOrder.create({data:{creator_id:member,product_id:p.id,request_key:key,name:p.name,amount:p.amount,quantity:p.quantity,validity_days:p.validity_days,terms:JSON.stringify({version:AI_SHOP_TERMS,text:shopTerms,acceptedAt:new Date().toISOString()}),environment}});if(byBank)await this.transfers.open(tx,'ai-shop',o.id,member,o.amount,input,account!,p.name);await appendAudit(tx,{category:'finance',action:'shop.order_created',entityId:o.id,data:{amount:o.amount,count:o.quantity}});return orderView(o);});}
+ async create(member:string,input:any){
+  await this.allowed(member);
+  if(String(input?.requestId||'').startsWith('aisub_'))reject(400,'INVALID_REQUEST','주문 요청을 확인해 주세요.');
+  const key=text(input?.requestId,100),productId=String(input?.productId),byBank=input?.method==='bank_transfer';
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM members WHERE id=${member} FOR UPDATE`;
+   const old=await tx.aiShopOrder.findUnique({where:{request_key:key}});
+   if(old){
+    if(old.creator_id!==member||old.product_id!==productId)reject(409,'REQUEST_CONFLICT','다른 구매 요청입니다.');
+    return orderView(old);
+   }
+   if(input?.termsVersion!==AI_SHOP_TERMS)reject(400,'PAYMENT_TERMS_REQUIRED','구매 조건을 다시 확인해 주세요.');
+   // Serialize the accepted quote with catalogue edits and the validity migration until this order is committed.
+   await tx.$queryRaw`SELECT id FROM ai_shop_products WHERE id=${productId} FOR SHARE`;
+   const p=await tx.aiShopProduct.findUnique({where:{id:productId}});
+   if(!p||p.deleted_at||!p.visible||!p.on_sale)reject(409,'PRODUCT_UNAVAILABLE','판매 중인 상품이 아닙니다.');
+   if(p.kind==='subscription')reject(409,'SUBSCRIPTION_PRODUCT','구독형 상품은 구독 시작으로 신청해 주세요.');
+   if(p.version!==input.version)reject(409,'PRODUCT_CHANGED','상품 조건이 변경되었습니다. 다시 확인해 주세요.');
+   if(p.validity_days>AI_SHOP_PACK_MAX_DAYS||p.amount/p.quantity<AI_SHOP_MIN_UNIT_KRW)reject(409,'PRODUCT_UNAVAILABLE','판매 조건을 확인 중인 상품입니다.');
+   if(await tx.aiShopOrder.count({where:{creator_id:member,status:{in:['pending','processing']}}})>=5)reject(429,'OPEN_ORDER_LIMIT','진행 중인 구매를 먼저 확인해 주세요.');
+   const account=byBank?await this.transfers.requireOpen('default',tx):null;
+   const environment=byBank?'bank':portOneShopProduct(p)?'portone':this.environment();
+   const o=await tx.aiShopOrder.create({data:{creator_id:member,product_id:p.id,request_key:key,name:p.name,amount:p.amount,quantity:p.quantity,validity_days:p.validity_days,terms:JSON.stringify({version:AI_SHOP_TERMS,text:shopTerms,acceptedAt:new Date().toISOString()}),environment}});
+   if(byBank)await this.transfers.open(tx,'ai-shop',o.id,member,o.amount,input,account!,p.name);
+   await appendAudit(tx,{category:'finance',action:'shop.order_created',entityId:o.id,data:{amount:o.amount,count:o.quantity}});
+   return orderView(o);
+  },{isolationLevel:'ReadCommitted'});
+ }
  async window(member:string,id:string){const o=await this.order(member,id);
   if(o.environment==='portone'){
    if(o.status!=='pending'||Date.now()-o.created_at.getTime()>1800000)reject(409,'ORDER_UNAVAILABLE','결제할 수 없는 주문입니다.');

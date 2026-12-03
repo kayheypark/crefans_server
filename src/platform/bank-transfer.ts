@@ -1,4 +1,5 @@
 import {Injectable} from '@nestjs/common';
+import type {Prisma} from '@prisma/client';
 import {ConfigService} from '@nestjs/config';
 import {PlatformService} from './service';
 import {PaymentProvider} from './payment-provider';
@@ -53,10 +54,10 @@ export class BankTransferService{
  get db(){return this.service.db;}
  register(kind:BankTransferKind,handler:BankTransferHandler){this.handlers.set(kind,handler);}
  private handler(kind:string){const h=this.handlers.get(kind as BankTransferKind);if(!h)reject(500,'BANK_TRANSFER_HANDLER_MISSING','주문 종류를 처리할 수 없습니다.');return h;}
- async account(id='default'){const row=await this.db.bankTransferAccount.findUnique({where:{id}});return row?.enabled&&(id!=='bean'||/^(KB)?국민(은행)?$/i.test(row.bank_name.replace(/\s/g,'')))?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder}:null;}
+ async account(id='default',db:Pick<Prisma.TransactionClient,'bankTransferAccount'>=this.db){const row=await db.bankTransferAccount.findUnique({where:{id}});return row?.enabled&&(id!=='bean'||/^(KB)?국민(은행)?$/i.test(row.bank_name.replace(/\s/g,'')))?{bankName:row.bank_name,accountNumber:row.account_number,holder:row.holder}:null;}
  /** Methods offered at checkout: bank transfer once the account is set; PG card only while live payments are open. */
  async methods(kind?:string){const bean=kind==='bean';return{bankTransfer:!!await this.account(bean?'bean':'default'),card:!bean&&livePayments(this.config),deadlineHours:BANK_TRANSFER_HOURS,refundBusinessDays:REFUND_BUSINESS_DAYS};}
- async requireOpen(id='default'){const account=await this.account(id);if(!account)reject(503,'BANK_TRANSFER_UNAVAILABLE','무통장입금 계좌를 준비 중이에요. 잠시 후 다시 시도해 주세요.');return account;}
+ async requireOpen(id='default',db:Pick<Prisma.TransactionClient,'bankTransferAccount'>=this.db){const account=await this.account(id,db);if(!account)reject(503,'BANK_TRANSFER_UNAVAILABLE','무통장입금 계좌를 준비 중이에요. 잠시 후 다시 시도해 주세요.');return account;}
  /** Creates the deposit wait for a just-created order inside the caller's transaction. */
  async open(tx:any,kind:BankTransferKind,orderId:string,member:string,amount:number,input:any,account:{bankName:string;accountNumber:string;holder:string},productName?:string){
   const name=depositorName(input?.depositorName),receipt=cashReceiptInput(input?.cashReceipt);

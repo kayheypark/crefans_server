@@ -6,7 +6,7 @@ import {Body,Controller,Delete,Get,Header,HttpCode,Param,Post,Put,Query,Req,UseG
 import {PlatformAuthGuard} from './platform-auth.guard';
 import {PlatformAdminGuard} from './admin.controller';
 import {Permit} from './admin-permissions';
-import {AiShopService,productView,orderView,AI_SHOP_MIN_UNIT_KRW} from './ai-shop';
+import {AiShopService,productView,orderView,AI_SHOP_MIN_UNIT_KRW,AI_SHOP_PACK_MAX_DAYS} from './ai-shop';
 import {AiSubscriptionService} from './ai-subscription';
 import {PlatformService} from './service';
 import {reject,text} from './http';
@@ -38,9 +38,10 @@ export class AiShopAdminController{
  private async save(id:string|undefined,b:any){
   // The legacy product table requires an integer. Subscription expiry comes from the billing schedule.
   const validityDays=b?.kind==='subscription'&&b.validityDays===undefined?30:b?.validityDays;
-  if(!b||!Number.isSafeInteger(b.amount)||b.amount<100||b.amount>1000000||!Number.isSafeInteger(b.quantity)||b.quantity<1||b.quantity>10000||b.amount%b.quantity!==0||!Number.isSafeInteger(validityDays)||validityDays<1||validityDays>3650||typeof b.visible!=='boolean'||typeof b.onSale!=='boolean'||!['pack','subscription'].includes(b.kind??'pack'))reject(400,'INVALID_PRODUCT','금액·수량·유효기간을 확인해 주세요. 1회 단가는 원 단위 정수여야 합니다.');
+  if(!b||!Number.isSafeInteger(b.amount)||b.amount<100||b.amount>1000000||!Number.isSafeInteger(b.quantity)||b.quantity<1||b.quantity>10000||b.amount%b.quantity!==0||!Number.isSafeInteger(validityDays)||validityDays<1||typeof b.visible!=='boolean'||typeof b.onSale!=='boolean'||!['pack','subscription'].includes(b.kind??'pack'))reject(400,'INVALID_PRODUCT','금액·수량·유효기간을 확인해 주세요. 1회 단가는 원 단위 정수여야 합니다.');
   // 2026-11-16 loss guard: the price per generation must cover the worst-case provider cost, VAT and PG fee (AI_SHOP_MIN_UNIT_KRW).
   if(b.amount/b.quantity<AI_SHOP_MIN_UNIT_KRW)reject(400,'PRICE_BELOW_COST',`1회 단가가 ${AI_SHOP_MIN_UNIT_KRW}원보다 낮으면 원가·수수료를 넘지 못해 저장할 수 없어요.`);
+  if((b.kind??'pack')==='pack'&&validityDays>AI_SHOP_PACK_MAX_DAYS)reject(400,'INVALID_PRODUCT',`개별 구매 이용 기간은 1~${AI_SHOP_PACK_MAX_DAYS}일로 설정해 주세요.`);
   if((b.kind??'pack')==='subscription'&&validityDays!==30)reject(400,'INVALID_PRODUCT','구독형 이용 기간은 정기결제 일정으로 결정돼요.');
   const data={kind:b.kind??'pack',name:text(b.name,100),description:text(b.description,3000),amount:b.amount,quantity:b.quantity,validity_days:validityDays,visible:b.visible,on_sale:b.onSale};return this.service.db.$transaction(async tx=>{if(id)await tx.$queryRaw`SELECT id FROM ai_shop_products WHERE id=${id} FOR UPDATE`;const old=id?await tx.aiShopProduct.findUnique({where:{id}}):null;if(id&&(!old||old.deleted_at))reject(404,'PRODUCT_NOT_FOUND','상품을 찾을 수 없습니다.');if(old&&b.version!==old.version)reject(409,'PRODUCT_CHANGED','다른 운영자가 변경했습니다. 다시 불러와 주세요.');const p=old?await tx.aiShopProduct.update({where:{id},data:{...data,version:{increment:1}}}):await tx.aiShopProduct.create({data});await appendAudit(tx,{category:'admin',action:old?'admin.shop_product_updated':'admin.shop_product_created',entityId:p.id,data:{amount:p.amount,count:p.quantity,after:{version:p.version,contentHash:contentDigest(data)}}});return productView(p);});}
  @Delete('products/:id') @Permit(['shop','delete']) async remove(@Param('id') id:string,@Body() b:any){return this.service.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM ai_shop_products WHERE id=${id} FOR UPDATE`;const p=await tx.aiShopProduct.findUnique({where:{id}});if(!p)reject(404,'PRODUCT_NOT_FOUND','상품이 없습니다.');if(p.version!==b?.version)reject(409,'PRODUCT_CHANGED','상품을 다시 불러와 주세요.');await tx.aiShopProduct.update({where:{id},data:{deleted_at:new Date(),visible:false,on_sale:false,version:{increment:1}}});await appendAudit(tx,{category:'admin',action:'admin.shop_product_archived',entityId:id,data:{before:{version:p.version}}});return{message:'상품을 삭제했습니다. 기존 구매 조건과 이력은 보존됩니다.'};});}

@@ -36,19 +36,17 @@ test('product guard: subscription terms describe a billing period and packs keep
  await assert.rejects(shop.create(creator,{productId:plan.id,version:plan.version,termsVersion:pack.termsVersion,requestId:randomUUID()}),code('SUBSCRIPTION_PRODUCT'));
 });
 
-test('one member keeps 365-day pack credits and their original expiry after cancelling and using a monthly subscription',async t=>{
- const paidAt=Date.parse('2024-12-15T09:00:00+09:00'),monthEnd=Date.parse('2025-01-15T09:00:00+09:00'),packEnd=paidAt+365*86400000;
+test('one member keeps 90-day pack credits and their original expiry after cancelling and using a monthly subscription',async t=>{
+ const paidAt=Date.parse('2024-12-15T09:00:00+09:00'),monthEnd=Date.parse('2025-01-15T09:00:00+09:00'),packEnd=paidAt+90*86400000;
  t.mock.timers.enable({apis:['Date'],now:paidAt});
- const annualPack=await admin.create({kind:'pack',name:'365일 10장',description:'검증',amount:1900,quantity:10,validityDays:365,visible:true,onSale:true});
- productIds.push(annualPack.id);
- assert.equal(annualPack.validityLabel,'결제 완료 후 365일');assert.equal(annualPack.benefit,'AI 이용권 10장');
+ assert.equal(pack.validityLabel,'결제 완료 후 90일');assert.equal(pack.benefit,'AI 이용권 10장');
  assert.equal(plan.benefit,'회차당 AI 이용권 66장');
  const checkout=new AiShopService(service,{
   configForClient:()=>({clientKey:'test_ck_pack'}),lookup:async()=>null,
   confirm:async(key,o)=>({orderId:o.id,paymentKey:key,totalAmount:o.amount,balanceAmount:o.amount,currency:'KRW',method:'카드',status:'DONE',approvedAt:new Date().toISOString()})
  });
- const individual=await checkout.create(creator,{productId:annualPack.id,version:annualPack.version,termsVersion:annualPack.termsVersion,requestId:randomUUID()});
- await checkout.confirm(creator,individual.id,{orderId:individual.id,amount:annualPack.amount,paymentKey:'test-'+individual.id});
+ const individual=await checkout.create(creator,{productId:pack.id,version:pack.version,termsVersion:pack.termsVersion,requestId:randomUUID()});
+ await checkout.confirm(creator,individual.id,{orderId:individual.id,amount:pack.amount,paymentKey:'test-'+individual.id});
  const monthly=new AiSubscriptionService(service,new ConfigService({}));
  monthly.setProvider({...provider,charge:async()=>({tid:'test-mixed-'+randomUUID(),paidAt:new Date()})});
  const {id}=await monthly.start(creator,{productId:plan.id,version:plan.version,termsVersion:plan.termsVersion});
