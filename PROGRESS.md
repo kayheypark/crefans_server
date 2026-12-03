@@ -4175,3 +4175,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 
 2026-12-02 카리나 산타걸 개발 검증분(a4c6e2) 운영 승격. 여성 크리스마스 의상, 어깨끈 없는 V자 허리 전신 마네킹. 1차 모델 미승인으로 마네킹 참조. 크리스마스·일반은 운영 API에서 이미 허용 확인.
 2026-12-03 모바일 회원 카드용으로 권한이 있는 기존 adminMembers 목록 projection에 member.picture 및 creator.avatar 포함. 해당 작업본 Prisma generate 후 tsc --noEmit --incremental false 및 git diff --check 통과. 운영 DB 조회와 배포 미실행.
+2026-12-03 10:02 KST 회원 프로필 카드 운영 배포 member-profile-1203. API 0f11730 및 admin e9236db 릴리스 exit 0, 운영 콘솔 CSS 새 카드 열·아바타 토큰 확인, 회원 목록 비인증 HTTP 401. 실회원 사진 열람 미실행.
