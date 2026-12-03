@@ -89,7 +89,10 @@ test('KCP cutover uses the provider-verified number once and retains the OCTOMO-
   await assert.rejects(status(), hasCode('IDENTITY_DATA_MISSING'));
   verification.verifiedCustomer.phoneNumber=goodPhone;
   const {proof:identityProof}=await status();
-  assert.equal((await status()).proof, identityProof);
+  const verified=await status();
+  assert.equal(verified.proof, identityProof);
+  assert.equal(verified.verifiedPhone, phone);
+  assert.equal(verified.verifiedName, input.name);
   await assert.rejects(auth.signup({...input,identityProof,name:'다른이름'}), hasCode('IDENTITY_NAME_MISMATCH'));
   await auth.signup({...input,identityProof,phone:'01099999999',phoneProof:'ignored'});
   const member=await db.member.findUniqueOrThrow({where:{email}});
@@ -100,6 +103,7 @@ test('KCP cutover uses the provider-verified number once and retains the OCTOMO-
   assert.equal(await db.memberConsent.count({where:{member_id:member.id}}),2);
   const used=await db.identityProof.findUniqueOrThrow({where:{attempt_id:a.attemptId}});
   assert.ok(used.consumed_at);
+  assert.equal((await status()).verifiedPhone,undefined);
   assert.equal(used.signup_phone_encrypted,null);
   const second=await start();
   const check=()=>identity.status(second.attemptId,second.state,true);
