@@ -88,7 +88,7 @@ test('ai-photo.failed is never deduped: ten identical failures send ten alerts; 
  const success=track(await ops.record('ai-photo.succeeded',{actor:'guest',mode:'general',style:'photo',kinds:'pose',presets:'없음',references:0,durationMs:5,prompt:'x',email:'a@b.c',memberId:scope},undefined,{omitIp:true}));
  assert.equal(success.delivered_at,null);assert.deepEqual(Object.keys(success.data).sort(),['actor','durationMs','kinds','mode','presets','references','style'],'prompt, email and member id are dropped by the allow-list');
  const sent=await drain();assert.equal(sent.length,12);assert.equal(sent.filter(t=>t.startsWith('[crefans] AI 사진 편집 실패')).length,10);assert.ok(!sent.some(t=>/반복/.test(t)));
- assert.equal(sent.filter(t=>t.startsWith('[crefans] 회원가입')).length,1);assert.doesNotMatch(sent.find(t=>t.startsWith('[crefans] 회원가입')),new RegExp(scope),'member id leaves only as a keyed hash');
+ assert.equal(sent.filter(t=>t.startsWith('[crefans] 🎉 회원가입')).length,1);assert.doesNotMatch(sent.find(t=>t.startsWith('[crefans] 🎉 회원가입')),new RegExp(scope),'member id leaves only as a keyed hash');
 });
 
 test('daily digest: one message at 09:00 KST for the previous 24h with correct counts, never twice',async()=>{
@@ -147,6 +147,6 @@ test('urgent alerts (payment, worker, disk, backlog) go out before older landing
  assert.ok(['payment.stuck','disk.critical','alerts.backlog','worker.stalled','process.error'].every(t=>URGENT_ALERT_TYPES.includes(t)));
  assert.ok(!['funnel.landing_view','funnel.landing_test','share.clicked','ai-photo.succeeded'].some(t=>URGENT_ALERT_TYPES.includes(t)),'routine alerts are not urgent');
  const sent=await drain();assert.equal(sent.length,6);
- assert.deepEqual(sent.map(t=>t.split('\n')[0]),['[crefans] 결제 승인 처리 30분 넘게 멈춤','[crefans] 디스크 사용률 위험','[crefans] 운영 알림 15분 넘게 미전송','[crefans] 랜딩 방문','[crefans] 공유 버튼','[crefans] 랜딩 방문']);
+ assert.deepEqual(sent.map(t=>t.split('\n')[0]),['[crefans] 💳 결제 승인 처리 30분 넘게 멈춤','[crefans] 디스크 사용률 위험','[crefans] 운영 알림 15분 넘게 미전송','[crefans] 랜딩 방문','[crefans] 공유 버튼','[crefans] 랜딩 방문']);
  for(const r of[...routine,...urgent])assert.ok((await db.platformOperationalEvent.findUnique({where:{id:r.id}})).delivered_at);
 });

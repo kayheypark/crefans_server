@@ -90,7 +90,9 @@ test('AI 이용권: bank order survives the 30-minute PG expiry, uses start at c
  const o=await shop.create(creator,{productId:product.id,version:product.version,termsVersion:AI_SHOP_TERMS,requestId:randomUUID(),...order});
  assert.equal(o.method,'bank_transfer');assert.equal(o.statusLabel,'입금 대기');await assert.rejects(shop.window(creator,o.id),code('ORDER_UNAVAILABLE'));
  await db.aiShopOrder.update({where:{id:o.id},data:{created_at:new Date(Date.now()-3600000)}});await shop.reconcile();assert.equal((await shop.order(creator,o.id)).status,'pending');
+ const purchaseEvent={dedupe_key:'shop.order_paid:'+o.id};assert.equal(await db.platformOperationalEvent.count({where:purchaseEvent}),0);
  await transfers.confirm(admin,(await paymentOf('ai-shop',o.id)).id,{amount:5000,receivedAt:new Date().toISOString(),reference:'기업 0004'});
+ assert.equal(await db.platformOperationalEvent.count({where:purchaseEvent}),1);
  const paid=await shop.order(creator,o.id);assert.equal(paid.status,'paid');assert.equal(paid.remaining,10);assert.ok(paid.expires_at>new Date(Date.now()+29*86400000));
  await assert.rejects(shop.refund(creator,o.id,{}),code('INVALID_REFUND_ACCOUNT'));
  const refunding=await shop.refund(creator,o.id,{refundAccount});assert.equal(refunding.status,'refunding');assert.equal(refunding.statusLabel,'환불 이체 대기');
