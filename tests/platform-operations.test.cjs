@@ -87,7 +87,7 @@ test('Telegram alerts carry member identifiers only as a keyed hash; 기록 ID s
  const row={id:randomUUID(),type:'referral.rewarded',ip:null,peer_ip:null,request_id:null,created_at:new Date(),data:{memberId,creatorId,targetId}};
  const first=operationsAlertText(row,'synthetic','synthetic-secret'),again=operationsAlertText(row,'synthetic','synthetic-secret'),other=operationsAlertText(row,'synthetic','another-secret'),none=operationsAlertText(row,'synthetic');
  for(const text of[first,other,none]){assert.ok(!text.includes(memberId)&&!text.includes(creatorId),text);assert.ok(text.includes(`기록 ID: ${row.id}`));assert.ok(text.includes(`targetId: ${targetId}`));}
- assert.match(first,/^memberId: h:[0-9a-f]{12}$/m);assert.match(first,/^creatorId: h:[0-9a-f]{12}$/m);assert.equal(first,again,'same member, same hash');assert.notEqual(first,other,'the hash depends on the server secret');
+ assert.match(first,/^회원 식별 ID: h:[0-9a-f]{12}$/m);assert.match(first,/^creatorId: h:[0-9a-f]{12}$/m);assert.equal(first,again,'same member, same hash');assert.notEqual(first,other,'the hash depends on the server secret');
  assert.match(none,/^memberId: \(숨김\)$/m);
 });
 
