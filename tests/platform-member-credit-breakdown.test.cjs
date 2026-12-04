@@ -29,3 +29,11 @@ test('member balances distinguish purchases, operator grants and unavailable sou
  assert.equal(stale.sharedSources, null);
  assert.equal(unknown, null);
 });
+
+test('reward breakdown preserves half units and does not guess which mixed credits were spent',()=>{
+ const {cardRewards}=require('../dist/src/platform/member-card');
+ const receipts={signup:3,game:5,operator:0.5,spent:0};
+ assert.deepEqual(cardRewards(9.5,receipts),{signup:3,game:5,operator:0.5,other:1});
+ assert.equal(cardRewards(8.5,{...receipts,spent:1}),null);
+ assert.deepEqual(cardRewards(1,{signup:3,game:0,operator:0,spent:2}),{signup:1,game:0,operator:0,other:0});
+});
