@@ -74,7 +74,10 @@ export function operationsAlertText(row:{type:string;ip:string|null;peer_ip:stri
  const ipLines=CLIENT_IP_TYPES.has(row.type)?[`접속 IP: ${row.ip||'알 수 없음'}${home?' (집)':''}`]:noIp(row.type)?['접속 IP: 보내지 않음']:[`접속 IP: ${row.ip||'시스템 작업'}`,`연결 IP: ${row.peer_ip||'해당 없음'}`];
  const lines=[...(reason?[`사유: ${reason}`]:[]),`[crefans] ${labels[row.type]||row.type}`,`환경: ${env}`,...ipLines,`시각: ${row.created_at.toISOString()}`,`기록 ID: ${row.id}`,`요청 ID: ${row.request_id||'시스템 작업'}`];
  const display=row.type==='ai-photo.succeeded'||row.type==='ai-photo.failed'?photoAlertData(data):data;
- for(const [key,value] of Object.entries(display))if(key!=='사유')lines.push(`${key==='productName'?'상품':key}: ${key==='kind'&&typeof value==='string'&&KIND_LABELS[value]?KIND_LABELS[value]:key==='amount'&&typeof value==='number'?`${value.toLocaleString('ko-KR')}원`:['memberId','creatorId'].includes(key)?hidden(value):typeof value==='object'?JSON.stringify(value):String(value)}`);
+ for(const [key,value] of Object.entries(display))if(key!=='사유')lines.push(`${key==='productName'?'상품':key==='memberId'?'회원 식별 ID':key}: ${key==='kind'&&typeof value==='string'&&KIND_LABELS[value]?KIND_LABELS[value]:key==='amount'&&typeof value==='number'?`${value.toLocaleString('ko-KR')}원`:['memberId','creatorId'].includes(key)?hidden(value):typeof value==='object'?JSON.stringify(value):String(value)}`);
+ if(typeof data.memberId==='string'&&data.actor!=='guest'&&/^[a-f0-9-]{36}$/i.test(row.id)){
+  lines.push(`회원 확인: https://admin.crefans.com/console/logs?event=${row.id}`);
+ }
  return lines.join('\n').slice(0,3800);
 }
 @Injectable()
@@ -118,6 +121,7 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
  // omitIp: the alert leaves the service (Telegram), so events that promise no IP keep it out of the stored row too (2026-11-16 AI photo failures).
  async record(type:string,data:Record<string,unknown>,dedupeKey?:string,options:{omitIp?:boolean}={}){
   const stored=requestContext.getStore(),context=options.omitIp&&stored?{...stored,ip:'',peerIp:''}:stored,safe=metadata(data);
+  if((type==='ai-photo.succeeded'||type==='ai-photo.failed')&&safe.actor==='member'&&typeof data.memberId==='string')safe.memberId=data.memberId;
   console.log(JSON.stringify({event:type,...context,data:safe}));
   try{return await this.db.$transaction(async tx=>{let row:any={type,data:safe,ip:context?.ip||null,peer_ip:context?.peerIp||null,request_id:context?.requestId||null,dedupe_key:dedupeKey||null,...digestOnly(type)};if(!dedupeKey&&DEDUPE_TYPES.has(type))row={...row,...await throttleError(tx,type,safe)};const saved=dedupeKey?await tx.platformOperationalEvent.upsert({where:{dedupe_key:dedupeKey},create:row,update:{}}):await tx.platformOperationalEvent.create({data:row});await auditOperation(tx,saved);return saved;});}
   catch{console.error(JSON.stringify({event:'operations_persist_failed',type,requestId:context?.requestId}));}
