@@ -4251,3 +4251,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 전체 생성 한도 옆에 개인 기본 지급 장수 설정 추가. 기본 3장. 서버는 저장된 설정을 개인 잔여량과 신규 마감 제안에 적용하고 제안 금액을 DB에 보존해 가입 지급·알림·편집 재개 문구와 일치시킨다. 0이면 신규 보상 없음. 기존 제안은 3장으로 호환. 운영 미배포. API 배포 시 guest_closure_reward_amount 마이그레이션 선행.
 - Node 22.23.4 tsc --noEmit --incremental false 3개 저장소 exit 0. devbox 격리 MySQL에 마이그레이션 적용 후 기본값 3, 잘못된 값·무권한 거절, 7장 지급 설정 및 잔여량, 0으로 변경한 뒤 기존 7장 유지·신규 제안 없음, 동시 가입 청구 1회 지급과 알림 1건 확인(exit 0). 프론트 마감 보상·편집 재개 회귀 2건 통과. 전체 check:docs는 기존 인벤토리와 분리 작업본의 교차 링크 오류로 실패.
 - 2026-12-04 12:09 KST 운영 배포 완료. API/worker guest-credit-delta-1204(전체 DB 덤프·마이그레이션 포함), front/admin guest-credit-n-1204, 각 배포 exit 0. 실운영 GET /api/v1/guest/session 기본 3장 확인. 운영 콘솔 모바일 UI와 모의 관리자 API로 3→7 저장, 전체 한도 200 유지 확인. 운영 지급 설정 변경 없음.
+
+2026-12-04 회원 관리 이용권 출처 집계. origin/prod ef72d46 기반. 현재 페이지의 유효 공용 주문을 일괄 집계해 상점·운영 지급 잔액 제공. 캐시 합계와 다르면 미집계. prisma generate, tsc, node --test tests/platform-member-credit-breakdown.test.cjs(원장 대역, 정상·불일치·미집계), git diff --check 종료 0. 운영 DB 조회·배포 전.

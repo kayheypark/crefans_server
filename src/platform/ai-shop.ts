@@ -31,7 +31,7 @@ export function productView(p:any){
   visible:p.visible,onSale:p.on_sale,version:p.version,deletedAt:p.deleted_at};
 }
 export const orderView=(o:any)=>({id:o.id,subscription:String(o.request_key||'').startsWith('aisub_'),name:o.name,amount:o.amount,quantity:o.quantity,remaining:o.remaining,benefit:`AI 이용권 ${o.quantity}장`,status:o.status,method:o.environment==='admin'?'admin_grant':o.environment==='bank'?'bank_transfer':'card',statusLabel:o.environment==='admin'?'운영 지급':({pending:o.environment==='bank'?'입금 대기':'결제 대기',cancelled:'주문 취소',processing:'결제 확인 중',paid:'구매 완료',failed:'결제 실패',review:'운영 확인 필요',refunding:o.environment==='bank'?'환불 이체 대기':'환불 확인 중',refunded:'잔여 횟수 환불 완료'} as any)[o.status]||o.status,createdAt:o.created_at,paidAt:o.paid_at,expiresAt:o.expires_at,refundAmount:o.refund_amount,refundedAt:o.refunded_at,environment:o.environment});
-function usablePaidOrders(creator:string,now=new Date()){
+export function usablePaidOrders(creator:string|{in:string[]},now=new Date()){
  // Escape the literal underscore in Prisma's MySQL LIKE prefix. Historic one-off orders keep their original eligibility.
  return {creator_id:creator,status:'paid',expires_at:{gt:now},OR:[{paid_at:{lte:now}},{NOT:{request_key:{startsWith:'aisub\\_'}}}]};
 }
