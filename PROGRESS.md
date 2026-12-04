@@ -4253,3 +4253,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 2026-12-04 12:09 KST 운영 배포 완료. API/worker guest-credit-delta-1204(전체 DB 덤프·마이그레이션 포함), front/admin guest-credit-n-1204, 각 배포 exit 0. 실운영 GET /api/v1/guest/session 기본 3장 확인. 운영 콘솔 모바일 UI와 모의 관리자 API로 3→7 저장, 전체 한도 200 유지 확인. 운영 지급 설정 변경 없음.
 
 2026-12-04 회원 관리 이용권 출처 집계. origin/prod ef72d46 기반. 현재 페이지의 유효 공용 주문을 일괄 집계해 상점·운영 지급 잔액 제공. 캐시 합계와 다르면 미집계. prisma generate, tsc, node --test tests/platform-member-credit-breakdown.test.cjs(원장 대역, 정상·불일치·미집계), git diff --check 종료 0. 운영 DB 조회·배포 전.
+
+2026-12-04 회원별 AI 이용권 구매 이력 조회 추가. shop.view, no-store, 해당 회원 결제 승인 건만 조회하며 운영 지급 제외. tsc 통과. dist에 기존 approved.json 포함 후 node --test tests/platform-member-{purchase-history,credit-breakdown}.test.cjs 2/2 종료 0 (DB 대역), git diff --check 종료 0. 운영 배포 전.
