@@ -4255,3 +4255,8 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 - API 445a8ae 기반. 주문 생성/최초 구독 신청의 기존 finance 감사 기록에서만 운영 알림 발송 시 IP 조회. 단건 구매·입금 확인 시 구매 요청 IP, 갱신은 사용자 접속 없음, 요청 출처 미확인은 확인 불가. PG·운영자 IP 폴백 및 과거 메시지 재전송 없음. 기존 dedupe·승인·지급 유지. 개인정보처리방침 8·9·14조 버전 2026-12-04.checkout-ip.1.
 - 2026-12-04 확인: Express 공식 https://expressjs.com/en/guide/behind-proxies.html (신뢰 프록시에서 정규화된 접속 정보만 재사용), 국가법령정보센터 개인정보보호법 제28조의8 https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334953 (기존 국외 처리 고지 검토).
 - Node 22.23.4 tsc 및 tests/platform-checkout-alert-ip.test.cjs 4건 통과. 합성 IPv4/IPv6, 대리 요청·미상·정기결제, 고지 개정 경계 검사. 실결제 미실행. 운영 작업 태그 checkout-ip-1204.
+- 10:23 KST 운영 API/worker checkout-ip-1204 교체 성공(exit 0, 7b0cba1). 운영 기존 결제 1건 읽기 전용 조회에서 주문 IP 1건 일치, 발송 문구 조립 검사 통과. /api/v1/common privacy 2026-12-04.checkout-ip.1. 테스트 결제 및 결제 알림 재발송 없음.
+
+## 2026-12-04 회원 로그인·로그아웃 텔레그램
+- 기준 7b0cba1. 회원 로그인 세션 생성, 명시적 로그아웃으로 세션 삭제 성공 시 같은 DB 트랜잭션에서 운영 이벤트를 등록한다. 회원 해시 ID, 권한 확인 링크, 접속 IP. 로그인 실패·토큰 갱신·세션 없는 요청은 제외. 관리자 인증은 별도.
+- Node 22.23.4 tsc 종료 0. devbox cf-kcp-cutover-1203-db 격리 MySQL과 checkout-ip-1204 이미지에서 platform-auth-operation-alerts.test.cjs 통과: 성공 로그인·동시 로그아웃/재시도 각각 알림 1건, 실패·갱신 알림 0건, Telegram 대역 전송 본문에 원문 ID·비밀번호·토큰 미포함. 운영 릴리스 session-alert-1204.
