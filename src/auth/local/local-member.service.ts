@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, ForbiddenException, UnauthorizedException, HttpException, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Member } from "@prisma/client";
+import { Member, Prisma } from "@prisma/client";
 import { randomUUID, randomBytes, randomInt, createHmac } from "crypto";
 import { JwtService } from "@nestjs/jwt";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -9,6 +9,8 @@ import { digest, normalizeEmail, hashPassword, matchesPassword, assertNewPasswor
 import { SignUpDto } from "../dto/auth.dto";
 import { CognitoException } from "../exceptions/cognito.exception";
 import { suspension, suspendedMessage } from "../../platform/suspension";
+
+type SessionEvent = (tx: Prisma.TransactionClient, session: {id: string; member_id: string}) => Promise<void>;
 
 @Injectable()
 export class LocalMemberService implements OnModuleInit {
@@ -69,7 +71,7 @@ export class LocalMemberService implements OnModuleInit {
     await this.issueCode(member, "verify");
     return { userSub: member.id, username: member.email, message: "회원가입이 완료되었습니다. 이메일 인증을 진행해주세요." };
   }
-  async signIn(email: string, password: string, legacyLogin: () => Promise<any>, legacyInfo: (token: string) => Promise<any>, legacyUser: (sub: string) => Promise<any>) {
+  async signIn(email: string, password: string, legacyLogin: () => Promise<any>, legacyInfo: (token: string) => Promise<any>, legacyUser: (sub: string) => Promise<any>, onSession?: SessionEvent) {
     await this.limit(`signin:${normalizeEmail(email)}`);
     const member = await this.byEmail(email);
     if (!member || !member.enabled) throw new UnauthorizedException("이메일 또는 비밀번호를 확인해주세요.");
@@ -92,7 +94,7 @@ export class LocalMemberService implements OnModuleInit {
     // Shown only after the password matched, so it does not reveal which emails are restricted.
     const restricted = suspension(current);
     if (restricted) throw new ForbiddenException({ code: "ACCOUNT_SUSPENDED", message: suspendedMessage(restricted) });
-    return this.createSession(current, current.password_hash);
+    return this.createSession(current, current.password_hash, onSession);
   }
   private tokens() {
     return { accessToken: `la.${randomBytes(32).toString("base64url")}`, refreshToken: `lr.${randomBytes(32).toString("base64url")}` };
@@ -103,7 +105,7 @@ export class LocalMemberService implements OnModuleInit {
       "cognito:username": member.cognito_username || member.id, token_use: "id",
     }, { secret: this.secret, algorithm: "HS256", issuer: "crefans-local", audience: "crefans-web", expiresIn: "1h" });
   }
-  private async createSession(member: Member, verifiedHash: string) {
+  private async createSession(member: Member, verifiedHash: string, onSession?: SessionEvent) {
     const tokens = this.tokens();
     // Password changes and resets update the member row and revoke sessions in one transaction.
     // Locking the same row here means a sign-in verified against the old password either commits
@@ -112,10 +114,11 @@ export class LocalMemberService implements OnModuleInit {
       const rows: any[] = await tx.$queryRaw`SELECT password_hash, enabled, email FROM members WHERE id=${member.id} FOR UPDATE`;
       if (!rows[0]?.enabled || rows[0].password_hash !== verifiedHash || rows[0].email !== member.email)
         throw new UnauthorizedException("이메일 또는 비밀번호를 확인해주세요.");
-      await tx.memberSession.create({ data: {
+      const session = await tx.memberSession.create({ select: { id: true, member_id: true }, data: {
         member_id: member.id, access_hash: digest(tokens.accessToken), refresh_hash: digest(tokens.refreshToken),
         access_until: new Date(Date.now() + 3600000), expires_at: new Date(Date.now() + 30 * 86400000),
       } });
+      await onSession?.(tx, session);
     });
     return { ...tokens, idToken: this.idToken(member), message: "로그인이 완료되었습니다." };
   }
@@ -127,10 +130,20 @@ export class LocalMemberService implements OnModuleInit {
     return { sub: session.member.id, userSub: session.member.id, email: session.member.email,
       name: session.member.name, username: session.member.cognito_username || session.member.id, accessToken: token };
   }
-  async signOut(token: string) {
-    // Expired access tokens still identify sessions for explicit revocation.
-    const session = await this.prisma.memberSession.findUnique({ where: { access_hash: digest(token) } });
-    if (session) await this.prisma.memberSession.deleteMany({ where: { member_id: session.member_id } });
+  async signOut(access?: string, refresh?: string, onSession?: SessionEvent) {
+    const credentials: Prisma.MemberSessionWhereInput[] = [];
+    if (access) credentials.push({ access_hash: digest(access) });
+    if (refresh) credentials.push({ refresh_hash: digest(refresh) });
+    if (credentials.length) await this.prisma.$transaction(async tx => {
+      // Explicit logout also revokes expired sessions, and signs out the member on every device.
+      const sessions = await tx.memberSession.findMany({
+        where: { OR: credentials }, select: { id: true, member_id: true }, orderBy: [{ member_id: "asc" }, { id: "asc" }],
+      });
+      for (const session of sessions) {
+        const removed = await tx.memberSession.deleteMany({ where: { member_id: session.member_id } });
+        if (removed.count) await onSession?.(tx, session);
+      }
+    });
     return { message: "로그아웃이 완료되었습니다." };
   }
   async refreshToken(token: string) {

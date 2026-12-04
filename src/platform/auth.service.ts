@@ -143,7 +143,24 @@ export class PlatformAuthService {
    void sendXConversion({eventId:X_EVENT_SIGNUP,conversionId:'signup-'+memberId,email,eventSourceUrl:'https://crefans.com/signup'});
    return{message:'회원가입이 완료되었습니다.',...(input.saveGuestPhotoId?{photoSaved}:{}),...(editReceipt?{editReceipt}:{})};
  }
- async logout(access?:string,refresh?:string){if(access){try{actorContext(await this.local.validateToken(access));}catch{}}if(access)await this.local.signOut(access);if(refresh){const session=await this.db.memberSession.findUnique({where:{refresh_hash:digest(refresh)}});if(session)await this.db.memberSession.deleteMany({where:{member_id:session.member_id}});}await observeAudit(this.db,{category:'auth',action:'auth.logout',data:{outcome:'completed'}});return{message:'로그아웃했습니다.'};}
- async login(input:any){try{const tokens=await this.local.signIn(this.email(input.email),signInPassword(input.password),async()=>null,async()=>null,async()=>null);actorContext(await this.local.validateToken(tokens.accessToken));await observeAudit(this.db,{category:'auth',action:'auth.login',data:{outcome:'success'}});return tokens;}catch(error){await observeAudit(this.db,{category:'auth',action:'auth.login',level:'warning',data:{outcome:'failure',...safeError(error)}});throw error;}}
+ async logout(access?:string,refresh?:string){
+  await this.local.signOut(access,refresh,async(tx,session)=>{
+   actorContext({id:session.member_id});
+   await enqueueOperation(tx,'member.logout',{memberId:session.member_id},'member.logout:'+session.id);
+  });
+  await observeAudit(this.db,{category:'auth',action:'auth.logout',data:{outcome:'completed'}});
+  return{message:'로그아웃했습니다.'};
+ }
+ async login(input:any){
+  try{
+   const tokens=await this.local.signIn(this.email(input.email),signInPassword(input.password),async()=>null,async()=>null,async()=>null,async(tx,session)=>{
+    actorContext({id:session.member_id});
+    await enqueueOperation(tx,'member.login',{memberId:session.member_id},'member.login:'+session.id);
+   });
+   actorContext(await this.local.validateToken(tokens.accessToken));
+   await observeAudit(this.db,{category:'auth',action:'auth.login',data:{outcome:'success'}});
+   return tokens;
+  }catch(error){await observeAudit(this.db,{category:'auth',action:'auth.login',level:'warning',data:{outcome:'failure',...safeError(error)}});throw error;}
+ }
  async refresh(token:string){try{const result=await this.local.refreshToken(token);actorContext(await this.local.validateToken(result.accessToken));await observeAudit(this.db,{category:'auth',action:'auth.refresh',data:{outcome:'success'}});return result;}catch(error){await observeAudit(this.db,{category:'auth',action:'auth.refresh',level:'warning',data:{outcome:'failure',...safeError(error)}});throw error;}}
 }
