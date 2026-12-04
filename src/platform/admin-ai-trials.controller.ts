@@ -15,6 +15,7 @@ import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-tri
 import {memberAiHistory,memberAiLibrary,memberAiLibraryVideo,memberAiMedia} from './admin-member-ai';
 import {advisorLogDetail,listAdvisorLogs} from './admin-guide-advisor-logs';
 import {adminStandardFaces,adminStandardFaceMedia} from './admin-standard-faces';
+import {adminPhotoThumbnail} from './admin-photo-thumbnail';
 import {videoThumbnail} from './video-thumbnail';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
@@ -33,7 +34,7 @@ export class AiTrialsAdminController {
  @Delete('ai-trials/:id/posts/:postId/official-comments/:commentId') @Permit(['content','update']) deleteOfficialComment(@Param('id') id:string,@Param('postId') postId:string,@Param('commentId') commentId:string,@Req() req:any){return deleteOfficialTrialComment(this.service.db,req.admin,id,postId,commentId);}
  @Get('ai-trials/:id/media/:mediaId') @Permit(['members','view'])
  async media(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){
-  return this.stream(await aiTrialMedia(this.service.db,req.admin,id,mediaId),res);
+  return this.photo(await aiTrialMedia(this.service.db,req.admin,id,mediaId),req,res);
  }
  // 2026-11-24 user request: one member's AI photo history (uploads, results, generations), like the trial history (admin-member-ai.ts).
  @Get('members/:id/standard-faces') @Header('Cache-Control','private, no-store') @Permit(['members','view']) standardFaces(@Param('id') id:string,@Query() query:any,@Req() req:any){return adminStandardFaces(this.service.db,req.admin,id,query);}
@@ -53,10 +54,16 @@ export class AiTrialsAdminController {
   res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type('image/jpeg').send(jpeg);
  }
  @Get('members/:id/ai-history/media/:mediaId') @Permit(['members','view'])
- async memberMedia(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){return this.stream(await memberAiMedia(this.service.db,req.admin,id,mediaId),res);}
+ async memberMedia(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){return this.photo(await memberAiMedia(this.service.db,req.admin,id,mediaId),req,res);}
  // 2026-11-24 user request: AI guide questions and answers (admin-guide-advisor-logs.ts; members.view + logs.view checked inside).
  @Get('guide-advisor-logs') @Header('Cache-Control','private, no-store') @Permit(['members','view']) advisorLogs(@Query() query:any,@Req() req:any){return listAdvisorLogs(this.service.db,req.admin,query);}
  @Get('guide-advisor-logs/:id') @Header('Cache-Control','private, no-store') @Permit(['members','view']) advisorLog(@Param('id') id:string,@Req() req:any){return advisorLogDetail(this.service.db,req.admin,id);}
+ private async photo(media:any,req:any,res:any){
+  if(req.query?.view!=='thumbnail')return this.stream(media,res);
+  res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+  const image=await adminPhotoThumbnail(media,this.storage,resolve(this.config.get('MEDIA_ROOT')||'.local/media'));
+  return res.type('image/webp').send(image);
+ }
  private async stream(m:any,res:any,req?:any){
   res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Type',m.mime_type);res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
