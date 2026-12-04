@@ -1,5 +1,6 @@
 import {signedCostumeCategories,saveCostumeLicense} from './costume-licenses';
 import {memberPresets,savePresetAccess} from './preset-access';
+import {eventVisibility,updateEventVisibility} from './event-visibility';
 import {tipVisibilityKey,generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
 import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash} from './phone-verification';
@@ -169,6 +170,8 @@ export class PlatformAdminController{
  @Put('costume-licenses') @Permit(['members','update']) costumeLicense(@Req() req:any,@Body() input:any){return saveCostumeLicense(this.service.db,req.admin.id,input);}
  @Get('preset-access') @Permit(['members','view']) presetAccess(){return memberPresets(this.service.db);}
  @Put('preset-access') @Permit(['members','update']) savePresetAccess(@Req() req:any,@Body() input:any){return savePresetAccess(this.service.db,req.admin.id,input);}
+ @Get('events') @Permit(['settings','view']) events(){return eventVisibility(this.service.db);}
+ @Put('events/:id') @Permit(['settings','update']) updateEvent(@Param('id') id:string,@Body() body:any,@Req() r:any){return updateEventVisibility(this.service.db,r.admin.id,id,body?.visible);}
  @Get('tip-visibility') @Permit(['settings','view']) tipVisibility(){return generalFeedVisibility(this.service.db,tipVisibilityKey);}
  @Put('tip-visibility') @Permit(['settings','update']) setTipVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible,tipVisibilityKey);}
  @Get('general-feed-visibility') @Permit(['settings','view']) generalFeedVisibility(){return generalFeedVisibility(this.service.db);}

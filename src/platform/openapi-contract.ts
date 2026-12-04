@@ -259,6 +259,9 @@ add('put','admin/costume-licenses','관리자','의상 카테고리 계약 상�
 add('get','guest/preset-access','비회원 체험','회원 전용 프리셋 조회',{response:list(presetAccessRule)});
 add('get','admin/preset-access','관리자','회원 전용 프리셋 조회',{response:list(presetAccessRule)});
 add('put','admin/preset-access','관리자','프리셋 회원 전용 설정',{body:object({kind:str(),prompt:str(),referenceId:str(),memberOnly:bool}),response:object({memberOnly:bool})});
+add('get','events/visibility','이벤트','공개 이벤트 목록',{response:object({ids:list(str())})});
+add('get','admin/events','관리자','이벤트 공개 상태',{response:list(object({id:str(),title:str(),visible:bool}))});
+add('put','admin/events/{id}','관리자','이벤트 공개 여부 변경',{body:object({visible:bool},['visible']),response:object({visible:bool})});
 add('get','admin/tip-visibility','관리자','게시글·프로필 후원 노출 조회',{response:object({visible:bool},['visible'])});
 add('put','admin/tip-visibility','관리자','게시글·프로필 후원 노출 설정',{body:object({visible:bool},['visible']),response:object({visible:bool},['visible'])});
 add('get','admin/general-feed-visibility','관리자','일반 피드 NSFW 노출 조회',{response:object({visible:bool},['visible'])});

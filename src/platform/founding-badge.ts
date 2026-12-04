@@ -1,3 +1,4 @@
+import {eventIsVisible} from './event-visibility';
 import {PrismaService} from '../prisma/prisma.service';
 import {appendAudit,auditChange} from './audit';
 import {reject} from './http';
@@ -23,6 +24,7 @@ export async function claimFoundingBadge(db:PrismaService,id:string,input:any){
   await tx.$queryRaw`SELECT id FROM members WHERE id=${id} FOR UPDATE`;
   const current=await foundingBadgeStatus(tx,id);
   if(current.status!=='available')return current;
+  if(!await eventIsVisible(tx,'founding-badge'))reject(404,'EVENT_NOT_FOUND','현재 참여할 수 없는 이벤트입니다.');
   await tx.member.update({where:{id},data:{founding_badge_claimed_at:new Date(),founding_badge_visible:true}});
   await appendAudit(tx,{category:'business',action:'event.founding_badge_claimed',entityId:id});
   return foundingBadgeStatus(tx,id);
