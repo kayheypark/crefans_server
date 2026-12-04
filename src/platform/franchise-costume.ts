@@ -39,7 +39,7 @@ export async function franchiseBackfill(db:any,decrypt:(value:string)=>string,ap
   if(payload?.outcome!=='succeeded'||typeof payload.targetId!=='string'||!byId.has(payload.targetId))continue;logs++;
   // Multipart edits send costumeIds as a JSON string, so the request log keeps that string (found on production 2026-11-18).
   let ids:unknown=payload.options?.costumeIds;if(typeof ids==='string'){try{ids=JSON.parse(ids);}catch{ids=[];}}if(!Array.isArray(ids))ids=[];
-  const franchise=(ids as unknown[]).map((id:unknown)=>typeof id==='string'?costumeCategory(id):undefined).find((c:string|undefined)=>c&&c!=='general');
+  const franchise=(ids as unknown[]).map((id:unknown)=>typeof id==='string'?costumeCategory(id):undefined).find((c:string|undefined)=>c&&c!=='general'&&c!=='gymwear');
   if(franchise&&!category.has(payload.targetId))category.set(payload.targetId,franchise);else if(!franchise)proven.add(payload.targetId);
  }
  const fromLog=category.size-already;

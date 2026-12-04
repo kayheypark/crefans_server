@@ -6,6 +6,7 @@ import {reject} from './http-error';
 const COSTUME_ASSETS:Record<string,string>={
  "a4c6e2":"christmas-karina-santa-girl",
  "b36814":"christmas-pink-bunny-santa",
+ "93df04": "gymwear-white-training",
  "d6a974": "christmas-santa-bikini",
  "b464fe": "christmas-santa-girl",
  "299249": "christmas-santa",
@@ -520,7 +521,7 @@ export const costumeLicenseCategories=new Set(AI_PHOTO_COSTUME_IDS.map(costumeCa
 
 /** Metadata for a generated photo: set only when a franchise costume was used (first franchise category in selection order). */
 export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCostumeCategory:string}|null{
- for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
+ for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas'&&category!=='gymwear')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
  return null;
 }
 // Seasonal designs have explicit menswear references; public IDs and registration dates stay unchanged.
@@ -545,7 +546,7 @@ export async function readCostumeReference(id:string,targetGender?:string):Promi
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
  if(canonical==='d6a974'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타 비키니는 여성 인물만 선택할 수 있어요.');
  if(canonical==='b464fe'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타걸은 여성 인물만 선택할 수 있어요.');
- if(['b36814','a4c6e2'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
+ if(['b36814','a4c6e2','93df04'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
