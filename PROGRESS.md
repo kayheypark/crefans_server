@@ -4236,3 +4236,8 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 ## 2026-12-04 회원 운영 알림 식별
 - 보관함 사진·영상·추출 프레임 및 AI 사진 성공/실패의 회원 식별 해시와 원본 이벤트 ID 기반 운영 로그 링크. 권한 있는 운영자는 상세에서 회원 ID·활동명 확인. 공개 처리방침 9조에 맞춰 원문 ID·활동명은 Telegram에 포함하지 않는다.
 - Node 22.23.4 타입검사 및 diff --check. 합성 회원 5종/비회원, 원문 미포함, 링크→상세 조회 및 무권한 거절 검증 통과. 운영 배포 증거는 devbox 릴리스 member-alert-1204의 ship.log 참조.
+
+## 2026-12-04 AI 이용권 결제 알림 구매자 접속 IP
+- API 445a8ae 기반. 주문 생성/최초 구독 신청의 기존 finance 감사 기록에서만 운영 알림 발송 시 IP 조회. 단건 구매·입금 확인 시 구매 요청 IP, 갱신은 사용자 접속 없음, 요청 출처 미확인은 확인 불가. PG·운영자 IP 폴백 및 과거 메시지 재전송 없음. 기존 dedupe·승인·지급 유지. 개인정보처리방침 8·9·14조 버전 2026-12-04.checkout-ip.1.
+- 2026-12-04 확인: Express 공식 https://expressjs.com/en/guide/behind-proxies.html (신뢰 프록시에서 정규화된 접속 정보만 재사용), 국가법령정보센터 개인정보보호법 제28조의8 https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1029334953 (기존 국외 처리 고지 검토).
+- Node 22.23.4 tsc 및 tests/platform-checkout-alert-ip.test.cjs 4건 통과. 합성 IPv4/IPv6, 대리 요청·미상·정기결제, 고지 개정 경계 검사. 실결제 미실행. 운영 작업 태그 checkout-ip-1204.
