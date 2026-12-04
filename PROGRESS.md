@@ -4257,3 +4257,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 2026-12-04 회원별 AI 이용권 구매 이력 조회 추가. shop.view, no-store, 해당 회원 결제 승인 건만 조회하며 운영 지급 제외. tsc 통과. dist에 기존 approved.json 포함 후 node --test tests/platform-member-{purchase-history,credit-breakdown}.test.cjs 2/2 종료 0 (DB 대역), git diff --check 종료 0. 운영 배포 전.
 
 2026-12-04 14:26 KST member-credits-1204 운영 배포. API 02aae41, 콘솔 58e189c, 배포 로그 exit=0 및 devbox 복구본 finalize 완료. 운영 회원 원장 읽기 전용 대조(소유자·공용세부·사진총량), 비로그인 HTTP 401 확인. 운영 웹 390px + 회원 데이터 대역으로 회원 상세→구매 이력·금액·닫기·권한 없는 버튼 숨김 PASS. 개발 브랜치 반영 별도.
+
+2026-12-04 14:38 KST 회원 카드 운영 배포 member-card-1204. API 835d94c / admin 8a46a1d. 양쪽 배포 exit 0, devbox 복구본 수거 및 finalize 완료. python3 /tmp/member-card-db.py 운영 조회 20행 합계 검사 exit 0. node /tmp/member-card-mobile-verify.cjs 운영 웹 390px 샘플 API 응답으로 기본 잔여·로그인 횟수·보관함/AI 사진 이용 기록 모달과 회원별 요청 검사 exit 0. 상세 데이터 조회 성공 여부는 해당 화면 검사 범위 밖.
