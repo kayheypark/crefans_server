@@ -1,5 +1,5 @@
 import {cookieName,cookieOptions,sealSession,readSession,kakaoFriends,verifiedRecipient,deliverToFriend} from './friend-share';
-import {recordKakaoDelivery,kakaoDeliveryStatus,timingAttempts,timingShareBonus} from './ai-photo-timing';
+import {SERVICE_INVITE,recordKakaoDelivery,kakaoDeliveryStatus,timingAttempts,timingShareBonus} from './ai-photo-timing';
 import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
 import {guestFromRequest} from './guest-policy';
 import {GuestService} from './guest';
@@ -167,11 +167,19 @@ export class PlatformMediaController {
  }
  @Post('friend-share/intent') @UseGuards(PlatformOptionalAuthGuard)
  async shareIntent(@Req() req:any,@Body() body:any){
-  const actor=this.friendOwner(req),{media}=await this.sharedResult(body?.code);
-  if(media.user_sub!==actor)reject(403,'INVALID_OWNER','내 결과 사진을 선택해 주세요.');
+  const actor=this.friendOwner(req);
+  let state:string;
+  if(body?.purpose===SERVICE_INVITE){
+   if(req.user?.sub)reject(403,'GUEST_ONLY','비회원 체험에서 사용할 수 있어요.');
+   state=SERVICE_INVITE;
+  }else{
+   const {media}=await this.sharedResult(body?.code);
+   if(media.user_sub!==actor)reject(403,'INVALID_OWNER','내 결과 사진을 선택해 주세요.');
+   state=media.id;
+  }
   if(!this.config.get('KAKAO_WEBHOOK_KEY_SHA256'))reject(503,'FRIEND_SHARE_CONFIG','공유 설정을 확인해 주세요.');
   const expires=Date.now()+30*60000;
-  return {intent:sealSession(this.config.get('LOCAL_AUTH_SECRET'),{actor:'kakao-delivery',token:actor,state:media.id,expires}),expires};
+  return {intent:sealSession(this.config.get('LOCAL_AUTH_SECRET'),{actor:'kakao-delivery',token:actor,state,expires}),expires};
  }
  private deliveryIntent(value:unknown){
   if(typeof value!=='string'||value.length>2048)reject(400,'INVALID_INTENT','공유 화면을 다시 열어 주세요.');

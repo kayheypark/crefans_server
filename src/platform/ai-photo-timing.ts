@@ -1,7 +1,7 @@
 import {digest} from '../auth/local/credentials';
 import {appendAudit} from './audit';
 import {reject} from './http';
-import {isGuestId,guestRewardDay,guestIpHashFromEnv} from './guest-policy';
+import {grantGuestShareReward,isGuestId,guestRewardDay,guestIpHashFromEnv} from './guest-policy';
 import {requestContext} from './request-context';
 import {lockHeartUser} from './ai-photo-hearts';
 import {refreshMemberBalance} from './member-balance-summary';
@@ -130,6 +130,15 @@ export async function settleTimingReward(tx:any,user:string,g:any){
  return{hearts:0,earned:0,converted:0,timing:receipt};
 }
 
+export const SERVICE_INVITE='service-invite';
+const ticketReceipt=(intent:string)=>digest('kakao-share-ticket:'+intent);
+async function creditVerifiedShare(tx:any,actor:string,intent:string,now:number){
+ if(!isGuestId(actor)||!await grantGuestShareReward(tx,actor,now))return false;
+ await bump(tx,ticketReceipt(intent),now);
+ await appendAudit(tx,{category:'business',action:'guest.ai_result_share_reward',entityId:actor,data:{amount:1,method:'kakao'}});
+ return true;
+}
+
 // Kakao has already delivered the message. Keep the receipt and award in one transaction.
 export async function recordKakaoDelivery(db:any,actor:string,mediaId:string,intent:string,resource:string){
  const now=Date.now(),photo=digest(`ai-photo:timing-share-photo:${guestRewardDay(now)}:${actor}:${mediaId}`);
@@ -137,8 +146,16 @@ export async function recordKakaoDelivery(db:any,actor:string,mediaId:string,int
  return db.$transaction(async(tx:any)=>{
   await lockHeartUser(tx,actor);
   if(await tx.authRateBucket.findUnique({where:{id:receipt}})||await tx.authRateBucket.findUnique({where:{id:event}}))return;
+  if(mediaId===SERVICE_INVITE){
+   if(!isGuestId(actor))return;
+   const paid=await creditVerifiedShare(tx,actor,intent,now);
+   await bump(tx,event,now);
+   await tx.authRateBucket.create({data:{id:receipt,count:paid?1:2,expires_at:new Date(Math.max(+dayEnd(now),now+30*60000))}});
+   return;
+  }
   const owned=await tx.media.findFirst({where:{id:mediaId,user_sub:actor,type:'IMAGE',is_deleted:false,processing_status:'COMPLETED',metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
   if(!owned)return;
+  await creditVerifiedShare(tx,actor,intent,now);
   const prior=await tx.authRateBucket.findUnique({where:{id:photo}});
   const reserved=await tx.authRateBucket.findUnique({where:{id:digest('timing-share-reserved:'+photo)}});
   const pending=await tx.authRateBucket.findUnique({where:{id:dayKey('pending-shares',actor,now)}});
@@ -154,5 +171,6 @@ export async function recordKakaoDelivery(db:any,actor:string,mediaId:string,int
 }
 export async function kakaoDeliveryStatus(db:any,actor:string,intent:string){
  const row=await db.authRateBucket.findUnique({where:{id:digest('kakao-share-status:'+intent)}});
- return {status:!row?'waiting':row.count===1?'granted':'limit',attempts:await timingAttempts(db,actor)};
+ const ticketGranted=!!row&&!!await db.authRateBucket.findUnique({where:{id:ticketReceipt(intent)},select:{id:true}});
+ return {ticketGranted,status:!row?'waiting':row.count===1?'granted':'limit',attempts:await timingAttempts(db,actor)};
 }
