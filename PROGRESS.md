@@ -4255,3 +4255,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 2026-12-04 회원 관리 이용권 출처 집계. origin/prod ef72d46 기반. 현재 페이지의 유효 공용 주문을 일괄 집계해 상점·운영 지급 잔액 제공. 캐시 합계와 다르면 미집계. prisma generate, tsc, node --test tests/platform-member-credit-breakdown.test.cjs(원장 대역, 정상·불일치·미집계), git diff --check 종료 0. 운영 DB 조회·배포 전.
 
 2026-12-04 회원별 AI 이용권 구매 이력 조회 추가. shop.view, no-store, 해당 회원 결제 승인 건만 조회하며 운영 지급 제외. tsc 통과. dist에 기존 approved.json 포함 후 node --test tests/platform-member-{purchase-history,credit-breakdown}.test.cjs 2/2 종료 0 (DB 대역), git diff --check 종료 0. 운영 배포 전.
+
+2026-12-04 14:26 KST member-credits-1204 운영 배포. API 02aae41, 콘솔 58e189c, 배포 로그 exit=0 및 devbox 복구본 finalize 완료. 운영 회원 원장 읽기 전용 대조(소유자·공용세부·사진총량), 비로그인 HTTP 401 확인. 운영 웹 390px + 회원 데이터 대역으로 회원 상세→구매 이력·금액·닫기·권한 없는 버튼 숨김 PASS. 개발 브랜치 반영 별도.
