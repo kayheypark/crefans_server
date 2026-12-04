@@ -16,7 +16,7 @@ import {reject} from './http';
 import {requestContext} from './request-context';
 import {LocalMemberService} from '../auth/local/local-member.service';
 
-import {GUEST_AI_LIMIT,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHARE_REWARD,grantGuestShareReward,GUEST_SHOP_REWARD,grantGuestShopReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
+import {guestBaseCredits,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHARE_REWARD,grantGuestShareReward,GUEST_SHOP_REWARD,grantGuestShopReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export * from './guest-policy';
 const COOKIE_DAYS=30;
@@ -39,7 +39,8 @@ export class GuestService{
  async status(req:any,quota:(id:string)=>Promise<{limit:number;remaining:number;postRewardClaimed:boolean;postReward?:number;shareRewardClaimed:boolean;shopRewardClaimed?:boolean;heartReward?:number;heartRewardMax?:number}>){
   const id=guestFromRequest(req);
   const replayConsentVersion=this.replayConsentVersion();
-  const {limit,remaining,postRewardClaimed,postReward=GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:GUEST_AI_LIMIT,remaining:GUEST_AI_LIMIT,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
+  const base=id?0:await guestBaseCredits(this.service.db);
+  const {limit,remaining,postRewardClaimed,postReward=GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:base,remaining:base,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
   // 2026-11-19 user decision: replay unmasking on the trial screens only for a browser that recorded the replay consent (privacy 17항).
   const replayConsented=id?(await this.service.db.platformAuditLog.count({where:{entity_id:id,action:'guest.replay_consented'}}))>0:false;
   return{active:!!id,...(id?{authorId:id}:{}),consentVersion:GUEST_CONSENT_VERSION,postHours:null,limit,remaining,postRewardClaimed,postReward,shareRewardClaimed,shopRewardClaimed,shopReward:GUEST_SHOP_REWARD,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,heartRewardEach:GUEST_HEART_REWARD,replayConsented,...(replayConsentVersion?{replayConsentVersion}:{})};

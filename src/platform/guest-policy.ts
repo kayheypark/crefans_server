@@ -12,6 +12,11 @@ export const GUEST_CAP_KEY='ai_photo_guest_daily_cap';
 export function validGuestCap(value:unknown):value is number {
  return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=2147483647;
 }
+export const GUEST_BASE_KEY='ai_photo_guest_base_credits';
+export async function guestBaseCredits(db:any):Promise<number>{
+ const row=await db.platformSetting.findUnique({where:{key:GUEST_BASE_KEY}});
+ return validGuestCap(row?.value?.credits)?row.value.credits:GUEST_AI_LIMIT;
+}
 export async function guestDailyCap(db:any):Promise<number>{
  const row=await db.platformSetting.findUnique({where:{key:GUEST_CAP_KEY}});
  return validGuestCap(row?.value?.limit)?row.value.limit:GUEST_DAILY_TOTAL;

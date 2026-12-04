@@ -2549,6 +2549,7 @@ model AiVideoGrant {
 }
 
 model GuestClosureOffer {
+ reward_credits Int @default(3)
  guest_id String @id @db.VarChar(46)
  offered_at DateTime @default(now()) @db.DateTime(3)
  claimed_by String? @db.VarChar(191)

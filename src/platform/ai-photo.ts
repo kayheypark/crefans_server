@@ -37,7 +37,7 @@ import {reject} from './http';
 import {contentDigest} from './audit';
 import {requestContext} from './request-context';
 import {PlatformOperationsService} from './operations.service';
-import {GUEST_AI_LIMIT,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX} from './guest-policy';
+import {guestBaseCredits,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX} from './guest-policy';
 import {aiFailureTrace,diagnosticId,recordAiFailure,recordAiRequest,traceAiEvent,AiFailureTrace} from './ai-photo-failures';
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {backgroundReferenceId,readBackgroundReference} from './ai-photo-background-references';
@@ -152,8 +152,8 @@ export class AiPhotoService{
  private async usedIn(key:string,seconds:number){const row=await this.service.db.authRateBucket.findUnique({where:{id:this.bucket(key,seconds)}});return row?.count??0;}
  async guestQuota(id:string){
   const db=this.service.db;
-  const [epoch,postRewardTotal,shareRewardTotal,heartReward,shopRewardClaimed,detailedReviewReward,timingReward]=await Promise.all([guestQuotaEpoch(db),guestPostRewardTotal(db,id),guestShareRewardTotal(db,id),guestHeartRewardTotal(db,id),guestShopRewardClaimed(db,id),guestDetailedReviewReward(db,id),timingRewardTotal(db,id)]);
-  const limit=GUEST_AI_LIMIT+postRewardTotal+shareRewardTotal+(shopRewardClaimed?GUEST_SHOP_REWARD:0)+heartReward+detailedReviewReward+timingReward;
+  const [epoch,postRewardTotal,shareRewardTotal,heartReward,shopRewardClaimed,detailedReviewReward,timingReward,baseCredits]=await Promise.all([guestQuotaEpoch(db),guestPostRewardTotal(db,id),guestShareRewardTotal(db,id),guestHeartRewardTotal(db,id),guestShopRewardClaimed(db,id),guestDetailedReviewReward(db,id),timingRewardTotal(db,id),guestBaseCredits(db)]);
+  const limit=baseCredits+postRewardTotal+shareRewardTotal+(shopRewardClaimed?GUEST_SHOP_REWARD:0)+heartReward+detailedReviewReward+timingReward;
   // 2026-11-20 user decision: the guest allowance is daily (same 09:00 KST window as members).
   const used=await this.usedIn(guestQuotaKey('ai-photo:guest:',id,epoch),DAY);
   return{limit,remaining:Math.max(0,limit-used),postReward:postRewardTotal||GUEST_POST_REWARD,postRewardClaimed:postRewardTotal>0,shareRewardClaimed:shareRewardTotal>0,shopRewardClaimed,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,timingReward,epoch};
@@ -633,7 +633,8 @@ export class AiPhotoService{
    try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true),await guestDailyCap(this.service.db)));}
    catch(error){if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED'){
     await this.guestUsageAlert(true);
-    if(await offerClosureBonus(this.service.db,sub))reject(429,'GUEST_CLOSURE_SIGNUP_BONUS','오늘 비회원 체험이 마감됐어요. 회원가입하면 AI 이용권 3장을 더 드려요.');
+    const bonus=await offerClosureBonus(this.service.db,sub);
+    if(bonus>0)reject(429,'GUEST_CLOSURE_SIGNUP_BONUS',`기본 10장 + 가입보상 ${bonus}장`);
    }throw error;}
   }else{
    usage=await reserveMemberUsage(this.service.db,sub,requestId,selectedUnits,{key,seconds:DAY,max:this.settings.perDay},{key:'ai-photo:total',seconds:DAY,max:this.settings.dailyTotal});
