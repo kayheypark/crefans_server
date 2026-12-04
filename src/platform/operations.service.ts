@@ -1,4 +1,5 @@
 import {observeAudit,safeError,auditOperation} from './audit';
+import {isIP} from 'node:net';
 import {Injectable,OnModuleInit,OnModuleDestroy} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {PrismaService} from '../prisma/prisma.service';
@@ -43,7 +44,7 @@ function metadata(data:Record<string,unknown>){
  * Operators find the raw value through 기록 ID in the console log. */
 // 2026-11-18 user decision: bank transfer alerts (bank_transfer.*) do not carry the buyer's IP either; the console log keeps it.
 // 2026-11-18 랜딩 방문 알림 상한 알림은 IP 없음. 방문 알림 자체는 같은 날 사용자 지시로 접속 IP 포함(아래 LANDING_TYPES).
-const NO_IP_TYPES=new Set(['shop.order_paid','ai_subscription.paid','ai-photo.low_success_changed','share.cap','ai-photo.provider_cap','ai-photo.cost_warning','ai-photo.cost_critical','funnel.landing_cap']),noIp=(type:string)=>NO_IP_TYPES.has(type)||type.startsWith('bank_transfer.');
+const NO_IP_TYPES=new Set(['ai-photo.low_success_changed','share.cap','ai-photo.provider_cap','ai-photo.cost_warning','ai-photo.cost_critical','funnel.landing_cap']),noIp=(type:string)=>NO_IP_TYPES.has(type)||type.startsWith('bank_transfer.');
 // 2026-11-18 user decision: landing alerts show only the trusted client IP, marked (집) when it is in OWNER_HOME_IPS (comma-separated).
 // 2026-11-18 user decision ("이미지 생성 실패 모두 아이피를 텔레그램으로"): every ai-photo.failed shows the client IP the same way
 // (privacy policy 9조: 운영 오류 알림에 접속 IP 포함). Cost alerts still carry none.
@@ -68,10 +69,20 @@ function photoAlertData(data:Record<string,unknown>):Record<string,unknown>{
  if(typeof presets==='string' && (!names.length || (remaining && remaining!=='없음')))rest.presets=remaining||'없음';
  return rest;
 }
-export function operationsAlertText(row:{type:string;ip:string|null;peer_ip:string|null;created_at:Date;id:string;request_id:string|null;data:unknown},env:string,secret?:string,homeIps=''){
+// Use the checkout audit record, since the completion request may come from a PG or operator.
+export async function checkoutAlertIp(db:PrismaService,type:string,data:Record<string,unknown>){
+ const pack=type==='shop.order_paid', subscription=type==='ai_subscription.paid';
+ if(!pack&&!subscription)return null;
+ const entityId=pack?data.orderId:data.subscriptionId;
+ if(typeof entityId!=='string'||!entityId||data.kind==='renewal')return null;
+ const row=await db.platformAuditLog.findFirst({where:{entity_id:entityId,category:'finance',action:pack?'shop.order_created':'ai_subscription.started'},select:{ip:true,peer_ip:true},orderBy:{occurred_at:'asc'}});
+ return row?.ip&&isIP(row.ip)&&row.ip!==row.peer_ip?row.ip:null;
+}
+export function operationsAlertText(row:{type:string;ip:string|null;peer_ip:string|null;created_at:Date;id:string;request_id:string|null;data:unknown},env:string,secret?:string,homeIps='',checkoutIp:string|null=null){
  const hidden=(value:unknown)=>secret?'h:'+createHmac('sha256',secret).update(`operations-alert:${String(value)}`).digest('hex').slice(0,12):'(숨김)';
  const home=!!row.ip&&homeIps.split(',').map(s=>s.trim()).includes(row.ip),data=row.data as Record<string,unknown>,reason=typeof data?.['사유']==='string'?data['사유']:'';
- const ipLines=CLIENT_IP_TYPES.has(row.type)?[`접속 IP: ${row.ip||'알 수 없음'}${home?' (집)':''}`]:noIp(row.type)?['접속 IP: 보내지 않음']:[`접속 IP: ${row.ip||'시스템 작업'}`,`연결 IP: ${row.peer_ip||'해당 없음'}`];
+ const purchase=row.type==='shop.order_paid'||row.type==='ai_subscription.paid';
+ const ipLines=purchase?[`구매자 접속 IP: ${row.type==='ai_subscription.paid'&&data.kind==='renewal'?'자동 갱신 (사용자 접속 없음)':checkoutIp||'확인 불가'}`]:CLIENT_IP_TYPES.has(row.type)?[`접속 IP: ${row.ip||'알 수 없음'}${home?' (집)':''}`]:noIp(row.type)?['접속 IP: 보내지 않음']:[`접속 IP: ${row.ip||'시스템 작업'}`,`연결 IP: ${row.peer_ip||'해당 없음'}`];
  const lines=[...(reason?[`사유: ${reason}`]:[]),`[crefans] ${labels[row.type]||row.type}`,`환경: ${env}`,...ipLines,`시각: ${row.created_at.toISOString()}`,`기록 ID: ${row.id}`,`요청 ID: ${row.request_id||'시스템 작업'}`];
  const display=row.type==='ai-photo.succeeded'||row.type==='ai-photo.failed'?photoAlertData(data):data;
  for(const [key,value] of Object.entries(display))if(key!=='사유')lines.push(`${key==='productName'?'상품':key==='memberId'?'회원 식별 ID':key}: ${key==='kind'&&typeof value==='string'&&KIND_LABELS[value]?KIND_LABELS[value]:key==='amount'&&typeof value==='number'?`${value.toLocaleString('ko-KR')}원`:['memberId','creatorId'].includes(key)?hidden(value):typeof value==='object'?JSON.stringify(value):String(value)}`);
@@ -150,7 +161,8 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
    if(!target.ok||target.payload.ok!==true){code='TELEGRAM_CHAT_UNAVAILABLE';}
    else if(target.payload.result.type!=='channel'||target.payload.result.title!=='[crefans] operations'){code='TELEGRAM_CHANNEL_MISMATCH';}
    else{
-    const text=row.type===DIGEST_TYPE?digestText(row,this.config.get('APP_ENV')||this.config.get('NODE_ENV')||'local',labels):operationsAlertText(row,this.config.get('APP_ENV')||this.config.get('NODE_ENV')||'local',this.config.get<string>('LOCAL_AUTH_SECRET'),this.config.get<string>('OWNER_HOME_IPS')||'');
+    const checkoutIp=await checkoutAlertIp(this.db,row.type,row.data as Record<string,unknown>);
+    const text=row.type===DIGEST_TYPE?digestText(row,this.config.get('APP_ENV')||this.config.get('NODE_ENV')||'local',labels):operationsAlertText(row,this.config.get('APP_ENV')||this.config.get('NODE_ENV')||'local',this.config.get<string>('LOCAL_AUTH_SECRET'),this.config.get<string>('OWNER_HOME_IPS')||'',checkoutIp);
     const sent=await post('sendMessage',{chat_id:chat,text});
     if(sent.ok&&sent.payload.ok===true){await this.db.platformOperationalEvent.update({where:{id:row.id},data:{delivered_at:new Date(),locked_until:null,last_error_code:null}});return true;}
     if(sent.status===429){code='TELEGRAM_RATE_LIMITED';const delay=Number(sent.payload.parameters?.retry_after);if(Number.isFinite(delay)&&delay>=0)retryMs=Math.max(1200,Math.min(delay*1000,3600000));}
