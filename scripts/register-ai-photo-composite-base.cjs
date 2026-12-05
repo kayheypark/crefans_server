@@ -49,6 +49,9 @@ function validateSelection(costumeId, pose) {
 function studioPrompt(pose, isFitting, targetGender, costumeId) {
   const {aiPhotoPrompt} = require('../src/platform/ai-photo');
   const outfit = '의상 참조 사진 1의 코디를 적용해줘.';
+  if(costumeId==='88da10' && pose===''){
+    return aiPhotoPrompt('outfit','cosplay',outfit,['outfit'],'female',1,false,isFitting)+'\n'+costumeGenderRule([costumeId],'female',isFitting);
+  }
   if(costumeId==='b36814' && pose===''){
     const detail='어깨끈 없는 원피스야. 어깨에 끈이나 진주 장식을 추가하지 말고, 앞중심 흰 폼폼 두 개와 치마 밑단 흰 레이스 두 줄을 유지해줘.';
     return aiPhotoPrompt('outfit','cosplay',outfit+' '+detail,['outfit'],'female',1,false,isFitting)+'\n'+costumeGenderRule([costumeId],'female');

@@ -160,5 +160,11 @@
     "pose": "",
     "targetGender": "female",
     "storedWebpSha256": "4ac4e6943ed952d3090083a704ff49ed10ee729977140f317bce1a898b58a240"
+  },
+  {
+    "costumeId": "88da10",
+    "pose": "",
+    "targetGender": "female",
+    "storedWebpSha256": "69427897805c5c88556afffb6528635fc654bc719f73b28cb97eb5b494f1a05d"
   }
 ]

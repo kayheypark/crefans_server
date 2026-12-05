@@ -8,6 +8,7 @@ const COSTUME_ASSETS:Record<string,string>={
  "b36814":"christmas-pink-bunny-santa",
  "d8c347": "gymwear-charcoal-training",
  "93df04": "gymwear-white-training",
+ "88da10": "christmas-rudolph-bikini",
  "d6a974": "christmas-santa-bikini",
  "b464fe": "christmas-santa-girl",
  "299249": "christmas-santa",
@@ -537,7 +538,8 @@ const CHRISTMAS_MALE_DETAILS:Record<string,string>={
  '799275':'worn nineteenth-century brown long coat, beige shirt, grey-brown long trousers, flat cap, small cloth bag, bread and brown boots',
  '3324f9':'burgundy velvet dinner jacket, white dress shirt, black bow tie, black tailored long trousers and black dress shoes',
 };
-export function costumeGenderRule(ids:string[],targetGender?:string):string{
+export function costumeGenderRule(ids:string[],targetGender?:string,composite=false):string{
+ if(targetGender==='female' && ids.includes('88da10'))return 'Dress the subject in the referenced two-piece reindeer swimsuit. The bottom is an opaque classic bikini brief with a narrow ivory waist belt and small center buckle, white fawn spots on the hips, and curved high-cut leg openings from the crotch to each hip. The thighs are uncovered. Remove any shorts, straight hems, pockets and trouser legs from the source outfit.'+(composite?' Replace the entire visible original wardrobe in image 1, including all sleeves, shirt collars, undershirts, jackets and shoulder straps. The brown halter swim top is the only upper garment; its straps run over bare shoulders. Include the small reindeer ear and antler headband on the crown within the original framing. Preserve the original adult identity, pose and scene.':'');
  if(targetGender==='female' && ids.includes('b36814'))return 'For the pink bunny Santa look, retain the exact hair color, cut and texture of image 1 under the bunny headband. Transfer only the costume from image 2. Keep the shoulders strapless, two white pompoms down the center and two lace trims when visible.';
  if(targetGender!=='male')return '';
  const details=ids.map(id=>CHRISTMAS_MALE_DETAILS[canonicalId(id)||'']).filter(Boolean);
@@ -545,6 +547,7 @@ export function costumeGenderRule(ids:string[],targetGender?:string):string{
 }
 export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
+ if(canonical==='88da10'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','루돌프 비키니는 여성 인물만 선택할 수 있어요.');
  if(canonical==='d6a974'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타 비키니는 여성 인물만 선택할 수 있어요.');
  if(canonical==='b464fe'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타걸은 여성 인물만 선택할 수 있어요.');
  if(canonical==='d8c347'&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
