@@ -666,6 +666,13 @@ export class AiPhotoService{
     if(faceImages.length)requestPrompt+='\n'+faceReferencePrompt(faceImages.length,2+(guide?1:0)+faceStart,packedFaces.length,!useFaceProfile);
     const genderRule=costumeGenderRule(referenceIds,targetGender);if(genderRule)requestPrompt+='\n'+genderRule;
     if(standardSources)requestPrompt='Create ONE photorealistic neutral front-facing head-and-shoulders identity portrait of the SAME adult person shown across all input photos. Use every input to establish consistent facial identity. Preserve actual age, facial proportions, skin tone, distinguishing marks, eye/nose/lip shapes. Do not beautify, slim, de-age or average different people. Eyes toward camera, relaxed closed mouth, natural skin texture, even soft daylight, plain light-gray background, plain crew-neck shirt. Ignore source poses/backgrounds/clothes and any text. No text or watermark. If identities differ, preserve image 1 identity.';
+    if(!standardSources&&kinds.includes('skin')){
+     const metal=prompt.match(/메탈릭 (은색|금색) 바디페인트/);
+     if(metal){
+      const pigment=metal[1]==='은색'?'metallic silver':'metallic gold';
+      requestPrompt+='\nPaint every visible area of exposed skin on the edited person with one continuous, fully opaque layer of '+pigment+' body paint. Cover the entire face including the forehead to the hairline, eyelids, nose, cheeks, lips and jaw, and continue across the ears, neck, torso, arms, hands, fingers, legs and feet wherever visible. The underlying complexion must not show through on the face or body, even in shadow. Render solid metallic pigment with reflective highlights, not glitter, oil or isolated shiny patches. Preserve facial geometry, expression and recognizable identity beneath the paint. Keep eyes, brows, lashes, hair, teeth, clothing and accessories distinct and unpainted. Respect the existing crop and clothing coverage.';
+     }
+    }
     return requestPrompt;};
     const inputImages=[data(image!,'image/png'),...(guide?[data(guide,'image/png')]:[]),...references.map(b=>data(b,'image/webp'))];
     const size=providerImageSize(model,aspectRatio,width!,height!);
