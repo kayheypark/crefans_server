@@ -4307,3 +4307,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 ### 2026-12-05 루돌프 비키니 여성 원본 포즈 출시 검증
 - 기존 상의·소매 교체와 뿔을 명시해 지우·모카 가상 모델 모두 육안 통과(상반신 범위). 하의 벨트와 곡선 브리프는 belt.png에서 확인. 추가 2회 사용. 검토 영수증 및 SHA-256은 /Users/ethan/Pictures/crefans-costume-drafts/rudolph-bikini/review.json; 승인 베이스 69427897805c5c88556afffb6528635fc654bc719f73b28cb97eb5b494f1a05d.
 - 등록 스크립트 --approve, npm run build, 프런트 카탈로그 테스트와 728개 등록 누락 검사 통과.
+- 2026-12-06 hair-palette-1206 운영 릴리스. 헤어 단독·복합 생성, 프리셋 권한·통계에 hair 추가. 빌드 및 컴파일된 프롬프트 검사 통과. DB 변경 없음.
