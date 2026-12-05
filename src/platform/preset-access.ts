@@ -4,7 +4,7 @@ import {appendAudit} from './audit';
 import {reject} from './http';
 
 const prefix='preset-access:';
-const kinds=new Set(['outfit','skin','contacts','makeup','expression','pose','background','camera','lens']);
+const kinds=new Set(['outfit','skin','contacts','makeup','hair','expression','pose','background','camera','lens']);
 type Rule={kind:string;prompt:string;referenceId:string|null};
 export async function memberPresets(db:PrismaClient):Promise<Rule[]>{
  const rows=await db.platformSetting.findMany({where:{key:{startsWith:prefix}},select:{value:true}});
