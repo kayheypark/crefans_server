@@ -1,3 +1,6 @@
+import {recordShareChannel,recordVisitorEvent,shareVisitor} from './result-share-analytics';
+import {funnelRateLimit,isBotAgent} from './funnel-stats';
+import {requestContext} from './request-context';
 import {cookieName,cookieOptions,sealSession,readSession,kakaoFriends,verifiedRecipient,deliverToFriend} from './friend-share';
 import {recordKakaoDelivery,kakaoDeliveryStatus,timingAttempts,timingShareBonus} from './ai-photo-timing';
 import {mediaReadDiagnostics,mediaReadFailure} from './media-read-diagnostics';
@@ -6,7 +9,7 @@ import {GuestService} from './guest';
 import {PlatformAdminGuard} from './admin.controller';
 import {appendAudit} from './audit';
 import {Permit} from './admin-permissions';
-import {Body,Controller,Get,Put,HttpCode,Header,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
+import {Body,Controller,Get,Put,HttpCode,Header,Headers,Logger,Param,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import {ConfigService} from '@nestjs/config';
 import type {Media} from '@prisma/client';
@@ -123,7 +126,7 @@ export class PlatformMediaController {
   const campaign=typeof body.campaign==='string'&&/^[a-zA-Z0-9_.-]{1,40}$/.test(body.campaign)?body.campaign:null;
   const code=randomUUID().replace(/-/g,'');
   const db=this.service.db;
-  await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign}) ON DUPLICATE KEY UPDATE presets=IF(${presets.length}>0,${JSON.stringify(presets)},presets)`;
+  await db.$executeRaw`INSERT INTO ai_result_shares(code,media_id,presets,campaign,created_at) VALUES(${code},${body.mediaId},${JSON.stringify(presets)},${campaign},NOW(3)) ON DUPLICATE KEY UPDATE presets=IF(${presets.length}>0,${JSON.stringify(presets)},presets)`;
   const [row]=await db.$queryRaw<{code:string}[]>`SELECT code FROM ai_result_shares WHERE media_id=${body.mediaId}`;
   const attempts=await timingAttempts(db,owner);
   return {code:row.code,sharesLeft:attempts.sharesLeft,friendSharing:!!this.config.get('KAKAO_REST_API_KEY')};
@@ -202,13 +205,26 @@ export class PlatformMediaController {
   if(media.user_sub!==actor)reject(403,'INVALID_OWNER','내 결과 사진을 선택해 주세요.');
   const origin=this.friendOrigin(),url=origin+'/r/'+body.code,img=origin+'/api/v1/media/result-shares/'+body.code+'/preview.jpg';
   const title=typeof body.title==='string'?Array.from(body.title).slice(0,100).join(''):'AI 사진 편집 결과';
-  return timingShareBonus(this.service.db,actor,media.id,()=>deliverToFriend(token,body.uuid,url,img,title));
+  const result=await timingShareBonus(this.service.db,actor,media.id,()=>deliverToFriend(token,body.uuid,url,img,title));
+  await recordShareChannel(this.service.db,body.code,'friend').catch(()=>false);
+  return result;
  }
  private async sharedResult(code:string){
   if(typeof code!=='string'||!/^[a-f0-9]{32}$/.test(code))reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
   const [row]=await this.service.db.$queryRaw<{media_id:string;presets:unknown;campaign:string|null}[]>`SELECT media_id,presets,campaign FROM ai_result_shares WHERE code=${code}`;
   if(!row)reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
   return {row,media:await this.shareableResult(row.media_id)};
+ }
+ // 2026-12-06 share analytics (result-share-analytics.ts): the /r page reports a visit, and later a trial or signup from the same browser.
+ @Post('result-shares/:code/events') @UseGuards(PlatformOptionalAuthGuard)
+ async resultShareEvent(@Param('code') code:string,@Body() body:any,@Req() req:any,@Headers('user-agent') userAgent?:string){
+  const kind=body?.kind;if(!body||typeof body!=='object'||Object.keys(body).some(k=>k!=='kind')||typeof kind!=='string')reject(400,'INVALID_SHARE_EVENT','알 수 없는 기록이에요.');
+  if(!funnelRateLimit(requestContext.getStore()?.ip))reject(429,'RATE_LIMITED','잠시 후 다시 시도해주세요.');
+  const {media}=await this.sharedResult(code);
+  if(isBotAgent(userAgent))return{recorded:false};
+  const viewer=req.user?.sub||guestFromRequest(req);if(viewer&&viewer===media.user_sub)return{recorded:false};
+  const secret=String(this.config.get('LOCAL_AUTH_SECRET')||'');if(secret.length<32)return{recorded:false};
+  return{recorded:await recordVisitorEvent(this.service.db,code,kind,shareVisitor(secret,requestContext.getStore()?.ip,userAgent))};
  }
  @Get('result-shares/:code')
  async resultInfo(@Param('code') code:string){

@@ -1,3 +1,4 @@
+import {adminResultShares} from './result-share-analytics';
 import {signedCostumeCategories,saveCostumeLicense} from './costume-licenses';
 import {memberPresets,savePresetAccess} from './preset-access';
 import {tipVisibilityKey,generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
@@ -150,6 +151,7 @@ export class PlatformAdminController{
  @Post('members/:id/referral') @Permit(['referrals','create']) referralLink(@Param('id') id:string){return adminReferralLink(this.service.db,id);}
  @Post('referrals/:id/revoke') @Permit(['referrals','update']) revokeReferral(@Param('id') id:string,@Body() body:any,@Req() req:any){return revokeReferralReward(this.service.db,req.admin.id,id,body);}
  @Get('posts') @Permit(['content','view']) posts(@Query() query:any){return adminPosts(this.service.db,query);}
+ @Get('result-shares') @Permit(['content','view']) resultShares(@Query() query:any){return adminResultShares(this.service.db,query);}
  @Get('payments') @Permit(['revenue','view']) payments(@Query() query:any,@Req() req:any){return adminPayments(this.service.db,req.admin,query);}
  @Get('memberships') @Permit(['revenue','view']) memberships(@Query() query:any,@Req() req:any){return adminMemberships(this.service.db,req.admin,query);}
  @Get('subscriptions') @Permit(['revenue','view']) subscriptions(@Query() query:any,@Req() req:any){return adminSubscriptions(this.service.db,req.admin,query);}
