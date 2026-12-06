@@ -628,3 +628,15 @@ test('KCP signup publishes the processing notice, keeps past consent and disting
  assert.throws(()=>legal.consents({policyVersions:oldVersions}),error('POLICY_VERSION_CHANGED'));
  assert.deepEqual(legal.consents({policyVersions:versions})[1].document_snapshot.collection,after.collection);
 });
+test('2026-12-06 closing.1: terms match the released give-back cap, closing payout and card pause; other documents unchanged',()=>{
+ const s=new LegalDocumentsService(),now=s.catalog(new Date('2026-12-06T12:00:00+09:00')),prev=s.catalog(new Date('2026-12-05T12:00:00+09:00'));
+ const t=now.documents.terms,body=title=>t.sections.find(x=>x.title.startsWith(title)).body;
+ assert.equal(t.version,'2026-12-06.closing.1');assert.equal(t.effectiveAt,'2026-12-06');assert.equal(prev.documents.terms.version,'2026-12-03.kcp.1');
+ assert.ok(body('13. ').includes('하루 5회까지는 무료 횟수를 되돌리고, 그 이상은 사용한 것으로 봅니다.'));
+ assert.ok(!body('13. ').includes('안전 기준에 걸려 거절되면 무료 횟수는 사용한 것으로 봅니다.'));
+ assert.ok(body('6. ').includes('파트너십 종료 30일 후 정산이 끝난 수익과 후원받은 콩은 최소 출금 기준과 관계없이 출금 수수료를 공제해 정산 계좌로 지급합니다.'));
+ assert.ok(body('4. ').includes('점검이나 장애가 있으면 카드 결제를 일시 중단할 수 있으며, 이때도 무통장입금은 이용할 수 있습니다.'));
+ const changed=t.sections.filter((x,i)=>x.body!==prev.documents.terms.sections[i].body).map(x=>x.title.split('.')[0]);assert.deepEqual(changed,['4','6','13']);
+ for(const k of ['privacy','policy'])assert.deepEqual(now.documents[k],prev.documents[k]);
+ assert.equal(s.signup().signupReady,true);
+});
