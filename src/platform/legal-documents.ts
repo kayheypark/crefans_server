@@ -806,12 +806,24 @@ const checkoutIpCatalog:LegalCatalog={...kcpCatalog,documents:{...kcpCatalog.doc
   return section;
  })
 }}};
+// 2026-12-06 사용자 지시("수정안대로 개정하여 배포해"): 운영에 반영된 기능과 어긋난 이용약관 문장을 맞춘다(처리방침·운영정책은 그대로).
+const closingDate='2026-12-06';
+const closingCatalog:LegalCatalog={...checkoutIpCatalog,documents:{...checkoutIpCatalog.documents,terms:{
+ ...checkoutIpCatalog.documents.terms,version:'2026-12-06.closing.1',updatedAt:closingDate,publishedAt:closingDate,effectiveAt:closingDate,
+ notice:'2026년 12월 6일 개정. 카드 결제 일시 중단(제4조), 파트너십 종료 후 정산 지급(제6조), 안전 기준 거절 시 무료 횟수 반환(제13조)을 안내합니다.',
+ sections:checkoutIpCatalog.documents.terms.sections.map(section=>{
+  if(section.title.startsWith('4. '))return {...section,body:swapIn(section.title,section.body,'결제 결과가 불명확한 경우 중복 청구하지 않도록 기존 거래를 확인합니다.','결제 결과가 불명확한 경우 중복 청구하지 않도록 기존 거래를 확인합니다. 점검이나 장애가 있으면 카드 결제를 일시 중단할 수 있으며, 이때도 무통장입금은 이용할 수 있습니다.')};
+  if(section.title.startsWith('6. '))return {...section,body:swapIn(section.title,section.body,'아직 지급되지 않은 출금 신청은 보류되며, 잔액은 그대로 유지됩니다.','아직 지급되지 않은 출금 신청은 보류되며, 잔액은 그대로 유지됩니다. 파트너십 종료 30일 후 정산이 끝난 수익과 후원받은 콩은 최소 출금 기준과 관계없이 출금 수수료를 공제해 정산 계좌로 지급합니다.')};
+  if(section.title.startsWith('13. '))return {...section,body:swapIn(section.title,section.body,'다만 요청이나 사진이 안전 기준에 걸려 거절되면 무료 횟수는 사용한 것으로 봅니다.','다만 요청이나 사진이 안전 기준에 걸려 거절되면 하루 5회까지는 무료 횟수를 되돌리고, 그 이상은 사용한 것으로 봅니다.')};
+  return section;
+ })
+}}};
 const kstDate=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 
 @Injectable()
 export class LegalDocumentsService {
  // The revision replaces the current terms on its effective date (KST); before that it is published as the upcoming version.
- catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=checkoutIpDate?checkoutIpCatalog:day>=kcpDate?kcpCatalog:day>=portraitPolicyDate?portraitPolicyCatalog:day>=singleRewardDate?singleRewardCatalog:now.getTime()>=Date.parse(translationOnlyAt)?translationOnlyCatalog:day>=promptToolsDate?promptToolsCatalog:day>=ongoingDate?ongoingCatalog:day>=portoneDate?portoneCatalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
+ catalog(now=new Date()):LegalCatalog{const day=kstDate(now);return structuredClone(day>=closingDate?closingCatalog:day>=checkoutIpDate?checkoutIpCatalog:day>=kcpDate?kcpCatalog:day>=portraitPolicyDate?portraitPolicyCatalog:day>=singleRewardDate?singleRewardCatalog:now.getTime()>=Date.parse(translationOnlyAt)?translationOnlyCatalog:day>=promptToolsDate?promptToolsCatalog:day>=ongoingDate?ongoingCatalog:day>=portoneDate?portoneCatalog:day>=GENERIC4_PRIVACY_DATE?generic4Catalog:day>=GENERIC3_PRIVACY_DATE?generic3Catalog:day>=GENERIC2_PRIVACY_DATE?generic2Catalog:day>=GENERIC_PRIVACY_EFFECTIVE?genericCatalog:day>=X_ADS_DATE?xAdsCatalog:day>=GUEST_DAILY_DATE?guestDailyCatalog:day>=SHARE_REWARD_DATE?shareRewardCatalog:day>=GUEST_LIMITS_DATE?guestLimitsCatalog:day>=GUEST_REPLAY_PRIVACY_DATE?guestReplayCatalog:day>=POSTHOG_ERRORS_DATE?posthogErrorsCatalog:day>=BEAN_TERMS_DATE?beanTermsCatalog:day>=FRANCHISE_POLICY_DATE?franchiseCatalog:day>=MARKETING_REWARD_DATE?rewardCatalog:day>=POSTHOG_PRIVACY_DATE?posthogCatalog:day>=PHONE_STORE_DATE?adultCatalog:day>=AI_POSITION_DATE?aiCatalog:day>=BANK_TRANSFER_DATE?phoneCatalog2:day>=GUEST_CAPTION_DATE?captionCatalog:day>=MEMBERSHIP_PARTNER_DATE?membershipCatalog2:day>=OPEN_LEGAL_DATE?openCatalog:day>=TERMS_SYNC_DATE?syncCatalog:day>=PARTNER_TERMS_DATE?payoutCatalog:day>=PAYOUT_TERMS_DATE?payoutOnlyCatalog:day>=NEXT_TERMS_EFFECTIVE?nextCatalog:{...catalog,upcoming:{effectiveAt:NEXT_TERMS_EFFECTIVE,documents:{terms:nextTerms,policy:nextPolicy}}});}
  signup(){
   const c=this.catalog(),documents={terms:c.documents.terms,privacy:c.documents.privacy,marketing:c.marketing};
   const published=c.blockers.length===0&&Object.values({...documents,collection:c.collection}).every(d=>d.status==='published'&&!!d.effectiveAt&&d.effectiveAt<=kstDate());// KST like catalog(): a UTC day kept a KST-midnight revision unpublished until 09:00 (2026-11-13)
