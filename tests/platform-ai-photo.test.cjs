@@ -1095,3 +1095,23 @@ test('dev-only input moderation switch: skips the input check (output check stay
   assert.ok(normal>=3,'normally source, reference and output are checked: '+normal);assert.equal(skipped,1,'only the output check remains');assert.ok(calls.some(c=>c.kind==='edit'));
  }finally{Object.assign(photos.settings,saved);photos.settings.skipInputModeration=saved.skipInputModeration;photos.fetcher=previous;}
 });
+test('OpenAI fallback on Seedream input block: only with the input flag, never for portrait-protection blocks',async()=>{
+ const saved={...photos.settings,fallback:{...photos.settings.fallback}},previous=photos.fetcher,previousDay=photos.costDay,user=await makeCreator('aifbinput_'+tag),id=await media(user);
+ let edits=0,seedreamCode='InputImageSensitiveContentDetected';
+ photos.fetcher=async(url,init)=>{
+  if(url.endsWith('/moderations'))return stub(url,init);
+  if(url.endsWith('/images/generations'))return new Response(JSON.stringify({error:{code:seedreamCode}}),{status:400});
+  if(url==='https://api.openai.com/v1/images/edits'){edits++;return new Response(JSON.stringify({data:[{b64_json:(await png(1024,1536)).toString('base64')}]}));}
+  throw new Error('unexpected '+url);};
+ const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
+ try{
+  Object.assign(photos.settings,{seedreamKey:'seedream-test-key'});photos.costDay=()=>'fbin-'+tag;
+  photos.settings.fallback={enabled:true,input:false,model:'gpt-image-2',daily:5};
+  reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_INPUT_BLOCKED'));assert.equal(edits,0,'input flag off: no fallback');
+  photos.settings.fallback={enabled:true,input:true,model:'gpt-image-2',daily:5};
+  reset();await photos.edit(user,request,await mask());assert.equal(edits,1,'input flag on: one OpenAI call');
+  const latest=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(latest.metadata.aiFallback,'openai');
+  seedreamCode='InputImageSensitiveContentDetected.PrivacyInformation';
+  reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_INPUT_BLOCKED'));assert.equal(edits,1,'portrait protection: no fallback');
+ }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
+});

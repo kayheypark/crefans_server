@@ -80,7 +80,7 @@ export function aiPhotoConfig(config:ConfigService){
   // 2026-12-07 user request ("개발에 잠시 인풋검사 빼줘봐"): temporary dev test without the input safety check. Never in prod
   // (APP_ENV=prod ignores it); output moderation and the provider's own checks stay on.
   skipInputModeration:config.get('AI_PHOTO_INPUT_MODERATION_OFF')==='true'&&config.get('APP_ENV')!=='prod',
-  fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
+  fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',input:config.get('AI_PHOTO_OPENAI_FALLBACK_INPUT')==='true',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
 }
 /** The prompt sent to the provider: the creator's words are framed by fixed rules (identity kept, no sexual content, no text). */
 // 2026-11-17 user request: from the first request, costumes keep their design details and props instead of a simplified look.
@@ -195,10 +195,10 @@ export class AiPhotoService{
  // 2026-12-07 user decision: the fallback follows the chosen method — 빠르게 → gpt-image-2.6-flare, 정밀하게 → gpt-image-2.6-sunburst,
  // 표준/기본 → the configured model (gpt-image-2).
  fallbackModel(seedreamModel:string){return seedreamModel===FLASH_SEEDREAM_MODEL?'gpt-image-2.6-flare':seedreamModel===PRO_SEEDREAM_MODEL?'gpt-image-2.6-sunburst':this.settings.fallback.model;}
- private async openaiFallback(prompt:string,images:{bytes:Buffer;mime:string}[],width:number,height:number,seedreamModel:string):Promise<Buffer[]|undefined>{
+ private async openaiFallback(prompt:string,images:{bytes:Buffer;mime:string}[],width:number,height:number,seedreamModel:string,reason='seedream-output-blocked'):Promise<Buffer[]|undefined>{
   const f=this.settings.fallback,fallbackModel=this.fallbackModel(seedreamModel);if(!f.enabled||!this.settings.apiKey)return;
   try{await this.limiter.limit('ai-photo:openai-fallback:'+this.costDay(),f.daily,DAY);}catch{return;}
-  await traceAiEvent(this.service.db,'phase.started',{operation:'generation-fallback',provider:'openai',outcome:'seedream-output-blocked'});
+  await traceAiEvent(this.service.db,'phase.started',{operation:'generation-fallback',provider:'openai',outcome:reason});
   const form=new FormData();form.append('model',fallbackModel);form.append('prompt',prompt.slice(0,32000));form.append('n','1');form.append('quality','medium');
   form.append('size',width===height?'1024x1024':width>height?'1536x1024':'1024x1536');
   images.slice(0,16).forEach((img,i)=>form.append('image[]',new Blob([new Uint8Array(img.bytes)],{type:img.mime}),`input-${i}.${img.mime.split('/')[1]}`));
@@ -718,7 +718,10 @@ export class AiPhotoService{
    const trace=aiFailureTrace.getStore();if(trace){trace.providerRequestId=diagnosticId(res.headers.get('x-request-id')||res.headers.get('x-tt-logid'));trace.providerStatus=res.status;}
    if(!res.ok&&OUTPUT_BLOCK_CODES.has(body?.error?.code)&&attempt===0&&rewritten){this.report('provider',body.error.code,res);await traceAiEvent(this.service.db,'phase.started',{operation:'generation-retry',provider:'seedream',outcome:'stocking-wording'});continue;}
    break;}
-   const fallback=!res.ok&&OUTPUT_BLOCK_CODES.has(body?.error?.code)?await this.openaiFallback(buildPrompt(providerPreset),[{bytes:image!,mime:'image/png'},...(guide?[{bytes:guide,mime:'image/png'}]:[]),...references.map(b=>({bytes:b,mime:'image/webp'}))],outputWidth,outputHeight,model):undefined;
+   // 2026-12-07 user request ("이때 폴백하도록해봐", dev test): with AI_PHOTO_OPENAI_FALLBACK_INPUT=true, a Seedream input-image block also
+   // tries OpenAI once (OpenAI's own checks and our output check still apply). Portrait-protection blocks (.PrivacyInformation) never do.
+   const blockCode=body?.error?.code,inputBlock=this.settings.fallback.input&&typeof blockCode==='string'&&blockCode.startsWith(INPUT_BLOCKED)&&!blockCode.endsWith('.PrivacyInformation');
+   const fallback=!res.ok&&(OUTPUT_BLOCK_CODES.has(blockCode)||inputBlock)?await this.openaiFallback(buildPrompt(providerPreset),[{bytes:image!,mime:'image/png'},...(guide?[{bytes:guide,mime:'image/png'}]:[]),...references.map(b=>({bytes:b,mime:'image/webp'}))],outputWidth,outputHeight,model,inputBlock?'seedream-input-blocked':undefined):undefined;
    if(!res.ok&&!fallback){const code=body?.error?.code,stage=body?.error?.moderation_details?.moderation_stage;this.report(code==='moderation_blocked'&&['input','output'].includes(stage)?stage:'provider',code,res);
     // 2026-11-17 user decision: Seedream refused to return an image (and does not bill it), so the member's try is given back
     // (charged stays true) and the app offers to try again.
