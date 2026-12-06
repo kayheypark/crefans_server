@@ -543,7 +543,7 @@ export class AiPhotoService{
     if(!method)reject(400,'INVALID_GENERATION_METHOD','생성 방식을 다시 골라 주세요.');
     const result=await this.performEdit(sub,input,method.model,mask,guest,standardSources);
     await recordSuccessfulCostumeRoute(this.service.db,trace.costumeReview,trace.approvedCostumeSha256);
-    await traceAiEvent(this.service.db,'succeeded',{selectedModel:trace.selectedModel,selectedProvider,count:result.images.length,targetId:result.images[0]?.id},Date.now()-started,200);await recordAiRequest(this.service.db,this.configService,input,trace,{count:result.images.length,targetId:result.images[0]?.id});await recordPresetUsage(this.service.db,input);await this.successAlert(sub,input,trace,started,!!guest);await recordFunnelStep(this.service.db,guest?'ai_succeeded_guest':'ai_succeeded_member');return result;}
+    await traceAiEvent(this.service.db,'succeeded',{selectedModel:trace.selectedModel,selectedProvider:trace.selectedProvider,count:result.images.length,targetId:result.images[0]?.id},Date.now()-started,200);await recordAiRequest(this.service.db,this.configService,input,trace,{count:result.images.length,targetId:result.images[0]?.id});await recordPresetUsage(this.service.db,input);await this.successAlert(sub,input,trace,started,!!guest);await recordFunnelStep(this.service.db,guest?'ai_succeeded_guest':'ai_succeeded_member');return result;}
    catch(error){await recordAiFailure(this.service.db,this.configService,sub,input,error,trace,started);await this.failureAlert(sub,error,trace,started,!!guest);throw error;}
   });
  }

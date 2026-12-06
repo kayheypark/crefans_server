@@ -1068,7 +1068,8 @@ test('OpenAI fallback: off by default; on, one images/edits call (default modera
   photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:2};photos.costDay=()=>'fb-on-'+tag;
   reset();const result=await photos.edit(user,request,await mask());
   assert.equal(edits.length,1);assert.equal(edits[0].model,'gpt-image-2');assert.equal(edits[0].moderation,null,'moderation not lowered');assert.equal(edits[0].quality,'medium');assert.equal(edits[0].size,'1024x1536');assert.ok(edits[0].images>=2);assert.match(edits[0].auth,/^Bearer /);
-  const latest=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(latest.metadata.aiFallback,'openai');assert.equal(latest.metadata.aiModel,'gpt-image-2');assert.ok(result);
+  const latest=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(latest.metadata.aiFallback,'openai');
+  const done=await db.platformAuditLog.findFirst({where:{action:'ai-photo.succeeded',metadata:{path:'$.targetId',equals:latest.id}}});assert.equal(done?.metadata?.selectedProvider,'openai','success log names the provider that made it');assert.equal(latest.metadata.aiModel,'gpt-image-2');assert.ok(result);
   assert.ok(calls.filter(c=>c.kind==='moderation').length>=2,'our input and output checks still ran');
   openaiStatus=400;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'OpenAI refusal → same Seedream error');assert.equal(edits.length,2);
   openaiStatus=200;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'over the daily cap → no call');assert.equal(edits.length,2);
