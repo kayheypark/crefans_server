@@ -1115,3 +1115,25 @@ test('OpenAI fallback on Seedream input block: only with the input flag, never f
   reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_INPUT_BLOCKED'));assert.equal(edits,1,'portrait protection: no fallback');
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
 });
+test('fallback moderation=low: only when configured and never in prod',()=>{
+ const {aiPhotoConfig}=require('../dist/src/platform/ai-photo'),cfg=env=>({get:k=>env[k]});
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_OPENAI_FALLBACK_MODERATION:'low',APP_ENV:'devbox'})).fallback.lowModeration,true);
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_OPENAI_FALLBACK_MODERATION:'low',APP_ENV:'prod'})).fallback.lowModeration,false);
+ assert.equal(aiPhotoConfig(cfg({APP_ENV:'devbox'})).fallback.lowModeration,false);
+});
+test('fallback sends moderation=low to OpenAI when lowModeration is on',async()=>{
+ const saved={...photos.settings,fallback:{...photos.settings.fallback}},previous=photos.fetcher,previousDay=photos.costDay,user=await makeCreator('aifblow_'+tag),id=await media(user);
+ const sent=[];
+ photos.fetcher=async(url,init)=>{
+  if(url.endsWith('/moderations'))return stub(url,init);
+  if(url.endsWith('/images/generations'))return new Response(JSON.stringify({error:{code:'OutputImageSensitiveContentDetected'}}),{status:400});
+  if(url==='https://api.openai.com/v1/images/edits'){sent.push(init.body.get('moderation'));return new Response(JSON.stringify({data:[{b64_json:(await png(1024,1536)).toString('base64')}]}));}
+  throw new Error('unexpected '+url);};
+ const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
+ try{
+  Object.assign(photos.settings,{seedreamKey:'seedream-test-key'});photos.costDay=()=>'fblow-'+tag;
+  photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:5,lowModeration:true};reset();await photos.edit(user,request,await mask());
+  photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:5,lowModeration:false};reset();await photos.edit(user,request,await mask());
+  assert.deepEqual(sent,['low',null]);
+ }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
+});
