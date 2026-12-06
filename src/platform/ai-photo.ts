@@ -77,13 +77,13 @@ export function aiPhotoConfig(config:ConfigService){
   perDay:int(config.get('AI_PHOTO_PER_DAY'),AI_PHOTO_DAILY_LIMIT),
   // 2026-12-07 user decision (dev-only test): when Seedream refuses the result as sensitive, try OpenAI image edit once.
   // Off unless AI_PHOTO_OPENAI_FALLBACK=true; capped per day for the whole service; OpenAI moderation stays at its default.
-  // 2026-12-07 user request ("개발에 잠시 인풋검사 빼줘봐"): temporary dev test without the input safety check. Never in prod
-  // (APP_ENV=prod ignores it); output moderation and the provider's own checks stay on.
-  skipInputModeration:config.get('AI_PHOTO_INPUT_MODERATION_OFF')==='true'&&config.get('APP_ENV')!=='prod',
+  // 2026-12-07 user request ("개발에 잠시 인풋검사 빼줘봐", then "이대로 운영배포" after being told the risk): skip our input safety check.
+  // Output moderation and the provider's own checks stay on.
+  skipInputModeration:config.get('AI_PHOTO_INPUT_MODERATION_OFF')==='true',
   fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',input:config.get('AI_PHOTO_OPENAI_FALLBACK_INPUT')==='true',
-   // 2026-12-07 user request ("개발에서만 low로 해봐"): OpenAI's official moderation=low (less restrictive) for the fallback, dev only.
-   // APP_ENV=prod ignores it (default auto). Source: developers.openai.com/api/reference/resources/images/methods/edit (checked 2026-12-07).
-   lowModeration:config.get('AI_PHOTO_OPENAI_FALLBACK_MODERATION')==='low'&&config.get('APP_ENV')!=='prod',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
+   // 2026-12-07 user request ("개발에서만 low로 해봐", then "이대로 운영배포"): OpenAI's official moderation=low (less restrictive) for the
+   // fallback when configured. Source: developers.openai.com/api/reference/resources/images/methods/edit (checked 2026-12-07).
+   lowModeration:config.get('AI_PHOTO_OPENAI_FALLBACK_MODERATION')==='low',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
 }
 /** The prompt sent to the provider: the creator's words are framed by fixed rules (identity kept, no sexual content, no text). */
 // 2026-11-17 user request: from the first request, costumes keep their design details and props instead of a simplified look.
