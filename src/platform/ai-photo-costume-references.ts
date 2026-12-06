@@ -4,6 +4,7 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "a80e17":"asia-meme-mint-stockings",
  "81fc11": "wuwa-lily",
  "8c040e": "wuwa-suoming",
  "1b511c": "wuwa-hsin",
@@ -572,7 +573,7 @@ export function costumeReferenceIds(value:unknown,kinds:string[],style:string):s
 // so photos made with them cannot be used commercially — posts with them take no bean tips and stay fully public.
 // Categories follow the front catalog (lib/crefans/ai-photo-costumes.ts); the asset file prefix identifies the work.
 const GENERAL_COSTUME_ASSETS=new Set(['maid','sailor','gothic','mage','cyber','idol','cheer','beach','dongtan-knit','white-tube-set']);
-const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={wuwa:'wuthering-waves',christmas:'christmas',nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
+const COSTUME_CATEGORY_BY_PREFIX:Record<string,string>={asia:'asia-meme',wuwa:'wuthering-waves',christmas:'christmas',nikke:'nikke',overwatch:'overwatch',diablo:'diablo',aot:'aot',demon:'demon-slayer',jjk:'jujutsu',chainsaw:'chainsaw-man',genshin:'genshin',blue:'bluearchive'};
 /** Catalog category of a costume ID; an asset with an unknown prefix counts as a franchise costume (never as 'general'). */
 export function costumeCategory(id:string):string|undefined{
  const canonical=canonicalId(id);if(!canonical)return undefined;const asset=COSTUME_ASSETS[canonical];
@@ -583,7 +584,7 @@ export const costumeLicenseCategories=new Set(AI_PHOTO_COSTUME_IDS.map(costumeCa
 
 /** Metadata for a generated photo: set only when a franchise costume was used (first franchise category in selection order). */
 export function franchiseCostumeMeta(ids:string[]):{aiFranchiseCostume:true;aiCostumeCategory:string}|null{
- for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas'&&category!=='gymwear')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
+ for(const id of ids){const category=costumeCategory(id);if(category&&category!=='general'&&category!=='christmas'&&category!=='gymwear'&&category!=='asia-meme')return{aiFranchiseCostume:true,aiCostumeCategory:category};}
  return null;
 }
 // Seasonal designs have explicit menswear references; public IDs and registration dates stay unchanged.
@@ -614,4 +615,4 @@ export async function readCostumeReference(id:string,targetGender?:string):Promi
 
 // 2026-11-17: catalog costumes whose material includes stockings/see-through/mesh/tights (from the front catalog text; the wardrobe
 // sends only the costume ID, so the server needs this list to apply the stocking wording). Update together with the front catalog.
-export const STOCKING_COSTUME_IDS=new Set<string>(["0069c9", "0439d3", "08d28d", "0ffbe3", "11be11", "15500b", "173f1e", "1e6f3a", "2c67c2", "2cbd4b", "2dc234", "313a28", "3ae52a", "416978", "426b99", "439d13", "46ce6a", "4970eb", "4a0c8f", "4ce772", "4e1336", "5392da", "6d8acf", "6e548b", "6ee320", "6f71bd", "761c54", "764bd5", "79bdbe", "7a16e3", "7b7593", "7d9ee0", "8c0623", "935146", "97cb42", "9aa271", "a1338d", "a14064", "a305ae", "a41b8d", "ad67a7", "b1c8b7", "b218e1", "b516a6", "b5b81b", "bbaa21", "c0ab9e", "c7289e", "cbe05e", "ce1f18", "d2de2f", "d7648f", "d92341", "dc8746", "df51ea", "df831f", "e299c4", "e62219", "e7b33f", "e80560", "eef222", "f350a0", "f3a1a1", "f63378", "f79ded"]);
+export const STOCKING_COSTUME_IDS=new Set<string>(["a80e17", "0069c9", "0439d3", "08d28d", "0ffbe3", "11be11", "15500b", "173f1e", "1e6f3a", "2c67c2", "2cbd4b", "2dc234", "313a28", "3ae52a", "416978", "426b99", "439d13", "46ce6a", "4970eb", "4a0c8f", "4ce772", "4e1336", "5392da", "6d8acf", "6e548b", "6ee320", "6f71bd", "761c54", "764bd5", "79bdbe", "7a16e3", "7b7593", "7d9ee0", "8c0623", "935146", "97cb42", "9aa271", "a1338d", "a14064", "a305ae", "a41b8d", "ad67a7", "b1c8b7", "b218e1", "b516a6", "b5b81b", "bbaa21", "c0ab9e", "c7289e", "cbe05e", "ce1f18", "d2de2f", "d7648f", "d92341", "dc8746", "df51ea", "df831f", "e299c4", "e62219", "e7b33f", "e80560", "eef222", "f350a0", "f3a1a1", "f63378", "f79ded"]);

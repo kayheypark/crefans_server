@@ -7,7 +7,9 @@ const prefix='costume-license:';
 
 export async function signedCostumeCategories(db:PrismaClient){
  const rows=await db.platformSetting.findMany({where:{key:{startsWith:prefix}},select:{key:true}});
- return rows.map(row=>row.key.slice(prefix.length));
+ const categories=rows.map(row=>row.key.slice(prefix.length));
+ // Service-created everyday clothing follows the general category's availability, without claiming a franchise contract.
+ return categories.includes('general')?[...new Set([...categories,'asia-meme'])]:categories;
 }
 
 export async function saveCostumeLicense(db:PrismaClient,adminId:string,input:{category?:string;contracted?:boolean}){
