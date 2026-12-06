@@ -4285,3 +4285,12 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 
 ### 2026-12-05 개발 헤어 편집
 - hair 단독·복합 요청, 프리셋 접근/사용량 및 편집 계약에 등록. 스타일·염색 독립, 얼굴·원래 머리색 보존 지시. Nest 빌드와 컴파일된 단독·의상 복합 프롬프트 검사 통과.
+
+### 2026-12-06 명조 장리 개발 의상
+- ID c412fe, 작품 wuthering-waves, 여성, 원본 포즈. GameWith 2025 독자투표 1위(1,245표): https://gamewith.jp/wutheringwaves/534360 .
+- 신규 카드와 마네킹 1장, 1차 후보 1장, 지우·모카 검증 2장. 사용 4/4회. 옷과 머리장식은 재현. 지우는 원본 대비 얼굴 비중·구도 변화가 커 후보 매핑 보류. 여성 마네킹 경로만 사용, 남성 거부, 라이선스 상태 변경 없음. 입력 6장·저해상도 출력 4장 기준 공개가 $0.128, 실결제 미확인.
+- 영수증·대조표: ~/Pictures/crefans-costume-drafts/wuwa-changli ; 컴파일된 개발 서버에서 ID·분류·마네킹 디코드·남성 거부·미승인 베이스 폴백 확인. 프런트 원장 739개 검사 통과.
+- card 1024x1536 inputs=0 sha256=ae0d37f43f1fe6a95c1eb6ab46bf137a7dd9e0474f56e8acdb93785688396547
+- base 1024x1536 inputs=2 sha256=a67dd7723e9a9742c891ddc4c806081d125536884ad2eac01a74d995a2372caa
+- jiwoo 1024x1280 inputs=2 sha256=2c9b5123c50b3d6e3fceedf2668c4525cbdfd0ae7a746c90d678f0344cbc4981
+- moka 1024x1280 inputs=2 sha256=d55e6c7bf295c5a0219cc861ab6f6668e88ee4cf6e2416c91724e1cf53157728
