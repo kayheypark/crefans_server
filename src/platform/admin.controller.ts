@@ -1,6 +1,7 @@
 import {signedCostumeCategories,saveCostumeLicense} from './costume-licenses';
 import {memberPresets,savePresetAccess} from './preset-access';
 import {tipVisibilityKey,generalFeedVisibility,updateGeneralFeedVisibility} from './feed-visibility';
+import {portOneCardEnabled,setPortOneCardEnabled} from './portone-shop';
 import {PaymentProvider} from './payment-provider';
 import {memberPhoneHash} from './phone-verification';
 import {beanPolicy} from './bean-policy';
@@ -168,6 +169,9 @@ export class PlatformAdminController{
  @Put('costume-licenses') @Permit(['members','update']) costumeLicense(@Req() req:any,@Body() input:any){return saveCostumeLicense(this.service.db,req.admin.id,input);}
  @Get('preset-access') @Permit(['members','view']) presetAccess(){return memberPresets(this.service.db);}
  @Put('preset-access') @Permit(['members','update']) savePresetAccess(@Req() req:any,@Body() input:any){return savePresetAccess(this.service.db,req.admin.id,input);}
+ // 2026-12-02 user decision (re-confirmed 12-06): emergency stop for new PortOne card payments (default on).
+ @Get('portone-card') @Permit(['settings','view']) portOneCard(){return portOneCardEnabled(this.service.db);}
+ @Put('portone-card') @Permit(['settings','update']) setPortOneCard(@Body() body:any,@Req() req:any){return setPortOneCardEnabled(this.service.db,req.admin,body?.enabled);}
  @Get('tip-visibility') @Permit(['settings','view']) tipVisibility(){return generalFeedVisibility(this.service.db,tipVisibilityKey);}
  @Put('tip-visibility') @Permit(['settings','update']) setTipVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible,tipVisibilityKey);}
  @Get('general-feed-visibility') @Permit(['settings','view']) generalFeedVisibility(){return generalFeedVisibility(this.service.db);}

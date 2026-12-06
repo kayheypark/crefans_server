@@ -77,3 +77,27 @@ test('public catalog lists only visible products and needs no member; the route 
  }finally{await db.aiShopProduct.delete({where:{id:hidden.id}});}
 });
 
+
+// 2026-12-02 user decision (re-confirmed 12-06): the console switch stops new PortOne card payments at once (on by default,
+// production has been live since 2026-11-24). Off hides the card, refuses new card orders and payment windows; on restores.
+test('PortOne card switch: on by default, off hides the card and refuses new card orders and windows, on again restores',async t=>{
+ const {portOneCardEnabled,setPortOneCardEnabled,portOneCardKey}=require('../dist/src/platform/portone-shop'),started=new Date();
+ const saved=await db.platformSetting.findUnique({where:{key:portOneCardKey}});await db.platformSetting.deleteMany({where:{key:portOneCardKey}});
+ process.env.PORTONE_API_SECRET='fixture';t.mock.method(global,'fetch',async()=>Response.json({}));
+ const own=await admin.create({name:'포트원 스위치 검증',description:'격리 테스트 상품',amount:1000,quantity:10,validityDays:30,visible:true,onSale:true});productIds.push(own.id);
+ const order=()=>create({productId:own.id,version:own.version});
+ const card=async()=>(await shop.publicCatalog()).find(p=>p.id===own.id).portOneCard,operator={id:randomUUID()};
+ try{
+  assert.equal((await portOneCardEnabled(db)).enabled,true,'on until an operator turns it off');
+  assert.equal(await card(),true);
+  const pending=await order();assert.equal((await db.aiShopOrder.findUniqueOrThrow({where:{id:pending.id}})).environment,'portone');
+  await assert.rejects(setPortOneCardEnabled(db,operator,'off'),code('INVALID_INPUT'));
+  assert.deepEqual(await setPortOneCardEnabled(db,operator,false),{enabled:false});
+  assert.equal(await card(),false,'the catalogue stops offering the card');
+  await assert.rejects(order(),code('CARD_PAYMENT_PAUSED'));
+  await assert.rejects(shop.window(member,pending.id),code('CARD_PAYMENT_PAUSED'),'an order made before the stop cannot open a payment window');
+  await setPortOneCardEnabled(db,operator,true);
+  assert.equal(await card(),true);assert.equal((await shop.window(member,pending.id)).provider,'portone');
+  assert.equal(await db.platformAuditLog.count({where:{action:'admin.portone_card_changed',entity_id:portOneCardKey,occurred_at:{gte:started}}}),2);
+ }finally{delete process.env.PORTONE_API_SECRET;await db.platformSetting.deleteMany({where:{key:portOneCardKey}});if(saved)await db.platformSetting.create({data:saved});await db.platformAuditLog.deleteMany({where:{entity_id:portOneCardKey,occurred_at:{gte:started}}});}
+});
