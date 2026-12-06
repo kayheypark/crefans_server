@@ -2499,7 +2499,23 @@ model AiResultShare {
   media_id String @unique
   presets  Json
   campaign String? @db.VarChar(40)
+  /// 공유 링크를 처음 만든 시각(2026-12-06부터). 그 전 행은 null → 콘솔은 사진 생성 시각으로 대체(추정 표시)
+  created_at DateTime? @db.DateTime(3)
   @@map("ai_result_shares")
+}
+
+/// 결과 공유 분석(2026-12-06): 공유 경로(native·copy·kakao·download·friend)와 링크 방문(visit)·전환(trial·signup).
+/// 방문·전환은 visitor(서버 비밀값+IP+UA 해시)로 링크당 1번만, 공유 경로는 visitor=null 로 누를 때마다 기록
+model AiResultShareEvent {
+  id         BigInt   @id @default(autoincrement())
+  code       String   @db.Char(32)
+  kind       String   @db.VarChar(16)
+  visitor    String?  @db.Char(64)
+  created_at DateTime @default(now()) @db.DateTime(3)
+  @@unique([code, kind, visitor], map: "ai_result_share_events_once")
+  @@index([code, kind], map: "ai_result_share_events_code_kind_idx")
+  @@index([created_at], map: "ai_result_share_events_created_idx")
+  @@map("ai_result_share_events")
 }
 
 // Recovery receipt only: no source bytes, mask or prompt is stored here.
