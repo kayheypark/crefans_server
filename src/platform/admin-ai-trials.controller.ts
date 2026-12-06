@@ -60,7 +60,8 @@ export class AiTrialsAdminController {
  @Get('guide-advisor-logs/:id') @Header('Cache-Control','private, no-store') @Permit(['members','view']) advisorLog(@Param('id') id:string,@Req() req:any){return advisorLogDetail(this.service.db,req.admin,id);}
  private async photo(media:any,req:any,res:any){
   if(req.query?.view!=='thumbnail')return this.stream(media,res);
-  res.set({'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+  // 2026-12-06 user decision: the operator's browser may keep a thumbnail for a day (private, never shared caches).
+  res.set({'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
   const image=await adminPhotoThumbnail(media,this.storage,resolve(this.config.get('MEDIA_ROOT')||'.local/media'));
   return res.type('image/webp').send(image);
  }
