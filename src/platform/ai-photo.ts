@@ -50,7 +50,7 @@ import {containsPersonalData,looksLikeInjection} from './guide-advisor';
 import {WATERMARK_VERSION,watermarkSiteImage,watermarkSiteVideo,watermarkText} from './media-watermark-render';
 import {memberPresets,restrictedPreset} from './preset-access';
 import {presetUsageKeys,recordPresetUsage} from './ai-preset-usage';
-import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel,PRO_SEEDREAM_MODEL} from './ai-photo-cost';
+import {AI_COST_ALERTS,AI_PROVIDER_DAILY_CALLS,configuredSeedreamModel,kstDay,reserveProviderCall,resolveAiPhotoMethod,SeedreamModel,PRO_SEEDREAM_MODEL,FLASH_SEEDREAM_MODEL} from './ai-photo-cost';
 import {recordFunnelStep} from './funnel-stats';
 import {reviewStatus,submitReview,reviewJudgeConfig,REVIEW_CHECKS_PER_DAY} from './ai-photo-reviews';
 
@@ -189,19 +189,22 @@ export class AiPhotoService{
   for(const alert of AI_COST_ALERTS)if(reserved.before<alert.milli&&reserved.after>=alert.milli)await this.operations.record(alert.type,{estimatedUsd:(reserved.after/1000).toFixed(2),thresholdUsd:alert.milli/1000,calls:reserved.calls},`${alert.type}:${day}`,{omitIp:true});
  }
  /** 2026-12-07 dev-only fallback: same prompt and inputs to OpenAI images/edits; undefined when off, over the cap, refused or failed. */
- private async openaiFallback(prompt:string,images:{bytes:Buffer;mime:string}[],width:number,height:number):Promise<Buffer[]|undefined>{
-  const f=this.settings.fallback;if(!f.enabled||!this.settings.apiKey)return;
+ // 2026-12-07 user decision: the fallback follows the chosen method — 빠르게 → gpt-image-2.6-flare, 정밀하게 → gpt-image-2.6-sunburst,
+ // 표준/기본 → the configured model (gpt-image-2).
+ fallbackModel(seedreamModel:string){return seedreamModel===FLASH_SEEDREAM_MODEL?'gpt-image-2.6-flare':seedreamModel===PRO_SEEDREAM_MODEL?'gpt-image-2.6-sunburst':this.settings.fallback.model;}
+ private async openaiFallback(prompt:string,images:{bytes:Buffer;mime:string}[],width:number,height:number,seedreamModel:string):Promise<Buffer[]|undefined>{
+  const f=this.settings.fallback,fallbackModel=this.fallbackModel(seedreamModel);if(!f.enabled||!this.settings.apiKey)return;
   try{await this.limiter.limit('ai-photo:openai-fallback:'+this.costDay(),f.daily,DAY);}catch{return;}
   await traceAiEvent(this.service.db,'phase.started',{operation:'generation-fallback',provider:'openai',outcome:'seedream-output-blocked'});
-  const form=new FormData();form.append('model',f.model);form.append('prompt',prompt.slice(0,32000));form.append('n','1');form.append('quality','medium');
+  const form=new FormData();form.append('model',fallbackModel);form.append('prompt',prompt.slice(0,32000));form.append('n','1');form.append('quality','medium');
   form.append('size',width===height?'1024x1024':width>height?'1536x1024':'1024x1536');
   images.slice(0,16).forEach((img,i)=>form.append('image[]',new Blob([new Uint8Array(img.bytes)],{type:img.mime}),`input-${i}.${img.mime.split('/')[1]}`));
   let res:Response,body:any;
-  try{({res,body}=await this.providerRequest(OPENAI_EDIT_URL,{method:'POST',signal:AbortSignal.timeout(this.settings.timeoutMs),headers:{Authorization:'Bearer '+this.settings.apiKey},body:form},'generation','openai',f.model));}catch{return;}
+  try{({res,body}=await this.providerRequest(OPENAI_EDIT_URL,{method:'POST',signal:AbortSignal.timeout(this.settings.timeoutMs),headers:{Authorization:'Bearer '+this.settings.apiKey},body:form},'generation','openai',fallbackModel));}catch{return;}
   if(!res.ok){this.report('provider',body?.error?.code,res);return;}
   const outputs=(Array.isArray(body?.data)?body.data:[]).map((d:any)=>typeof d?.b64_json==='string'?Buffer.from(d.b64_json,'base64'):null).filter(Boolean).slice(0,AI_PHOTO_IMAGES) as Buffer[];
   if(!outputs.length)return;
-  const trace=aiFailureTrace.getStore();if(trace){trace.selectedProvider='openai';trace.selectedModel=f.model;}
+  const trace=aiFailureTrace.getStore();if(trace){trace.selectedProvider='openai';trace.selectedModel=fallbackModel;}
   return outputs;
  }
  private configured(){return !!this.settings.apiKey&&!!this.settings.seedreamKey;}
@@ -712,7 +715,7 @@ export class AiPhotoService{
    const trace=aiFailureTrace.getStore();if(trace){trace.providerRequestId=diagnosticId(res.headers.get('x-request-id')||res.headers.get('x-tt-logid'));trace.providerStatus=res.status;}
    if(!res.ok&&OUTPUT_BLOCK_CODES.has(body?.error?.code)&&attempt===0&&rewritten){this.report('provider',body.error.code,res);await traceAiEvent(this.service.db,'phase.started',{operation:'generation-retry',provider:'seedream',outcome:'stocking-wording'});continue;}
    break;}
-   const fallback=!res.ok&&OUTPUT_BLOCK_CODES.has(body?.error?.code)?await this.openaiFallback(buildPrompt(providerPreset),[{bytes:image!,mime:'image/png'},...(guide?[{bytes:guide,mime:'image/png'}]:[]),...references.map(b=>({bytes:b,mime:'image/webp'}))],outputWidth,outputHeight):undefined;
+   const fallback=!res.ok&&OUTPUT_BLOCK_CODES.has(body?.error?.code)?await this.openaiFallback(buildPrompt(providerPreset),[{bytes:image!,mime:'image/png'},...(guide?[{bytes:guide,mime:'image/png'}]:[]),...references.map(b=>({bytes:b,mime:'image/webp'}))],outputWidth,outputHeight,model):undefined;
    if(!res.ok&&!fallback){const code=body?.error?.code,stage=body?.error?.moderation_details?.moderation_stage;this.report(code==='moderation_blocked'&&['input','output'].includes(stage)?stage:'provider',code,res);
     // 2026-11-17 user decision: Seedream refused to return an image (and does not bill it), so the member's try is given back
     // (charged stays true) and the app offers to try again.
@@ -739,7 +742,7 @@ export class AiPhotoService{
    if(!safe.length)reject(400,'UNSAFE_OUTPUT','만든 사진이 안전 기준을 통과하지 못했어요. 다른 표현으로 다시 시도해 주세요.');
    // 2026-11-18: game/anime costume → aiFranchiseCostume (+category); a re-edit of a flagged photo or flagged library reference keeps it.
    // 2026-11-23 user decision: guests cannot turn the watermark off; a watermark=false from a guest request is ignored.
-   const meta={...(christmasCostume?{christmasCostume:true}:{}),...(franchise||{}),...(guest?{guestWatermark:true}:{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:fallback?this.settings.fallback.model:model,...(fallback?{aiFallback:'openai'}:{}),aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
+   const meta={...(christmasCostume?{christmasCostume:true}:{}),...(franchise||{}),...(guest?{guestWatermark:true}:{}),aiGenerated:true,aiSourceId:String(input.sourceId),aiKind:kind,aiEditKinds:kinds,...(targetGender?{aiTargetGender:targetGender}:{}),aiModel:fallback?this.fallbackModel(model):model,...(fallback?{aiFallback:'openai'}:{}),aiMode:mode,aiCreatedAt:new Date().toISOString(),aiDurationMs:Date.now()-started};
    await this.stage('storage','local');
    const storageStart=Date.now(),storageId=randomUUID(),storageAttempt=++aiFailureTrace.getStore().sequence;
    await traceAiEvent(this.service.db,'step.started',{operation:'storage',provider:'local',attemptId:storageId,attempt:storageAttempt,outcome:'started'});
