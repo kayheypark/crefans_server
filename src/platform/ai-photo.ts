@@ -643,7 +643,10 @@ export class AiPhotoService{
      : 'background-reference-'+backgroundId;
     const verdict=await this.flagged([{type:'text',text:prompt},{type:'image_url',image_url:{url:`data:${item.mime};base64,`+item.bytes.toString('base64')}}],'input',sourceLabel);
     if(verdict===undefined)reject(503,'MODERATION_UNAVAILABLE','안전 검사를 하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    if(verdict){charged=false;reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진이나 요청이라 만들 수 없어요.');}
+    // 2026-12-02 user decision (re-confirmed 12-06): a safety-check block gives the try back like a provider block, under the
+    // same shared daily cap (blocked-giveback); past the cap the try counts and the message says so.
+    if(verdict){try{await this.limiter.limit('ai-photo:blocked-giveback:'+sub,BLOCKED_GIVEBACK_DAILY,DAY);}catch{charged=false;reject(400,'UNSAFE_INPUT_LIMIT',`안전 기준에 맞지 않는 사진이나 요청이라 만들 수 없어요. 오늘 돌려드릴 수 있는 횟수(${BLOCKED_GIVEBACK_DAILY}회)를 넘어서 이번 시도는 차감됐어요.`);}
+     reject(400,'UNSAFE_INPUT','안전 기준에 맞지 않는 사진이나 요청이라 만들 수 없어요.');}
    }
     const data=(bytes:Buffer,mime:string)=>`data:${mime};base64,`+bytes.toString('base64');
     const url=SEEDREAM_URL,headers={Authorization:'Bearer '+this.settings.seedreamKey,'Content-Type':'application/json'};
@@ -689,7 +692,8 @@ export class AiPhotoService{
     // No automatic retry: the same photo would be refused again, so the app asks for a different photo.
     if(typeof code==='string'&&code.startsWith(INPUT_BLOCKED)){try{await this.limiter.limit('ai-photo:blocked-giveback:'+sub,BLOCKED_GIVEBACK_DAILY,DAY);}catch{charged=false;reject(400,'INPUT_BLOCKED_LIMIT',`사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 오늘 돌려드릴 수 있는 횟수(${BLOCKED_GIVEBACK_DAILY}회)를 넘어서 이번 시도는 차감됐어요. 다른 사진으로 시도해 주시겠어요?`);}
      reject(400,'PROVIDER_INPUT_BLOCKED','사실 이 사진은 이미지 서버 정책에 걸려 사용할 수 없어요. 다른 사진으로 시도해 주시겠어요?');}
-    if(code==='moderation_blocked'){charged=false;if(stage==='output')reject(400,'UNSAFE_OUTPUT','생성된 사진이 AI 제공사의 안전 검사를 통과하지 못했어요. 요청 내용을 확인해 주세요.');reject(400,'UNSAFE_INPUT',stage==='input'?'사진 또는 요청이 AI 제공사의 안전 검사에서 차단됐어요. 사진과 요청 내용을 확인해 주세요.':'AI 제공사의 안전 검사로 만들지 못했어요. 사진과 요청 내용을 확인해 주세요.');}
+    if(code==='moderation_blocked'){try{await this.limiter.limit('ai-photo:blocked-giveback:'+sub,BLOCKED_GIVEBACK_DAILY,DAY);}catch{charged=false;reject(400,'UNSAFE_INPUT_LIMIT',`AI 제공사의 안전 검사로 만들지 못했어요. 오늘 돌려드릴 수 있는 횟수(${BLOCKED_GIVEBACK_DAILY}회)를 넘어서 이번 시도는 차감됐어요.`);}
+     if(stage==='output')reject(400,'UNSAFE_OUTPUT','생성된 사진이 AI 제공사의 안전 검사를 통과하지 못했어요. 요청 내용을 확인해 주세요.');reject(400,'UNSAFE_INPUT',stage==='input'?'사진 또는 요청이 AI 제공사의 안전 검사에서 차단됐어요. 사진과 요청 내용을 확인해 주세요.':'AI 제공사의 안전 검사로 만들지 못했어요. 사진과 요청 내용을 확인해 주세요.');}
     if(res.status>=400&&res.status<500&&body?.error?.type==='image_generation_user_error')reject(400,'PROVIDER_INPUT_ERROR','사진 요청을 처리하지 못했어요. 선택한 옵션과 입력 사진을 확인해 주세요.');
     reject(502,'PROVIDER_ERROR','사진을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');}
    const outputs:Buffer[]=(Array.isArray(body?.data)?body.data:[]).map((d:any)=>typeof d?.b64_json==='string'?Buffer.from(d.b64_json,'base64'):null).filter(Boolean).slice(0,AI_PHOTO_IMAGES);
@@ -716,7 +720,7 @@ export class AiPhotoService{
    return{images,remaining:Math.max(0,this.settings.perDay-await this.used(key))+(await paidPhotoCount(this.service.db,sub))+(await heartBalance(this.service.db,sub)).credits};
   }catch(error){
    // Refused without a usable answer (moderation unavailable, provider error/timeout): give the try back.
-   // A blocked input or output still counts, so repeated unsafe requests use up the day.
+   // Blocked requests are given back only under the daily blocked-giveback cap; a result the provider was paid for still counts.
    if(!settled)await finishPhotoUsage(this.service.db,usage,false,charged);
    throw error;
   }finally{if(gameStarted){try{await closeHeartGame(this.service.db,sub,input.heartGameId,settled);if(!deferHeartSettlement(settled,input))await settleHeartGame(this.service.db,sub,input.heartGameId);}catch{this.logger.warn({event:'ai-photo.heart_settlement_pending',requestId:aiFailureTrace.getStore()?.requestId});}}}
