@@ -1,3 +1,18 @@
+## 2026-12-07 아시아 밈 첫 여성 의상 (진행 중)
+- 사용자 요청: 코스프레에 아시아 밈 분류 신설, 참고 사진 두 장의 동일 의상 1세트, 개발만 배포. 여성·Seedream 최대 5회(재시도 포함) 명시 승인.
+- 합격: 카테고리/카드 노출, 여성 선택과 남성 거부, 서버 참조 디코드/해시, 원본 포즈 유지 1차 여성 모델+서로 다른 가상 성인 2명 육안 검증 후 승인 등록, 컴파일 실제 선택/폴백, dev 통합·개발 배포 소스와 HTTP 응답 확인. 운영 제외.
+- 기준 front origin/prod a2627ac2 / server origin/prod e06455d, 별도 feat/asia-meme 작업본. 기본 작업본의 기존 미커밋 변경 보존.
+- ID a80e17, asia-meme-mint-stockings. 블랙 하트넥 튜브톱·쇼츠/민트 허벅지 스타킹/검정 뾰족코 힐/은색 목걸이. 인물 사진 공급사 전송 없음, 의상 설명으로 서비스용 마네킹 신규 제작. 포즈·소파 배경은 추가 안 함.
+- 일반 복식 자체 제작 카테고리: 일반(general) 활성 상태를 상속하고 게임/애니 상업이용 제한 메타 대상에서 제외. 별도 프랜차이즈 계약 체결로 기록하지 않음.
+- 01:50 KST 검증: front `node --test tests/asia-meme-costume.test.cjs tests/costume-license-lock.test.cjs tests/ai-photo-costume-desktop.test.cjs` 13/13, `npx tsc --noEmit`·`npm run build`·`npm run check:presets` 종료0. server `npx prisma generate && npm run build` 종료0, asia-meme+costume-licenses 3/3. 각 성별 거부 조건을 임시 제거하면 신규 테스트 종료1, 복원 후 통과(대조). 초기 공유 node_modules는 프론트 의존성 누락/서버 Prisma 스키마 불일치로 타입 검사 실패 → 별도 npm ci/서버 Prisma generate 후 해결.
+- 컴파일된 server 모듈: 여성은 마네킹 SHA-256 `4c96f395e7e2f9a12190af973c087bc2fa71ec58536da8a4dbed89e343917fe5`, 남성 거부, 여성/남성/미지정 모두 승인 1차 모델 없음(null) 확인. 프론트 카드와 서버 마네킹은 동일 960×1280 WebP.
+- Seedream `dola-seedream-5-5-261028` 5/5회 HTTP200, 960×1280 마네킹2 + 1024×1280 베이스1·두 얼굴2. 영수증/원본/결과 `.local/asia-meme/`(서버 작업본), 후보 `.local/ai-photo-composite-candidates/a80e17-*`. 실존 참고 인물은 전송 안 함.
+- 원본 대조: 하트넥/허리 틈/쇼츠/민트 상단 밴드·시스루/검정 힐·붉은 밑창/은색 펜던트 재현. 첫 마네킹의 불필요한 팔찌·살색 허리 틈 수정. 원본 사진은 옆/앉은 자세라 등·잠금장치·굽 높이는 확정 못 함. 포즈·소파는 미등록.
+- **1차 모델 승인 보류/매핑 미완료**: 베이스 자체는 옷·자세 유지, jiwoo와 moka 재사용 결과에서 갈색/분홍 머리→검정·베이스 얼굴 영향. 얼굴·머리 보존 실패로 approve 미실행, 기존 approved.json 불변. 두 테스트 원본은 상반신이라 하의/신발 재사용은 미검증. 후보는 선택 경로 밖, 개발에는 마네킹 폴백만 배포한다. 호출 한도 소진, 추가 과금 없음.
+- 비용 근거(2026-12-07 확인): https://docs.byteplus.com/en/docs/modelark/model-pricing?redirect=1 Seedream5.5 입력 장당 $0.008·이 크기 출력 $0.020. 총 출력5/입력7 → 공개 단가 합계 **$0.156**(실제 청구서/환율 미조회).
+- `npm run check:docs` 종료1: 기존 리뷰 출처 누락/PROGRESS 링크/생성 계약 stale. 잘못된 기본 server 경로도 포함되어 CREFANS_SERVER_DIR를 현 작업본으로 지정해 재검사 예정. 현 작업본 지정 재검사도 종료1(API 설명 누락·생성 계약 stale). 문서 전체 정합성 통과로 보고하지 않음. 서버 승인 레지스트리·등록기 기존 테스트 15/15 통과.
+- 다음: dev 통합·개발 배포/응답 확인. 추가 생성은 별도 예산 필요.
+
 ## 2026-11-28 전체 운영 배포·AI 동영상 편집만 제외
 - 사용자명시승인: dev변경전부(서버/프론트/콘솔)운영반영, AI동영상만제외. prod기준 release브랜치에서dev병합후createVideo/videoStatus/관련서명·브랜딩생성코드·게스트/회원API/OpenAPI제거. 사진고해상도·실사/작업복구·가입분석및기타dev변경유지. 운영환경/공급사키변경없음.
 - 합격: 빌드/사진·복구·결제/인증대역·OpenAPI기동계약, 동영상API없음, migration/운영런타임소스일치, 복구본devbox/finalize. next:검사·승격/배포. prod/dev차이는사용자가명시한AI동영상제외라배포래퍼 --allow-prod-only 사용(개발AI동영상보존).
