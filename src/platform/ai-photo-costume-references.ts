@@ -4,6 +4,7 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "0f9fcb":"asia-meme-china-fire",
  "a80e17":"asia-meme-mint-stockings",
  "81fc11": "wuwa-lily",
  "8c040e": "wuwa-suoming",
@@ -607,7 +608,7 @@ export function costumeGenderRule(ids:string[],targetGender?:string):string{
 }
 export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
- if(canonical==='a80e17'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
+ if(['0f9fcb','a80e17'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  if(['d67837','153ee4','3b500b','a7c8b8','4a7e25','aec515','9e3589','fd5827','13db22','be7f02','c6207d','d8c347'].includes(canonical)&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
  if(['b464fe','3e501b','b36814','a4c6e2','d6a974','93df04','c412fe','81fc11','8c040e','1b511c','ade601','49dc24','ef7d28','b9fa25','ae4d2e','dd052c','4e3b79','b20b02','d26aa7','c5fed6','53b978','438a9c','127c09','673d43','c51386','88868e','be94c2','31af9d','3c2d21','f12aac','ed7efe','6465b3','28a117','76224b','452f3a','ae9f12','77bb9f','9ed771','628b2e','37389d','57d861','2eb417','f625e1','ebbeec','b51167','d7caaa','5ae600','3341f7','5d4fc6','5f5761','08ff3e','f69133','d14ebf'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
