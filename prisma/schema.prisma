@@ -442,6 +442,8 @@ model Posting {
   individual_purchase_price Decimal?       @db.Decimal(10, 0)
   /// 공개 여부. false = 미공개(2026-11-07): 작성자 본인만 보임. 크리에이터(스튜디오)·운영자(콘솔)가 전환하고 이력은 moderation_actions. 운영자 숨김(hidden_at)과 별개
   is_public                 Boolean        @default(true)
+  /// PG 심사 시간(매일 08:00~20:00 KST) 숨김(2026-12-06). true면 그 시간에 작성자·공식 crefans 계정 외에는 목록·상세·미디어에서 제외. 운영 콘솔 체크박스
+  review_hours_hidden       Boolean        @default(false)
   /// 민감한 콘텐츠 여부
   is_sensitive              Boolean        @default(false)
   /// 크리에이터 ID (Cognito의 userSub)
