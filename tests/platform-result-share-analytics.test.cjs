@@ -10,7 +10,8 @@ const guestToken=randomBytes(32).toString('base64url').slice(0,43),guestId=guest
 const UA=n=>`Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1 visitor-${n}-${tag}`;
 async function api(path,actor,body,{method=body?'POST':'GET',ua=UA('a')}={}){const res=await fetch(origin+'/api/v1'+path,{method,headers:{'Content-Type':'application/json','User-Agent':ua,'X-Test-Ip':'10.9.'+require('node:crypto').createHash('sha256').update(ua).digest()[0]+'.'+require('node:crypto').createHash('sha256').update(ua).digest()[1],Origin:'https://beta.crefans.com',...(actor?{cookie:cookies[actor]}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});const type=res.headers.get('content-type')||'';return{status:res.status,...(type.includes('json')?await res.json():{})};}
 async function session(name,id){const token='la.'+randomBytes(32).toString('base64url');cookies[name]='access_token='+token;await db.memberSession.create({data:{member_id:id,access_hash:digest(token),refresh_hash:digest(randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});}
-async function result(user,created){const m=await db.media.create({data:{user_sub:user,type:'IMAGE',original_name:'r.webp',file_name:'r',file_size:1,mime_type:'image/webp',original_url:'',s3_upload_key:'local/share-'+randomUUID(),processing_status:'COMPLETED',processed_at:created,created_at:created,metadata:{aiGenerated:true}}});media.push(m.id);return m;}
+const mediaRoot=require('node:path').resolve(process.env.MEDIA_ROOT||'.local/media'),files=[];
+async function result(user,created){const name='share-test-'+randomUUID()+'.png';require('node:fs').mkdirSync(mediaRoot,{recursive:true});require('node:fs').writeFileSync(require('node:path').join(mediaRoot,name),await require('sharp')({create:{width:800,height:600,channels:3,background:'#36c'}}).png().toBuffer());files.push(name);const m=await db.media.create({data:{user_sub:user,type:'IMAGE',original_name:'r.webp',file_name:name,file_size:1,mime_type:'image/webp',original_url:'',s3_upload_key:'local/share-'+randomUUID(),processing_status:'COMPLETED',processed_at:created,created_at:created,metadata:{aiGenerated:true}}});media.push(m.id);return m;}
 const events=(code,kind)=>db.aiResultShareEvent.count({where:{code,kind}});
 let memberCode,guestCode;
 
@@ -25,7 +26,7 @@ before(async()=>{started=new Date();release=await require('./e2e-db-lock.cjs').l
  for(const [name,permissions]of[['reader',{content:{view:true}}],['finance',{revenue:{view:true}}]]){const a=await db.admin.create({data:{user_sub:randomUUID(),name:name+'-'+tag,email:randomUUID()+'@share-analytics.test.invalid',role:'ADMIN',permissions}});admins.push(a.id);cookies[name]=await require('./admin-session.cjs')(db,a.id);}
  app=await NestFactory.create(PlatformModule,{logger:false});app.setGlobalPrefix('api/v1');app.use(cookieParser());app.use((req,res,next)=>requestContext.run({ip:String(req.headers['x-test-ip']||'127.0.0.1'),peerIp:'127.0.0.1',requestId:randomUUID()},next));app.useGlobalInterceptors(new EnvelopeInterceptor());app.useGlobalFilters(new PlatformExceptionFilter());await app.listen(0,'127.0.0.1');origin=await app.getUrl();});
 let release;
-after(async()=>{await app?.close();await db.aiResultShareEvent.deleteMany({where:{code:{in:codes}}});await db.$executeRaw`DELETE FROM ai_result_shares WHERE code IN (${codes[0]},${codes[1]})`;await db.platformOperationalEvent.deleteMany({where:{type:{in:['share.clicked','share.cap']},created_at:{gte:started}}});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:Object.values(ids)}}});await db.admin.deleteMany({where:{id:{in:admins}}});await db.member.deleteMany({where:{id:{in:Object.values(ids)}}});await db.$disconnect();await release?.();});
+after(async()=>{await app?.close();for(const f of files)require('node:fs').rmSync(require('node:path').join(mediaRoot,f),{force:true});await db.aiResultShareEvent.deleteMany({where:{code:{in:codes}}});await db.$executeRaw`DELETE FROM ai_result_shares WHERE code IN (${codes[0]},${codes[1]})`;await db.platformOperationalEvent.deleteMany({where:{type:{in:['share.clicked','share.cap']},created_at:{gte:started}}});await db.media.deleteMany({where:{id:{in:media}}});await db.memberSession.deleteMany({where:{member_id:{in:Object.values(ids)}}});await db.admin.deleteMany({where:{id:{in:admins}}});await db.member.deleteMany({where:{id:{in:Object.values(ids)}}});await db.$disconnect();await release?.();});
 
 test('visits: once per visitor, owner and bots skipped, unknown code 404, bad body 400',async()=>{
  assert.equal((await api(`/media/result-shares/${memberCode}/events`,null,{kind:'visit'},{ua:UA(1)})).data.recorded,true);
@@ -67,8 +68,19 @@ test('console list: content.view only; newest first; estimated time for old link
  assert.equal(first.estimated,true);assert.equal(second.estimated,false);
  assert.equal(first.owner.name,'owner-'+tag);assert.equal(first.owner.guest,false);assert.equal(second.owner.guest,true);assert.equal(second.owner.name,null);
  assert.deepEqual(first.presets,['/brand/ai-photo/a.webp']);assert.equal(second.campaign,'daangn');
- assert.equal(first.link,'/r/'+memberCode);assert.equal(first.image,'/api/v1/media/result-shares/'+memberCode+'/image');
+ assert.equal(first.link,'/r/'+memberCode);assert.equal(first.image,'/api/v1/admin/result-shares/'+memberCode+'/thumbnail');assert.equal(first.deleted,false);
  assert.deepEqual(first.counts,{native:0,copy:2,kakao:1,download:0,friend:0,visit:2,trial:1,signup:1});
  assert.equal(Object.values(second.counts).reduce((a,b)=>a+b,0),0);
  assert.ok(res.data.totals.visit>=2&&res.data.total>=2);assert.equal(res.data.pageSize,20);
+});
+
+test('console thumbnail: content.view only, same-origin webp for the console, deleted photo 404',async()=>{
+ const get=async(code,actor)=>{const res=await fetch(origin+'/api/v1/admin/result-shares/'+code+'/thumbnail',{headers:{'User-Agent':UA('t'),...(actor?{cookie:cookies[actor]}:{})}});return{status:res.status,type:res.headers.get('content-type'),cache:res.headers.get('cache-control'),body:Buffer.from(await res.arrayBuffer())};};
+ assert.equal((await get(memberCode,null)).status,401);assert.equal((await get(memberCode,'finance')).status,403);
+ const ok=await get(memberCode,'reader');assert.equal(ok.status,200);assert.match(ok.type,/image\/webp/);assert.equal(ok.cache,'private, max-age=86400');
+ const meta=await require('sharp')(ok.body).metadata();assert.ok(meta.width<=360);
+ assert.equal((await get('f'.repeat(32),'reader')).status,404);assert.equal((await get('nope','reader')).status,404);
+ const id=(await db.$queryRaw`SELECT media_id FROM ai_result_shares WHERE code=${guestCode}`)[0].media_id;await db.media.update({where:{id},data:{is_deleted:true}});
+ assert.equal((await get(guestCode,'reader')).status,404,'deleted photo is not shown');
+ const list=await api('/admin/result-shares','reader');assert.equal(list.data.items.find(i=>i.code===guestCode).deleted,true);
 });

@@ -29,14 +29,14 @@ export async function recordVisitorEvent(db:any,code:string,kind:string,visitor:
  return n>0;
 }
 
-type Row={code:string;presets:unknown;campaign:string|null;created_at:Date|null;media_created_at:Date;user_sub:string};
+type Row={code:string;presets:unknown;campaign:string|null;created_at:Date|null;media_created_at:Date;user_sub:string;media_deleted:number|boolean};
 const kinds=[...SHARE_CHANNELS,...VISITOR_KINDS];
 const zero=()=>Object.fromEntries(kinds.map(k=>[k,0])) as Record<string,number>;
 /** Console list (content.view): newest first by share time, or the photo's creation time for links made before 2026-12-06. */
 export async function adminResultShares(db:any,query:any){
  const {page,size,skip}=adminPage(query);
  const [rows,[{total}],sums]=await Promise.all([
-  db.$queryRaw<Row[]>`SELECT s.code,s.presets,s.campaign,s.created_at,m.created_at AS media_created_at,m.user_sub FROM ai_result_shares s JOIN medias m ON m.id=s.media_id ORDER BY COALESCE(s.created_at,m.created_at) DESC,s.code DESC LIMIT ${size} OFFSET ${skip}`,
+  db.$queryRaw<Row[]>`SELECT s.code,s.presets,s.campaign,s.created_at,m.created_at AS media_created_at,m.user_sub,m.is_deleted AS media_deleted FROM ai_result_shares s JOIN medias m ON m.id=s.media_id ORDER BY COALESCE(s.created_at,m.created_at) DESC,s.code DESC LIMIT ${size} OFFSET ${skip}`,
   db.$queryRaw<{total:bigint}[]>`SELECT COUNT(*) AS total FROM ai_result_shares`,
   db.aiResultShareEvent.groupBy({by:['kind'],_count:{_all:true}}),
  ]);
@@ -49,6 +49,17 @@ export async function adminResultShares(db:any,query:any){
   const c=zero();for(const x of counts)if(x.code===r.code)c[x.kind]=x._count._all;
   const guest=isGuestId(r.user_sub);
   return{code:r.code,sharedAt:(r.created_at||r.media_created_at).toISOString(),estimated:!r.created_at,owner:{id:r.user_sub,guest,name:guest?null:names.get(r.user_sub)??null},
-   presets:typeof r.presets==='string'?JSON.parse(r.presets):r.presets,campaign:r.campaign,counts:c,link:'/r/'+r.code,image:'/api/v1/media/result-shares/'+r.code+'/image'};
+   presets:typeof r.presets==='string'?JSON.parse(r.presets):r.presets,campaign:r.campaign,counts:c,link:'/r/'+r.code,deleted:!!Number(r.media_deleted),image:'/api/v1/admin/result-shares/'+r.code+'/thumbnail'};
  })};
+}
+
+// 2026-12-06 user report ("공유 분석에서 xbox 뜸"): the public /media/result-shares/<code>/image answers with
+// Cross-Origin-Resource-Policy: same-origin, so the console (admin.crefans.com) could not show it from crefans.com, and links
+// whose result is no longer shareable 404 there. The console now uses its own thumbnail route (content.view); deleted photos are 404.
+export async function resultShareMedia(db:any,code:string){
+ if(typeof code!=='string'||!SHARE_CODE.test(code))reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+ const [row]=await db.$queryRaw<{media_id:string}[]>`SELECT media_id FROM ai_result_shares WHERE code=${code}`;
+ const media=row?await db.media.findUnique({where:{id:row.media_id}}):null;
+ if(!media||media.is_deleted||media.type!=='IMAGE')reject(404,'RESULT_NOT_FOUND','공유 결과를 찾을 수 없어요.');
+ return media;
 }
