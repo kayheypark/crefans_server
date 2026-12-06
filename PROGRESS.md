@@ -1,3 +1,12 @@
+## 2026-12-07 중국 밈 운영 배포 (사용자 명시 승인, 진행 중)
+- 범위: 중국 밈(기존 ID asia-meme), 국기 로고 최종 중간 크기, 민트 스타킹 세트(a80e17)·중국 파이리(0f9fcb) 여성 의상 카드/서버 마네킹 참조. 미승인 1차 인물 모델은 제외(approved.json 변경0), 남성 거부·미지정 인물base 폴백 유지.
+- 합격: 운영기준코드에서 관련검사/빌드, 변경파일이 이번 의상연결범위뿐인지확인, prod승격→devbox빌드→운영교체완료표지/스모크→실컨테이너참조SHA·성별거부·폴백→HTTP에셋/메뉴중국밈/카드2개선택 확인. DB스키마·환경값 변경없음. 추가유료생성없음.
+- 기준 frontprod a2627ac2/serverprod29d93ab. front feat/asia-meme는prod기준작업·dev통합검증후 release브랜치FF, server는최신prod위에이번3개커밋만cherry-pick(2ba47c9/48fe6cb/925e381). 기존운영생성/인증설정·타세션작업보존.
+- 준비검증: front관련14/14·tsc0, server관련4/4·build0. 변경파일 front7/server6(PROGRESS포함) 범위확인, approved.json/schema/runtime.env.example 차이0.
+- prod→dev 검사: 배포전원래기준선부터실패(front c973ebc5/server0d8c541 AI동영상운영제외 커밋과 이후 독립이력 충돌). 이번작업은이미dev에서선별통합검증됨. 기존운영/개발분리의도보존하며 배포래퍼 --allow-prod-only로진행. dev전체를운영에올리지않음.
+- 복구: 2026-11-21사용자규약에따라devbox전용7일보관·맥반입/이전이미지tar없음, 배포도구의완료표지·직전이미지1개보존·검증실패원본유지절차사용. DB마이그레이션없음.
+- 다음: prod푸시·API→front배포(관리자변경없음), 실제운영검증·복구post확인. 증거 serverrelease작업본 .local/china-meme-prod/, 기존생성품질/비용은 /Users/ethan/repository/crefans_server-asia-meme/.local/{asia-meme,china-fire}/.
+
 ## 2026-12-07 아시아 밈 첫 여성 의상 (진행 중)
 - 사용자 요청: 코스프레에 아시아 밈 분류 신설, 참고 사진 두 장의 동일 의상 1세트, 개발만 배포. 여성·Seedream 최대 5회(재시도 포함) 명시 승인.
 - 합격: 카테고리/카드 노출, 여성 선택과 남성 거부, 서버 참조 디코드/해시, 원본 포즈 유지 1차 여성 모델+서로 다른 가상 성인 2명 육안 검증 후 승인 등록, 컴파일 실제 선택/폴백, dev 통합·개발 배포 소스와 HTTP 응답 확인. 운영 제외.
