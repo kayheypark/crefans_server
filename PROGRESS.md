@@ -4294,3 +4294,22 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 - base 1024x1536 inputs=2 sha256=a67dd7723e9a9742c891ddc4c806081d125536884ad2eac01a74d995a2372caa
 - jiwoo 1024x1280 inputs=2 sha256=2c9b5123c50b3d6e3fceedf2668c4525cbdfd0ae7a746c90d678f0344cbc4981
 - moka 1024x1280 inputs=2 sha256=d55e6c7bf295c5a0219cc861ab6f6668e88ee4cf6e2416c91724e1cf53157728
+
+- 2026-12-06 개발 환경 설정 동기화. 운영 공개 API 기준 4개 작품(aot, chainsaw-man, demon-slayer, jujutsu)을 개발에 추가 반영. 개발 API 일치 7개, 개발 전용 명조는 확인 중. 운영 쓰기 없음.
+
+- 2026-12-06 명조 의상 참조 재검토. 최초 카드는 캐릭터 원화 입력 없이 텍스트로 생성했으며 장리 두 번째 착용본에서 머리 장식·분리 소매 유실을 확인. 기존 배치의 신규 호출 스케줄러 2개를 일시 정지했다. 이미 요청된 호출은 완료될 수 있음. 장리 공식 쇼케이스 https://www.youtube.com/watch?v=jYjxjy1l6Co 확인. 동일 기본복의 정면·후면·상체 참조 확보 및 사용 범위 확인 후 장리 1벌부터 재검토. 이번 단계 배포 없음.
+- 2026-12-06 장리 참조 사용 범위 재확인. 쿠로게임즈 공개 가이드 I.3(https://wutheringwaves.kurogames.com/p/en/produce.html)은 소프트웨어·상업 작품을 적용 대상에서 제외한다. 기존 의상 작업 폴더에서 별도 허락이 확인된 장리 기본복 앞·뒤 자료를 찾지 못했다. 공식 쇼케이스는 시각 대조용. 다음 단계는 권한 있는 장리 기본복 참조 확보 후 Seedream 마네킹 1장 및 육안 비교. 이번 확인 중 신규 요청·배포 0건. ps 확인 배치 두 개 정지 상태.
+- 2026-12-06 로컬 장리 원화 상반신/기존 카드/두 번째 착용 3열 비교를 제작·육안 확인. 기준은 옆머리 금속 매듭과 검은 리본, 검정 목장식과 얇은 교차 끈, 흰 몸판 재단선, 어깨 아래 검정·주홍 분리 소매. 카드의 중앙 왕관 및 착용본 붉은 리본·홀터넥은 불일치. 원화에서 보이지 않는 뒷면·하의 보류. 비교 파일 ~/Pictures/crefans-costume-drafts/wuwa-full/changli/detail-check.png. 추가 유료 생성·배포 없음.
+- 2026-12-06 장리 기본복 검수 기준 추가. 흰 몸판의 가슴 바로 아래 중앙에 있는 작은 컷아웃의 위치·모양·크기를 원화와 대조한다. 마네킹과 두 착용본에서 트임이 천으로 막히거나 금속 장식으로 대체되면 승인 보류.
+- 2026-12-06 장리만 재생성. 사용자 제공 전신 원화 1장으로 Seedream 1024×1536 마네킹 호출 1회, 종료 1. HTTP 400 OutputImageSensitiveContentDetected.PolicyViolation, 공급사 사유는 출력 저작권 제한 가능성. 출력 0장, 매핑·배포 없음. 근거 ~/Pictures/crefans-costume-drafts/wuwa-full/changli/supplied/generate.log.
+
+- 2026-12-06 장리 참조 자료 용도 명시. 크레팬스 내부 개발·품질 검증용. 장리 기본 의상의 디테일을 비교하는 참조 자료이며, 운영 배포 및 상업적 이용 승인은 별도 확인이 필요합니다.
+- 2026-12-06 장리 원화 1장, 기존 지시에 내부 개발·품질 검증 용도 추가, Seedream 1024×1536 재요청 1회. HTTP 400 출력 저작권 제한 가능성, 생성 파일 0개, 배포 없음. 증거 ~/Pictures/crefans-costume-drafts/wuwa-full/changli/supplied/dev-qa-aemvjg5o/{prompt.txt,generate.log}.
+- 2026-12-06 장리 ImageGen 마네킹 1장 생성. 삼각 트임·측면 머리 매듭·분리 소매 확인. 원화 대비 대칭 소매·꽃무늬 차이. 자체 카드+가상 성인 Seedream 1차 모델 1회 호출 HTTP 400 출력 저작권 제한 가능성. 두 얼굴 평가·배포 보류. 근거 ~/Pictures/crefans-costume-drafts/wuwa-full/changli/imagegen-trial/.
+- 2026-12-06 장리 개발 시안 card-v2.png, 전신 원화와 기존 마네킹으로 ImageGen 편집 1회. 화면 오른쪽 어깨 문양·같은 팔의 불꽃, 삼각 트임 속 문양, 검은 옷단의 술 위치를 육안 대조. 아래 매듭 형태·고리 배치 차이 남아 승인 보류. Seedream 호출·배포 없음. 위치 ~/Pictures/crefans-costume-drafts/wuwa-full/changli/imagegen-trial/card-v2.png.
+
+- 2026-12-06 장리 card-v2 사용자 승인. 개발 여성 원본 포즈 1차 모델 Seedream 1024×1280 1회 요청. 서비스 제작 성인 원본 + 승인 마네킹. base-v2.log HTTP 400 OutputImageSensitiveContentDetected.PolicyViolation, 출력 없음. 1차 모델 및 두 얼굴 검수·매핑 보류.
+
+- 2026-12-06 명조 개발용 마네킹 58벌. 장리 승인본 동일 바이트 재사용, 57개 캐릭터별 원화로 ImageGen 개별 제작. ~/Pictures/crefans-costume-drafts/wuwa-full/imagegen-mannequins/ 의 build-sheets.cjs 실행 결과 58 unique decoded PNGs, roster slug 전수 일치. manifest.json에 PNG별 치수·SHA-256, compare-1~6.jpg 육안 대조. 참조 미노출 하의/신발은 추정, 연무 모자 등 누락 가능. 모델 매핑 및 배포 범위 밖. Seedream 추가 호출 0.
+- 2026-12-06 foreverhan 명조 블로그 6속성 목록과 2212 전체 가이드 조사. 매핑 58종 중 개별 글 37, 122개 이미지 후보 및 마네킹 37종 육안 검토. 단독 전신 9·장면/부분 28·글 미확인 21. 비교표 및 전체 판정 ~/Pictures/crefans-costume-drafts/wuwa-full/blog-audit/검수결과.md, full-nine.jpg. 재생성·배포 없음.
+- 2026-12-06 명조 58벌 개발 배포 대상. ImageGen 승인 장리 및 신규 57개 마네킹으로 카드·서버 WebP 일치. verify-dev-mannequins.cjs 58/58, 프런트 카탈로그 테스트 2/2, 서버 빌드 및 라이선스 테스트 1/1. 구 마네킹 기반의 미배포 착용 모델은 제외. 작품 라이선스 확인 중. 원화 차이는 blog-audit/검수결과.md 참조.

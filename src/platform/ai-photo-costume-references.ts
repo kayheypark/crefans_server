@@ -4,6 +4,63 @@ import {reject} from './http-error';
 // Fixed local catalog only: never fetch a client-supplied URL or path.
 // Stable six-character catalog IDs; filenames remain independent of public IDs.
 const COSTUME_ASSETS:Record<string,string>={
+ "81fc11": "wuwa-lily",
+ "8c040e": "wuwa-suoming",
+ "1b511c": "wuwa-hsin",
+ "d67837": "wuwa-jingran",
+ "ade601": "wuwa-qingxiao",
+ "49dc24": "wuwa-suisui",
+ "ef7d28": "wuwa-yangyang-xuanling",
+ "b9fa25": "wuwa-lucilla",
+ "ae4d2e": "wuwa-rebecca",
+ "dd052c": "wuwa-lucy",
+ "4e3b79": "wuwa-denia",
+ "b20b02": "wuwa-hiyuki",
+ "d26aa7": "wuwa-sigrika",
+ "153ee4": "wuwa-luuk-herssen",
+ "c5fed6": "wuwa-aemeath",
+ "53b978": "wuwa-mornye",
+ "438a9c": "wuwa-lynae",
+ "127c09": "wuwa-buling",
+ "673d43": "wuwa-chisa",
+ "3b500b": "wuwa-qiuyuan",
+ "c51386": "wuwa-galbrena",
+ "88868e": "wuwa-iuno",
+ "be94c2": "wuwa-augusta",
+ "31af9d": "wuwa-phrolova",
+ "3c2d21": "wuwa-lupa",
+ "f12aac": "wuwa-cartethyia",
+ "ed7efe": "wuwa-ciaccona",
+ "6465b3": "wuwa-zani",
+ "28a117": "wuwa-cantarella",
+ "a7c8b8": "wuwa-brant",
+ "76224b": "wuwa-phoebe",
+ "452f3a": "wuwa-roccia",
+ "ae9f12": "wuwa-carlotta",
+ "77bb9f": "wuwa-lumi",
+ "9ed771": "wuwa-camellya",
+ "628b2e": "wuwa-youhu",
+ "37389d": "wuwa-shorekeeper",
+ "4a7e25": "wuwa-xiangli-yao",
+ "57d861": "wuwa-zhezhi",
+ "2eb417": "wuwa-jinhsi",
+ "f625e1": "wuwa-yinlin",
+ "ebbeec": "wuwa-jianxin",
+ "aec515": "wuwa-jiyan",
+ "9e3589": "wuwa-lingyang",
+ "b51167": "wuwa-rover-spectro-female",
+ "d7caaa": "wuwa-verina",
+ "5ae600": "wuwa-encore",
+ "fd5827": "wuwa-calcharo",
+ "3341f7": "wuwa-danjin",
+ "5d4fc6": "wuwa-taoqi",
+ "13db22": "wuwa-mortefi",
+ "5f5761": "wuwa-sanhua",
+ "08ff3e": "wuwa-baizhi",
+ "be7f02": "wuwa-aalto",
+ "f69133": "wuwa-yangyang",
+ "c6207d": "wuwa-yuanwu",
+ "d14ebf": "wuwa-chixia",
  "c412fe": "wuwa-changli",
  "d8c347": "gymwear-charcoal-training",
  "93df04": "gymwear-white-training",
@@ -549,8 +606,8 @@ export function costumeGenderRule(ids:string[],targetGender?:string):string{
 }
 export async function readCostumeReference(id:string,targetGender?:string):Promise<Buffer>{
  const canonical=canonicalId(id);if(!canonical)reject(400,'INVALID_COSTUME_REFERENCES','의상을 다시 선택해 주세요.');
- if(canonical==='d8c347'&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
- if(['b464fe','3e501b','b36814','a4c6e2','d6a974','93df04','c412fe'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
+ if(['d67837','153ee4','3b500b','a7c8b8','4a7e25','aec515','9e3589','fd5827','13db22','be7f02','c6207d','d8c347'].includes(canonical)&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
+ if(['b464fe','3e501b','b36814','a4c6e2','d6a974','93df04','c412fe','81fc11','8c040e','1b511c','ade601','49dc24','ef7d28','b9fa25','ae4d2e','dd052c','4e3b79','b20b02','d26aa7','c5fed6','53b978','438a9c','127c09','673d43','c51386','88868e','be94c2','31af9d','3c2d21','f12aac','ed7efe','6465b3','28a117','76224b','452f3a','ae9f12','77bb9f','9ed771','628b2e','37389d','57d861','2eb417','f625e1','ebbeec','b51167','d7caaa','5ae600','3341f7','5d4fc6','5f5761','08ff3e','f69133','d14ebf'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }
