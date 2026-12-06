@@ -16,6 +16,7 @@ import {memberAiHistory,memberAiLibrary,memberAiLibraryVideo,memberAiMedia} from
 import {advisorLogDetail,listAdvisorLogs} from './admin-guide-advisor-logs';
 import {adminStandardFaces,adminStandardFaceMedia} from './admin-standard-faces';
 import {adminPhotoThumbnail} from './admin-photo-thumbnail';
+import {resultShareMedia} from './result-share-analytics';
 import {videoThumbnail} from './video-thumbnail';
 
 // 2026-11-20 user request: console "AI 체험관리" (members.view). Photos are streamed only through this route, never as public URLs.
@@ -32,6 +33,9 @@ export class AiTrialsAdminController {
  // 2026-11-24 user request: comment on the trial's post as the official crefans account (content.update; viewing the trial needs members.view).
  @Post('ai-trials/:id/posts/:postId/official-comments') @Permit(['content','update']) officialComment(@Param('id') id:string,@Param('postId') postId:string,@Body() body:any,@Req() req:any){return addOfficialTrialComment(this.service.db,this.config,req.admin,id,postId,body);}
  @Delete('ai-trials/:id/posts/:postId/official-comments/:commentId') @Permit(['content','update']) deleteOfficialComment(@Param('id') id:string,@Param('postId') postId:string,@Param('commentId') commentId:string,@Req() req:any){return deleteOfficialTrialComment(this.service.db,req.admin,id,postId,commentId);}
+ // 2026-12-06: console 공유 분석 thumbnails (content.view), same cached thumbnail as 업로드 관리 (result-share-analytics.ts).
+ @Get('result-shares/:code/thumbnail') @Permit(['content','view'])
+ async resultShareThumbnail(@Param('code') code:string,@Res() res:any){return this.photo(await resultShareMedia(this.service.db,code),{query:{view:'thumbnail'}},res);}
  @Get('ai-trials/:id/media/:mediaId') @Permit(['members','view'])
  async media(@Param('id') id:string,@Param('mediaId') mediaId:string,@Req() req:any,@Res() res:any){
   return this.photo(await aiTrialMedia(this.service.db,req.admin,id,mediaId),req,res);
