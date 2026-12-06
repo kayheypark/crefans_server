@@ -77,6 +77,9 @@ export function aiPhotoConfig(config:ConfigService){
   perDay:int(config.get('AI_PHOTO_PER_DAY'),AI_PHOTO_DAILY_LIMIT),
   // 2026-12-07 user decision (dev-only test): when Seedream refuses the result as sensitive, try OpenAI image edit once.
   // Off unless AI_PHOTO_OPENAI_FALLBACK=true; capped per day for the whole service; OpenAI moderation stays at its default.
+  // 2026-12-07 user request ("개발에 잠시 인풋검사 빼줘봐"): temporary dev test without the input safety check. Never in prod
+  // (APP_ENV=prod ignores it); output moderation and the provider's own checks stay on.
+  skipInputModeration:config.get('AI_PHOTO_INPUT_MODERATION_OFF')==='true'&&config.get('APP_ENV')!=='prod',
   fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
 }
 /** The prompt sent to the provider: the creator's words are framed by fixed rules (identity kept, no sexual content, no text). */
@@ -668,8 +671,8 @@ export class AiPhotoService{
    // 2026-11-21: guests play the same server-verified game (reward in settleHeartGame).
    await startHeartGame(this.service.db,sub,input?.heartGameId);gameStarted=typeof input?.heartGameId==='string';
    // Moderation accepts one image per request. Every source/reference must pass before generation.
-   await this.stage('input','openai');
-   for(const [referenceIndex,item] of [{mime:'image/png',bytes:image!},...[...references.slice(0,faceStart),...faceImages].map(bytes=>({mime:'image/webp',bytes}))].entries()){
+   if(!this.settings.skipInputModeration)await this.stage('input','openai');
+   for(const [referenceIndex,item] of (this.settings.skipInputModeration?[]:[{mime:'image/png',bytes:image!},...[...references.slice(0,faceStart),...faceImages].map(bytes=>({mime:'image/webp',bytes}))]).entries()){
     const sourceLabel = referenceIndex===0 ? 'original'
      : faceImages.length&&referenceIndex>faceStart ? 'face-reference-'+(referenceIndex-faceStart)
      : compositeBase && referenceIndex===1 ? 'costume-composite-base'

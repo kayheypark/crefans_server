@@ -1080,3 +1080,18 @@ test('OpenAI fallback: off by default; on, one images/edits call (default modera
   openaiStatus=200;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'over the daily cap → no call');assert.equal(edits.length,2);
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
 });
+test('dev-only input moderation switch: skips the input check (output check stays), ignored in prod',async()=>{
+ const {aiPhotoConfig}=require('../dist/src/platform/ai-photo'),cfg=env=>({get:k=>env[k]});
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_INPUT_MODERATION_OFF:'true',APP_ENV:'devbox'})).skipInputModeration,true);
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_INPUT_MODERATION_OFF:'true',APP_ENV:'prod'})).skipInputModeration,false,'prod ignores the switch');
+ assert.equal(aiPhotoConfig(cfg({APP_ENV:'devbox'})).skipInputModeration,false,'off unless set');
+ const saved={...photos.settings},previous=photos.fetcher,user=await makeCreator('aiinputoff_'+tag),id=await media(user);
+ const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
+ try{
+  photos.fetcher=stub;
+  reset();outputs=1;await photos.edit(user,request,await mask());const normal=calls.filter(c=>c.kind==='moderation').length;
+  photos.settings.skipInputModeration=true;
+  reset();outputs=1;await photos.edit(user,request,await mask());const skipped=calls.filter(c=>c.kind==='moderation').length;
+  assert.ok(normal>=3,'normally source, reference and output are checked: '+normal);assert.equal(skipped,1,'only the output check remains');assert.ok(calls.some(c=>c.kind==='edit'));
+ }finally{Object.assign(photos.settings,saved);photos.settings.skipInputModeration=saved.skipInputModeration;photos.fetcher=previous;}
+});
