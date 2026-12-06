@@ -42,6 +42,9 @@ test('control: the rule check fails for a rule without hysteresis, without the m
 });
 test('attempts: successes and policy blocks only; ids from the trace, else options (array, JSON or comma string); old names map to ids',()=>{
  assert.deepEqual(low.costumeAttempt(ok(['4298dc'])),{ids:['4298dc'],succeeded:true});
+ assert.deepEqual(low.backgroundAttempt({outcome:'failed',errorCode:'UNSAFE_OUTPUT',options:{backgroundId:'fb5087'}}),{id:'fb5087',succeeded:false});
+ assert.equal(low.backgroundAttempt({outcome:'failed',errorCode:'PROVIDER_INPUT_BLOCKED',options:{backgroundId:'fb5087'}}),undefined);
+ assert.equal(low.backgroundAttempt({outcome:'succeeded',options:{backgroundId:'zzzzzz'}}),undefined,'only real background presets');
  for(const code of ['PROVIDER_OUTPUT_BLOCKED','OUTPUT_MATERIAL_BLOCKED','OUTPUT_BLOCKED_LIMIT','UNSAFE_OUTPUT'])assert.deepEqual(low.costumeAttempt(blocked(['4298dc'],code)),{ids:['4298dc'],succeeded:false});
  for(const code of ['QUOTA_EXCEEDED','INVALID_PROMPT','PROVIDER_ERROR','INTERNAL_ERROR','PROVIDER_INPUT_BLOCKED','INPUT_BLOCKED_LIMIT'])assert.equal(low.costumeAttempt(blocked(['4298dc'],code)),undefined,code);
  assert.equal(low.costumeAttempt({outcome:'succeeded'}),undefined,'no costume');
@@ -63,16 +66,23 @@ test('daily job: first run starts from the built-in seven, skips unreadable rows
  for(let i=0;i<5;i++)await record(blocked(['4298dc']),old);
  await record(blocked(['4298dc']),inWindow,v=>new PaymentProvider(new ConfigService({DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex')})).encrypt(v));
  await record(blocked(['4298dc']),inWindow,()=>'not.an.encrypted.payload');
+ // 2026-12-06 backgrounds, same rule: fb5087 1/5 → tagged; b7a101 5/5 → not; unknown id and limit failures are not counted.
+ const bg=(backgroundId,outcome,errorCode)=>({outcome,errorCode,options:{backgroundId}});
+ await record(bg('fb5087','succeeded'),inWindow);for(let i=0;i<4;i++)await record(bg('fb5087','failed','PROVIDER_OUTPUT_BLOCKED'),inWindow);
+ for(let i=0;i<5;i++)await record(bg('b7a101','succeeded'),inWindow);
+ for(let i=0;i<5;i++)await record(bg('zzzzzz','failed','PROVIDER_OUTPUT_BLOCKED'),inWindow);
+ for(let i=0;i<5;i++)await record(bg('b7a101','failed','QUOTA_EXCEEDED'),inWindow);
  const alerts=[],alert=async(...args)=>{alerts.push(args);};jobs.push('ai-costume-low-success-2099-01-11','ai-costume-low-success-2099-01-12');
  assert.equal(await low.refreshLowSuccessCostumes(db,config,runAt,alert),2);
  const value=(await db.platformSetting.findUnique({where:{key:LOW_SUCCESS_SETTING}})).value;
  const expected=['4298dc','b516a6','752866','9e6184','6ee320','313a28','105dc8'].filter(id=>id!=='4298dc').concat('773106').sort();
  assert.deepEqual(value.ids,expected);
  assert.deepEqual(value.stats,{'4298dc':{attempts:5,succeeded:3},b516a6:{attempts:2,succeeded:0},'773106':{attempts:6,succeeded:1},'80974e':{attempts:5,succeeded:2}});
+ assert.deepEqual(value.backgroundIds,['fb5087']);assert.deepEqual(value.backgroundStats,{fb5087:{attempts:5,succeeded:1},b7a101:{attempts:5,succeeded:5}});
  assert.equal(value.unreadable,2);assert.equal(value.computedAt,runAt.toISOString());assert.equal(value.windowDays,14);assert.equal(value.minAttempts,5);assert.deepEqual(value.thresholds,{tag:0.3,untag:0.5});
  assert.doesNotMatch(JSON.stringify(value),/synthetic|prompt/,'counts only');
  assert.equal(alerts.length,1);assert.deepEqual(alerts[0].slice(0,3),[['773106'],['4298dc'],expected]);
- assert.deepEqual(await low.lowSuccessCostumes(db),{ids:expected,computedAt:runAt.toISOString()});
+ assert.deepEqual(await low.lowSuccessCostumes(db),{ids:expected,backgroundIds:['fb5087'],computedAt:runAt.toISOString()});
  // Same day again (another tick, restart or second worker): no work, no second alert.
  assert.equal(await low.refreshLowSuccessCostumes(db,config,new Date(+runAt+60000),alert),0);assert.equal(alerts.length,1);
  // Next KST day before 05:00 with a fresh result: waits. At 05:00 the same data recounts to the same set: saved, no alert.
