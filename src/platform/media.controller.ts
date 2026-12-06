@@ -93,7 +93,7 @@ export class PlatformMediaController {
    const postScope=libraryPostScope(m.metadata);
    const links=m.postings.filter(link=>!link.is_deleted&&!link.posting.is_deleted&&(!postScope||link.posting_id===postScope));
    // Public references must never weaken a shared file's paid, private or adult restrictions.
-   const restricted=links.filter(link=>link.posting.is_membership||link.posting.is_sensitive||!link.posting.is_public||link.posting.hidden_at);
+   const restricted=links.filter(link=>link.posting.is_membership||link.posting.is_sensitive||!link.posting.is_public||link.posting.hidden_at||link.posting.review_hours_hidden);
    if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
    // Membership versions preserve image references; only images used by publicly active plans are public.
    if(!allowed&&!postScope&&m.type==='IMAGE'){allowed=!!await this.service.db.membershipItem.findFirst({where:{creator_id:m.user_sub,image:m.original_url,is_active:true,is_deleted:false}})||await profilePhotoInUse(this.service.db,m);}
@@ -109,7 +109,7 @@ export class PlatformMediaController {
   const meta=media?.metadata as any;
   if(!media||media.type!=='IMAGE'||media.is_deleted||media.processing_status!=='COMPLETED'||!meta?.aiGenerated||
     (owner&&media.user_sub!==owner)||meta.sensitivePhoto||isLibraryOriginal(meta)||libraryPostScope(meta)||
-    media.postings.some(({posting:p})=>p.is_sensitive||p.is_membership||p.hidden_at||!p.is_public||p.is_deleted)){
+    media.postings.some(({posting:p})=>p.is_sensitive||p.is_membership||p.hidden_at||p.review_hours_hidden||!p.is_public||p.is_deleted)){
    reject(404,'RESULT_NOT_FOUND','공유할 수 없는 결과예요.');
   }
   return media;

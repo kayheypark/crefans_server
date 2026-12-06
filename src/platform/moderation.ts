@@ -1,4 +1,5 @@
-import {Body,Query,Controller,Get,Param,Post,Req,UseGuards} from '@nestjs/common';
+import {setReviewHoursHidden} from './review-hours';
+import {Body,Query,Controller,Get,Param,Post,Put,Req,UseGuards} from '@nestjs/common';
 import {appendAudit} from './audit';
 import {PlatformAdminGuard} from './admin.controller';
 import {Permit} from './admin-permissions';
@@ -122,6 +123,8 @@ export async function moderationHistory(db:any,type:'POST'|'MEMBER'|'COMMENT',id
 export class ModerationAdminController {
  constructor(private service:PlatformService){}
  @Post('posts/:id/moderation') @Permit(['content','update']) post(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderatePost(this.service.db,r.admin,id,body);}
+ // 2026-12-06: PG review-hours hiding checkbox (review-hours.ts).
+ @Put('posts/:id/review-hours') @Permit(['content','update']) reviewHours(@Req() r:any,@Param('id') id:string,@Body() body:any){return setReviewHoursHidden(this.service.db,{id:r.admin.id},id,body);}
  @Post('posts/:id/visibility') @Permit(['content','update']) visibility(@Req() r:any,@Param('id') id:string,@Body() body:any){return setPostVisibility(this.service.db,{type:'ADMIN',id:r.admin.id},id,body);}
  @Post('posts/:id/review') @Permit(['content','update']) review(@Req() r:any,@Param('id') id:string){return reviewPost(this.service.db,r.admin,id);}
  @Get('posts/:id/moderation') @Permit(['content','view']) async postHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'POST',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'POST',target_id:id}})}:items;}
