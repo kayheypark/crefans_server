@@ -1080,10 +1080,10 @@ test('OpenAI fallback: off by default; on, one images/edits call (default modera
   openaiStatus=200;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'over the daily cap → no call');assert.equal(edits.length,2);
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
 });
-test('dev-only input moderation switch: skips the input check (output check stays), ignored in prod',async()=>{
+test('input moderation switch: skips the input check (output check stays), applies in every environment',async()=>{
  const {aiPhotoConfig}=require('../dist/src/platform/ai-photo'),cfg=env=>({get:k=>env[k]});
  assert.equal(aiPhotoConfig(cfg({AI_PHOTO_INPUT_MODERATION_OFF:'true',APP_ENV:'devbox'})).skipInputModeration,true);
- assert.equal(aiPhotoConfig(cfg({AI_PHOTO_INPUT_MODERATION_OFF:'true',APP_ENV:'prod'})).skipInputModeration,false,'prod ignores the switch');
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_INPUT_MODERATION_OFF:'true',APP_ENV:'prod'})).skipInputModeration,true,'prod honours the switch');
  assert.equal(aiPhotoConfig(cfg({APP_ENV:'devbox'})).skipInputModeration,false,'off unless set');
  const saved={...photos.settings},previous=photos.fetcher,user=await makeCreator('aiinputoff_'+tag),id=await media(user);
  const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
@@ -1115,10 +1115,10 @@ test('OpenAI fallback on Seedream input block: only with the input flag, never f
   reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_INPUT_BLOCKED'));assert.equal(edits,1,'portrait protection: no fallback');
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
 });
-test('fallback moderation=low: only when configured and never in prod',()=>{
+test('fallback moderation=low: only when configured, in every environment',()=>{
  const {aiPhotoConfig}=require('../dist/src/platform/ai-photo'),cfg=env=>({get:k=>env[k]});
  assert.equal(aiPhotoConfig(cfg({AI_PHOTO_OPENAI_FALLBACK_MODERATION:'low',APP_ENV:'devbox'})).fallback.lowModeration,true);
- assert.equal(aiPhotoConfig(cfg({AI_PHOTO_OPENAI_FALLBACK_MODERATION:'low',APP_ENV:'prod'})).fallback.lowModeration,false);
+ assert.equal(aiPhotoConfig(cfg({AI_PHOTO_OPENAI_FALLBACK_MODERATION:'low',APP_ENV:'prod'})).fallback.lowModeration,true);
  assert.equal(aiPhotoConfig(cfg({APP_ENV:'devbox'})).fallback.lowModeration,false);
 });
 test('fallback sends moderation=low to OpenAI when lowModeration is on',async()=>{
