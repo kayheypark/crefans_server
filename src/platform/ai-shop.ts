@@ -1,4 +1,4 @@
-import {portOneShopProduct,portOneWindow,portOneLookup,portOneRefund} from './portone-shop';
+import {portOneShopProduct,portOneWindow,portOneLookup,portOneRefund,portOneCardEnabled,CARD_PAUSED_MESSAGE} from './portone-shop';
 import {refreshMemberBalance} from './member-balance-summary';
 import {Injectable} from '@nestjs/common';
 import {randomUUID} from 'crypto';
@@ -21,9 +21,9 @@ export const subscriptionTerms=usageTerms+' 구독 회차 이용권은 '+subscri
 // 2026-11-16 loss guard (user decision): worst-case Seedream cost USD 0.059/photo × 1,450 KRW ≈ 86원, kept after VAT (÷1.1) and PG fee
 // (~3.5%) → at least 98원 per generation. Products below it cannot be saved (admin) or sold.
 export const AI_SHOP_MIN_UNIT_KRW=98;
-export function productView(p:any){
+export function productView(p:any,portOneOn=true){
  const subscription=p.kind==='subscription';
- return {portOneCard:portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:subscription?'월 구독':'개별 구매',
+ return {portOneCard:portOneOn&&portOneShopProduct(p),id:p.id,kind:p.kind||'pack',kindLabel:subscription?'월 구독':'개별 구매',
   unitPrice:Math.floor(p.amount/p.quantity),name:p.name,description:p.description,amount:p.amount,quantity:p.quantity,validityDays:p.validity_days,
   benefit:subscription?`회차당 AI 이용권 ${p.quantity}장`:`AI 이용권 ${p.quantity}장`,
   validityLabel:subscription?subscriptionValidityLabel:`결제 완료 후 ${p.validity_days}일`,
@@ -91,7 +91,7 @@ export class AiShopService{
  private async allowed(member:string){await this.service.member(member);if(!await aiPhotoAllowed(this.db,member))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집을 사용할 수 있는 계정만 구매할 수 있어요.');}
  private environment(){return this.provider.configForClient().clientKey.startsWith('test_')?'test':'live';}
  async catalog(member:string){await this.allowed(member);return this.publicCatalog();}
- async publicCatalog(){return (await this.db.aiShopProduct.findMany({where:{deleted_at:null,visible:true},orderBy:{created_at:'desc'},take:100})).map(productView);}
+ async publicCatalog(){const {enabled}=await portOneCardEnabled(this.db);return (await this.db.aiShopProduct.findMany({where:{deleted_at:null,visible:true},orderBy:{created_at:'desc'},take:100})).map(p=>productView(p,enabled));}
  async orders(member:string){await this.service.member(member);return (await this.db.aiShopOrder.findMany({where:{creator_id:member},orderBy:{created_at:'desc'},take:100})).map(orderView);}
  async order(member:string,id:string){const o=await this.db.aiShopOrder.findFirst({where:{id,creator_id:member}});if(!o)reject(404,'SHOP_ORDER_NOT_FOUND','구매 내역을 찾을 수 없어요.');return o;}
  async create(member:string,input:any){
@@ -115,6 +115,7 @@ export class AiShopService{
    if(p.validity_days>AI_SHOP_PACK_MAX_DAYS||p.amount/p.quantity<AI_SHOP_MIN_UNIT_KRW)reject(409,'PRODUCT_UNAVAILABLE','판매 조건을 확인 중인 상품입니다.');
    if(await tx.aiShopOrder.count({where:{creator_id:member,status:{in:['pending','processing']}}})>=5)reject(429,'OPEN_ORDER_LIMIT','진행 중인 구매를 먼저 확인해 주세요.');
    const account=byBank?await this.transfers.requireOpen('default',tx):null;
+   if(!byBank&&portOneShopProduct(p)&&!(await portOneCardEnabled(tx)).enabled)reject(409,'CARD_PAYMENT_PAUSED',CARD_PAUSED_MESSAGE);
    const environment=byBank?'bank':portOneShopProduct(p)?'portone':this.environment();
    const o=await tx.aiShopOrder.create({data:{creator_id:member,product_id:p.id,request_key:key,name:p.name,amount:p.amount,quantity:p.quantity,validity_days:p.validity_days,terms:JSON.stringify({version:AI_SHOP_TERMS,text:shopTerms,acceptedAt:new Date().toISOString()}),environment}});
    if(byBank)await this.transfers.open(tx,'ai-shop',o.id,member,o.amount,input,account!,p.name);
@@ -125,6 +126,7 @@ export class AiShopService{
  async window(member:string,id:string){const o=await this.order(member,id);
   if(o.environment==='portone'){
    if(o.status!=='pending'||Date.now()-o.created_at.getTime()>1800000)reject(409,'ORDER_UNAVAILABLE','결제할 수 없는 주문입니다.');
+   if(!(await portOneCardEnabled(this.db)).enabled)reject(409,'CARD_PAYMENT_PAUSED',CARD_PAUSED_MESSAGE);
    const buyer=await this.db.member.findUniqueOrThrow({where:{id:member},select:{name:true,email:true,phone_number:true}});
    const window=await portOneWindow(o);
    const updated=await this.db.aiShopOrder.updateMany({where:{id,status:'pending'},data:{payment_key:id}});

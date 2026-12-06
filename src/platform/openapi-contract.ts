@@ -262,6 +262,8 @@ add('put','admin/preset-access','관리자','프리셋 회원 전용 설정',{bo
 add('get','events/visibility','이벤트','공개 이벤트 목록',{response:object({ids:list(str())})});
 add('get','admin/events','관리자','이벤트 공개 상태',{response:list(object({id:str(),title:str(),visible:bool}))});
 add('put','admin/events/{id}','관리자','이벤트 공개 여부 변경',{body:object({visible:bool},['visible']),response:object({visible:bool})});
+add('get','admin/portone-card','관리자','포트원 카드 결제 사용 여부 조회',{response:object({enabled:bool},['enabled']),description:'settings.view. 2026-12-02 사용자 결정(12-06 재확정): 운영자가 끄기 전까지 켜짐.'});
+add('put','admin/portone-card','관리자','포트원 카드 결제 긴급 중지/재개',{body:object({enabled:bool},['enabled']),response:object({enabled:bool},['enabled']),description:'settings.update. 끄면 상품 목록의 카드 표시(portOneCard)가 꺼지고 새 카드 주문·결제창은 409 CARD_PAYMENT_PAUSED. 이미 결제한 주문의 승인 확인·조회·환불은 계속 동작. 감사 기록 admin.portone_card_changed.'});
 add('get','admin/tip-visibility','관리자','게시글·프로필 후원 노출 조회',{response:object({visible:bool},['visible'])});
 add('put','admin/tip-visibility','관리자','게시글·프로필 후원 노출 설정',{body:object({visible:bool},['visible']),response:object({visible:bool},['visible'])});
 add('get','admin/general-feed-visibility','관리자','일반 피드 NSFW 노출 조회',{response:object({visible:bool},['visible'])});
