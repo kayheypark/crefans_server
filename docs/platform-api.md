@@ -792,6 +792,7 @@ start는1회용 game id와서버결정 조각종류, edit는 선택적heartGameI
 | POST | /admin/bank-transfer/refunds/:id/reject | 환불 반려(구매 복원) |
 
 
+- 2026-12-07 (사용자 결정, 개발 한정 시험): Seedream 결과 민감 거절 시 `AI_PHOTO_OPENAI_FALLBACK=true`일 때만 OpenAI `POST /v1/images/edits`(`AI_PHOTO_OPENAI_FALLBACK_MODEL` 기본 gpt-image-2, quality medium, moderation 기본값 유지)로 같은 프롬프트·입력을 1회 재시도. 서비스 전체 하루 `AI_PHOTO_OPENAI_FALLBACK_DAILY`(기본 20)회 상한, 결과는 기존 OpenAI 출력 안전검사를 그대로 거침. OpenAI 거절·실패·상한 초과면 기존 PROVIDER_OUTPUT_BLOCKED 응답 그대로. 성공 사진 메타 `aiFallback:'openai'`. 운영 기본값은 꺼짐. 근거: https://developers.openai.com/api/reference/resources/images/methods/edit (확인 2026-12-07; gpt-image-1은 2026-10-23 종료).
 - 2026-11-17 AI 사진 Seedream 출력 거절(OutputImageSensitiveContentDetected): 요청에 스타킹·시스루·망사·타이츠가 있으면 승인된 스타킹 문구(STOCKING_CLAUSE)로 한 번만 다시 요청. 최종 거절은 400 OUTPUT_MATERIAL_BLOCKED(소재 문구) 또는 PROVIDER_OUTPUT_BLOCKED이며 이용 횟수·하트·이용권을 되돌린다(공급사 미과금). 앱은 '다시 시도/닫기'를 보여 준다. OpenAI 출력 안전검사 차단(UNSAFE_OUTPUT)은 기존대로 차감.
 - 2026-12-06 (사용자 결정 12-02, 12-06 재확정): 입력 안전검사 차단(UNSAFE_INPUT)과 공급사 moderation_blocked(UNSAFE_INPUT/UNSAFE_OUTPUT)도 공급사 차단과 같은 일일 공유 상한(BLOCKED_GIVEBACK_DAILY=5, `ai-photo:blocked-giveback:<회원·비회원>`) 안에서 무료 횟수·하트·이용권을 되돌린다. 상한을 넘으면 400 UNSAFE_INPUT_LIMIT("…차감됐어요")로 차감한다. 공급사가 결과를 만든 뒤의 OpenAI 출력 안전검사 차단(UNSAFE_OUTPUT)은 기존대로 차감.
 - 2026-11-17 후속: 의상장 선택은 프리셋 문구 대신 costumeIds만 오므로 STOCKING_COSTUME_IDS(프론트 카탈로그의 스타킹·시스루·망사·타이츠 의상 65종)로도 스타킹 재요청을 판단. retryImproved=true(앱의 '네')면 첫 요청부터 개선 문구(스타킹 문구+실제 코스튬 촬영 문구 IMPROVED_PHOTO_CLAUSE)로 한 번 요청하고 자동 재요청은 하지 않음.

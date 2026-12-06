@@ -1047,3 +1047,30 @@ test('2026-11-24 fan library: new categories, kind mapping, outfit coverage rule
  // legacy categories saved before 2026-11-24 keep working
  const legacy=await media(fan,500,700);await photos.saveLibrary(fan,{id:legacy,title:'예전 표정',category:'expression'});reset();await photos.edit(fan,base({sourceId:original,kind:'expression',libraryIds:[legacy]}));assert.match(calls.find(x=>x.kind==='edit').fields.prompt,/personal expression reference/);
 });
+
+// 2026-12-07 user decision (dev-only test): a Seedream "sensitive result" refusal may be retried once on OpenAI image edit,
+// only when AI_PHOTO_OPENAI_FALLBACK=true, within a service-wide daily cap, with OpenAI moderation left at its default.
+test('OpenAI fallback: off by default; on, one images/edits call (default moderation) whose result passes our output check; refusal or cap keeps the old error',async()=>{
+ const saved={...photos.settings,fallback:{...photos.settings.fallback}},previous=photos.fetcher,previousDay=photos.costDay,user=await makeCreator('aifallback_'+tag),id=await media(user);
+ let edits=[],openaiStatus=200;
+ photos.fetcher=async(url,init)=>{
+  if(url.endsWith('/moderations'))return stub(url,init);
+  if(url.endsWith('/images/generations'))return new Response(JSON.stringify({error:{code:'OutputImageSensitiveContentDetected.PolicyViolation'}}),{status:400});
+  if(url==='https://api.openai.com/v1/images/edits'){const form=init.body;edits.push({model:form.get('model'),moderation:form.get('moderation'),quality:form.get('quality'),size:form.get('size'),images:form.getAll('image[]').length,auth:init.headers.Authorization});
+   if(openaiStatus!==200)return new Response(JSON.stringify({error:{type:'image_generation_user_error',code:'moderation_blocked'}}),{status:400});
+   return new Response(JSON.stringify({data:[{b64_json:(await png(1024,1536)).toString('base64')}]}));}
+  throw new Error('unexpected '+url);};
+ const request=base({sourceId:id,mode:'cosplay',kind:'outfit',style:'cosplay',costumeIds:['blue-shiroko']});
+ try{
+  Object.assign(photos.settings,{seedreamKey:'seedream-test-key'});
+  photos.settings.fallback={enabled:false,model:'gpt-image-2',daily:5};photos.costDay=()=>'fb-off-'+tag;
+  reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'));assert.equal(edits.length,0,'off: no OpenAI call');
+  photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:2};photos.costDay=()=>'fb-on-'+tag;
+  reset();const result=await photos.edit(user,request,await mask());
+  assert.equal(edits.length,1);assert.equal(edits[0].model,'gpt-image-2');assert.equal(edits[0].moderation,null,'moderation not lowered');assert.equal(edits[0].quality,'medium');assert.equal(edits[0].size,'1024x1536');assert.ok(edits[0].images>=2);assert.match(edits[0].auth,/^Bearer /);
+  const latest=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(latest.metadata.aiFallback,'openai');assert.equal(latest.metadata.aiModel,'gpt-image-2');assert.ok(result);
+  assert.ok(calls.filter(c=>c.kind==='moderation').length>=2,'our input and output checks still ran');
+  openaiStatus=400;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'OpenAI refusal → same Seedream error');assert.equal(edits.length,2);
+  openaiStatus=200;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'over the daily cap → no call');assert.equal(edits.length,2);
+ }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
+});
