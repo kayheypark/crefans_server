@@ -80,7 +80,10 @@ export function aiPhotoConfig(config:ConfigService){
   // 2026-12-07 user request ("개발에 잠시 인풋검사 빼줘봐"): temporary dev test without the input safety check. Never in prod
   // (APP_ENV=prod ignores it); output moderation and the provider's own checks stay on.
   skipInputModeration:config.get('AI_PHOTO_INPUT_MODERATION_OFF')==='true'&&config.get('APP_ENV')!=='prod',
-  fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',input:config.get('AI_PHOTO_OPENAI_FALLBACK_INPUT')==='true',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
+  fallback:{enabled:config.get('AI_PHOTO_OPENAI_FALLBACK')==='true',input:config.get('AI_PHOTO_OPENAI_FALLBACK_INPUT')==='true',
+   // 2026-12-07 user request ("개발에서만 low로 해봐"): OpenAI's official moderation=low (less restrictive) for the fallback, dev only.
+   // APP_ENV=prod ignores it (default auto). Source: developers.openai.com/api/reference/resources/images/methods/edit (checked 2026-12-07).
+   lowModeration:config.get('AI_PHOTO_OPENAI_FALLBACK_MODERATION')==='low'&&config.get('APP_ENV')!=='prod',model:(config.get<string>('AI_PHOTO_OPENAI_FALLBACK_MODEL')||'gpt-image-2').trim(),daily:int(config.get('AI_PHOTO_OPENAI_FALLBACK_DAILY'),20)},dailyTotal:int(config.get('AI_PHOTO_DAILY_TOTAL'),300),timeoutMs:int(config.get('AI_PHOTO_TIMEOUT_MS'),120000)};
 }
 /** The prompt sent to the provider: the creator's words are framed by fixed rules (identity kept, no sexual content, no text). */
 // 2026-11-17 user request: from the first request, costumes keep their design details and props instead of a simplified look.
@@ -200,6 +203,7 @@ export class AiPhotoService{
   try{await this.limiter.limit('ai-photo:openai-fallback:'+this.costDay(),f.daily,DAY);}catch{return;}
   await traceAiEvent(this.service.db,'phase.started',{operation:'generation-fallback',provider:'openai',outcome:reason});
   const form=new FormData();form.append('model',fallbackModel);form.append('prompt',prompt.slice(0,32000));form.append('n','1');form.append('quality','medium');
+  if(f.lowModeration)form.append('moderation','low');
   form.append('size',width===height?'1024x1024':width>height?'1536x1024':'1024x1536');
   images.slice(0,16).forEach((img,i)=>form.append('image[]',new Blob([new Uint8Array(img.bytes)],{type:img.mime}),`input-${i}.${img.mime.split('/')[1]}`));
   let res:Response,body:any;
