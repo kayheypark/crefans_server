@@ -77,14 +77,14 @@ test('makeup and expression edits reach the provider with their specific instruc
  }
 });
 
-test('failures: provider error and unavailable moderation give the try back; blocked input/output still count',async()=>{
+test('failures: provider error, unavailable moderation and safety blocks (under the daily cap) give the try back',async()=>{
  const left=async()=>(await photos.quota(creator)).remaining,start=await left();
  reset();editStatus=500;await assert.rejects(photos.edit(creator,base()),code('PROVIDER_ERROR'));assert.equal(await left(),start);
  reset();moderationDown=true;await assert.rejects(photos.edit(creator,base()),code('MODERATION_UNAVAILABLE'));assert.equal(await left(),start);assert.equal(calls.some(c=>c.kind==='edit'),false);
- reset();flags=[true];await assert.rejects(photos.edit(creator,base()),code('UNSAFE_INPUT'));assert.equal(calls.some(c=>c.kind==='edit'),false);assert.equal(await left(),start-1);
- reset();editStatus=400;await assert.rejects(photos.edit(creator,base()),code('UNSAFE_INPUT'));assert.equal(await left(),start-2);
+ reset();flags=[true];await assert.rejects(photos.edit(creator,base()),code('UNSAFE_INPUT'));assert.equal(calls.some(c=>c.kind==='edit'),false);assert.equal(await left(),start);
+ reset();editStatus=400;await assert.rejects(photos.edit(creator,base()),code('UNSAFE_INPUT'));assert.equal(await left(),start);
  reset();flags=[false,false,true];const one=await photos.edit(creator,base());assert.equal(one.images.length,1,'extra provider output is ignored');
- reset();flags=[false,true,true];await assert.rejects(photos.edit(creator,base()),code('UNSAFE_OUTPUT'));assert.equal(await left(),start-4);
+ reset();flags=[false,true,true];await assert.rejects(photos.edit(creator,base()),code('UNSAFE_OUTPUT'));assert.equal(await left(),start-2,'only the success and the paid output block count');
 });
 
 test('daily limit: the eleventh request of the day is refused without calling the provider',async()=>{
@@ -127,8 +127,8 @@ test('all eight aspects including camera, lens and body combine without conflict
 test('provider image user errors are not safety violations: stable code controls classification, logs omit inputs and credentials',async()=>{
  const user=await makeCreator('aierr_'+tag);await db.aiPhotoGrant.create({data:{creator_user_id:user,reason:'테스트 허용'}});const id=await media(user),request=base({sourceId:id,prompt:'배경을 흰색으로. 비밀문구MARKER'});
  reset();editStatus=400;providerError={type:'image_generation_user_error',code:'invalid_value',message:'private-provider-message-MARKER',param:'size'};await assert.rejects(photos.edit(user,request),code('PROVIDER_INPUT_ERROR'));assert.equal((await photos.quota(user)).remaining,10);assert.equal(warnings[0].code,'invalid_value');assert.equal(warnings[0].requestId,'req_ai_photo_test');assert.doesNotMatch(JSON.stringify(warnings),/비밀문구MARKER|private-provider-message-MARKER|sk-test-|base64|sourceId/);
- reset();editStatus=400;providerError={type:'image_generation_user_error',code:'moderation_blocked',moderation_details:{moderation_stage:'output',categories:['sexual']}};await assert.rejects(photos.edit(user,request),code('UNSAFE_OUTPUT'));assert.equal((await photos.quota(user)).remaining,9);assert.equal(warnings[0].stage,'output');
- reset();editStatus=400;providerError={type:'image_generation_user_error',code:'moderation_blocked',moderation_details:{moderation_stage:'input'}};await assert.rejects(photos.edit(user,request),code('UNSAFE_INPUT'));assert.equal((await photos.quota(user)).remaining,8);assert.equal(warnings[0].stage,'input');
+ reset();editStatus=400;providerError={type:'image_generation_user_error',code:'moderation_blocked',moderation_details:{moderation_stage:'output',categories:['sexual']}};await assert.rejects(photos.edit(user,request),code('UNSAFE_OUTPUT'));assert.equal((await photos.quota(user)).remaining,10);assert.equal(warnings[0].stage,'output');
+ reset();editStatus=400;providerError={type:'image_generation_user_error',code:'moderation_blocked',moderation_details:{moderation_stage:'input'}};await assert.rejects(photos.edit(user,request),code('UNSAFE_INPUT'));assert.equal((await photos.quota(user)).remaining,10);assert.equal(warnings[0].stage,'input');
 });
 
 test('output safety-check outage is not a confirmed unsafe image and is never returned to the user',async()=>{
@@ -204,6 +204,8 @@ test('Seedream uses its own key, JSON reference order and one base64 output; mod
   // 2026-11-17: a Seedream output block gives the try back and offers a retry; requests naming stocking/see-through materials
   // are retried once with the approved stocking wording before that.
   const blocked=()=>new Response(JSON.stringify({error:{code:'OutputImageSensitiveContentDetected.PolicyViolation'}}),{status:400});let prompts=[];
+  // The safety block above already used one shared give-back (2026-12-02); start this block section with a fresh daily counter.
+  {const {digest}=require('../dist/src/auth/local/credentials'),DAY=86400;await db.authRateBucket.deleteMany({where:{id:digest(`ai-photo:blocked-giveback:${user}:${Math.floor(Date.now()/(DAY*1000))}`)}});}
   reset();let before=(await photos.quota(user)).remaining;photos.fetcher=async(url,init)=>{if(url.endsWith('/moderations'))return stub(url,init);prompts.push(JSON.parse(init.body).prompt);return blocked();};
   await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'));assert.equal(prompts.length,1,'no stocking words: no rewritten retry');assert.equal((await photos.quota(user)).remaining,before,'the try is given back');
   const {STOCKING_CLAUSE}=require('../dist/src/platform/ai-photo'),stocking={...request,prompt:'검정 시스루 전신 슈트와 흰 사이하이 스타킹으로 바꿔줘'};
@@ -408,7 +410,7 @@ test('library photos are real image references, individually moderated and numbe
  await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[background]})),code('INVALID_LIBRARY_REFERENCES'));
  await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose,pose]})),code('INVALID_LIBRARY_REFERENCES'));
  await photos.saveLibrary(who,{id:pose,remove:true});await assert.rejects(photos.edit(who,base({sourceId:original,libraryIds:[pose]})),code('LIBRARY_ASSET_NOT_FOUND'));assert.equal(calls.length,0);
- reset();flags=[false,true];const before=(await photos.quota(who)).remaining;await assert.rejects(photos.edit(who,base({sourceId:original,kind:'background',libraryIds:[background]})),code('UNSAFE_INPUT'));assert.equal(calls.filter(x=>x.kind==='edit').length,0);assert.equal((await photos.quota(who)).remaining,before-1,'existing unsafe-input charging policy is preserved');
+ reset();flags=[false,true];const before=(await photos.quota(who)).remaining;await assert.rejects(photos.edit(who,base({sourceId:original,kind:'background',libraryIds:[background]})),code('UNSAFE_INPUT'));assert.equal(calls.filter(x=>x.kind==='edit').length,0);assert.equal((await photos.quota(who)).remaining,before,'a safety-check block gives the try back under the daily cap');
 });
 
 test('2026-11-22 face library reference transfers facial features; a library photo can be the edit source itself',async()=>{
@@ -658,6 +660,21 @@ test('blocked-output give-backs stop after the daily cap and the next block uses
   reset();await assert.rejects(photos.edit(user,request,await mask()),code('OUTPUT_BLOCKED_LIMIT'));
   assert.equal((await photos.quota(user)).remaining,start-1,'past the cap the try is used');
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;}
+});
+
+// 2026-12-02 user decision (re-confirmed 12-06): our safety check (UNSAFE_INPUT) and the provider's moderation_blocked give the
+// try back under the same shared daily cap; past the cap the try counts with UNSAFE_INPUT_LIMIT and the message says so.
+test('safety-check blocks give the try back under the shared daily cap, then UNSAFE_INPUT_LIMIT uses the try',async()=>{
+ const {BLOCKED_GIVEBACK_DAILY}=require('../dist/src/platform/ai-photo');
+ const user=await makeCreator('aisafe_'+tag);await db.aiPhotoGrant.create({data:{creator_user_id:user,reason:'테스트 허용'}});const id=await media(user),request=base({sourceId:id});
+ const start=(await photos.quota(user)).remaining;
+ for(let n=0;n<BLOCKED_GIVEBACK_DAILY-1;n++){reset();flags=[true];await assert.rejects(photos.edit(user,request),code('UNSAFE_INPUT'));}
+ reset();editStatus=400;providerError={code:'moderation_blocked',moderation_details:{moderation_stage:'output'}};await assert.rejects(photos.edit(user,request),code('UNSAFE_OUTPUT'));
+ assert.equal((await photos.quota(user)).remaining,start,'own check and provider moderation share the give-back cap');
+ reset();flags=[true];await assert.rejects(photos.edit(user,request),e=>{assert.equal(e.getResponse().code,'UNSAFE_INPUT_LIMIT');assert.match(e.getResponse().message,/차감됐어요/);return true;});
+ assert.equal((await photos.quota(user)).remaining,start-1,'past the cap our own check uses the try');
+ reset();editStatus=400;providerError={code:'moderation_blocked',moderation_details:{moderation_stage:'input'}};await assert.rejects(photos.edit(user,request),code('UNSAFE_INPUT_LIMIT'));
+ assert.equal((await photos.quota(user)).remaining,start-2,'past the cap provider moderation uses the try');
 });
 
 // 2026-11-23 user decision: Seedream refusing the input photo (InputImageSensitiveContentDetected, with or without a suffix)
