@@ -14,7 +14,7 @@ import {randomUUID} from 'crypto';
 import {verifyPassword,digest} from '../auth/local/credentials';
 import {PlatformService} from './service';
 import {rejectFranchiseTip} from './franchise-costume';
-import {PlatformFinanceService} from './finance.service';
+import {CLOSING_PAYOUT_MESSAGES,PlatformFinanceService} from './finance.service';
 import {PaymentProvider,acceptedPaymentMethod} from './payment-provider';
 import {BankProvider} from './bank-provider';
 import {clawBackReferralReward,qualifyReferralReward,requireBeanPayoutMember} from './referrals';
@@ -249,10 +249,45 @@ if(!await this.service.access(post,member,tx))reject(403,'POST_ACCESS_REQUIRED',
   this.enabled();if(admin){this.admin(admin,'update');requireSuperAdmin(admin);}if((isBeta(this.config)||this.config.get('BANK_PAYOUTS_ENABLED')!=='true')&&!manualPayouts(this.config))reject(409,'BETA_PAYOUT_DISABLED','실제 출금이 비활성화되어 있습니다.');
   const first=await this.db.beanPayout.findUniqueOrThrow({where:{id}});
   if(first.status==='requested'&&partner!=='off'&&!await isPartnerCreator(this.db,first.creator_id)){if(partner==='strict')reject(403,'PARTNER_CONTRACT_REQUIRED',PARTNER_REQUIRED_MESSAGE);return;}
-  if(first.status==='requested'){const allocations=await this.db.beanPayoutAllocation.findMany({where:{payout_id:id}}),lots=await this.db.beanLot.findMany({where:{id:{in:allocations.map(a=>a.lot_id)}}});if(lots.some(l=>l.bucket==='earned-paid')&&this.keyEnvironment()!=='live'&&await this.db.beanCharge.count({where:{id:{in:[...new Set(lots.filter(l=>l.bucket==='earned-paid').map(l=>l.charge_id).filter(Boolean))] as string[]},environment:{not:'bank'}}}))reject(409,'PAYMENT_ENVIRONMENT_CHANGED','실제 일반콩 출금에는 운영 결제 환경이 필요합니다.');for(const chargeId of [...new Set(lots.map(l=>l.charge_id).filter(Boolean))])await this.reconcileCharge(chargeId);}const claimed=await this.transaction(async tx=>{await this.lock(tx,[first.creator_id],true,true);await tx.$queryRaw`SELECT id FROM bean_payouts WHERE id=${id} FOR UPDATE`;const p=await tx.beanPayout.findUniqueOrThrow({where:{id}});if(['paid','rejected','blocked'].includes(p.status))return null;if(p.locked_until>now)reject(409,'PAYOUT_IN_PROGRESS','은행 결과를 확인 중입니다.');if(p.status==='requested'&&!inPayoutBatch(p.created_at,now))reject(409,'PAYOUT_SCHEDULED',PAYOUT_SCHEDULE_MESSAGE);const account=await tx.settlementAccount.findUniqueOrThrow({where:{id:p.account_id}});if(!account.verified||account.version!==p.account_version)reject(409,'ACCOUNT_CHANGED','계좌가 변경되어 운영 확인이 필요합니다.');const {lots}=await this.payoutSources(tx,p);if(p.status==='requested'&&(lots.some(l=>l.frozen||l.release_at>now)||(await this.fundedLots(tx,lots)).length!==lots.length))reject(409,'PAYOUT_BLOCKED','출처 결제 또는 프로모션 지급 확인이 필요합니다.');await tx.beanPayout.update({where:{id},data:{status:'processing',approved_by:admin?.user_sub||p.approved_by||'system:worker',locked_until:new Date(now.getTime()+90000)}});return{p,account};});if(!claimed)return;
+  if(first.status==='requested'){const allocations=await this.db.beanPayoutAllocation.findMany({where:{payout_id:id}}),lots=await this.db.beanLot.findMany({where:{id:{in:allocations.map(a=>a.lot_id)}}});if(lots.some(l=>l.bucket==='earned-paid')&&this.keyEnvironment()!=='live'&&await this.db.beanCharge.count({where:{id:{in:[...new Set(lots.filter(l=>l.bucket==='earned-paid').map(l=>l.charge_id).filter(Boolean))] as string[]},environment:{not:'bank'}}}))reject(409,'PAYMENT_ENVIRONMENT_CHANGED','실제 일반콩 출금에는 운영 결제 환경이 필요합니다.');for(const chargeId of [...new Set(lots.map(l=>l.charge_id).filter(Boolean))])await this.reconcileCharge(chargeId);}const claimed=await this.transaction(async tx=>{await this.lock(tx,[first.creator_id],true,true);await tx.$queryRaw`SELECT id FROM bean_payouts WHERE id=${id} FOR UPDATE`;const p=await tx.beanPayout.findUniqueOrThrow({where:{id}});if(['paid','rejected','blocked'].includes(p.status))return null;if(p.locked_until>now)reject(409,'PAYOUT_IN_PROGRESS','은행 결과를 확인 중입니다.');if(p.status==='requested'&&!p.request_key.startsWith('closing:')&&!inPayoutBatch(p.created_at,now))reject(409,'PAYOUT_SCHEDULED',PAYOUT_SCHEDULE_MESSAGE);const account=await tx.settlementAccount.findUniqueOrThrow({where:{id:p.account_id}});if(!account.verified||account.version!==p.account_version)reject(409,'ACCOUNT_CHANGED','계좌가 변경되어 운영 확인이 필요합니다.');const {lots}=await this.payoutSources(tx,p);if(p.status==='requested'&&(lots.some(l=>l.frozen||l.release_at>now)||(await this.fundedLots(tx,lots)).length!==lots.length))reject(409,'PAYOUT_BLOCKED','출처 결제 또는 프로모션 지급 확인이 필요합니다.');await tx.beanPayout.update({where:{id},data:{status:'processing',approved_by:admin?.user_sub||p.approved_by||'system:worker',locked_until:new Date(now.getTime()+90000)}});return{p,account};});if(!claimed)return;
   const {p,account}=claimed;try{const result=await this.bank.transfer(account.bank,this.provider.decrypt(account.account_encrypted),(await this.db.member.findUniqueOrThrow({where:{id:p.creator_id}})).name,p.net,p.id);if(!['paid','pending','rejected'].includes(result?.status))reject(502,'INVALID_PROVIDER_RESPONSE','은행 결과가 올바르지 않습니다.');if(result.status==='pending'){await this.db.beanPayout.updateMany({where:{id,status:'processing'},data:{locked_until:null,note:'은행 처리 중'}});return;}
    await this.finishPayout(id,result.status==='paid'?'paid':'rejected');
   }catch(error){await this.db.beanPayout.updateMany({where:{id,status:'processing'},data:{locked_until:null,note:'은행 결과 확인 필요'}});throw error;}
+ }
+ // 2026-12-06 (user decision 12-02, re-confirmed 12-06): the closing payout of contract article 12(2) also covers supporter beans.
+ // 30 days after the partnership ended the operator starts one bean payout (request key closing:) for every released, funded
+ // lot, net of the usual withdrawal fee and without the minimum. The manual payout list then claims it with the usual checks
+ // (frozen/funded lots, account version) and records the transfer; only the partner badge and the payout day are not required.
+ private async closingState(tx:any,creatorId:string,now:Date){
+  const {ended,due}=await this.finance.closingWindow(creatorId,tx),lots=await this.eligible(tx,creatorId,now),quantity=lots.reduce((n:number,l:any)=>n+l.available,0);
+  const held=await tx.beanLot.aggregate({_sum:{available:true},where:{member_id:creatorId,bucket:{in:[...beanPolicy.withdrawableBuckets]},available:{gt:0},release_at:{gt:now}}});
+  const open=await tx.beanPayout.count({where:{creator_id:creatorId,status:{in:['requested','processing']}}}),receivable=await tx.creatorReceivable.count({where:{creator_id:creatorId,kind:'beans',status:'open'}});
+  const account=await tx.settlementAccount.findFirst({where:{creator_id:creatorId,verified:true},orderBy:[{is_default:'desc'},{created_at:'desc'}]});
+  const quote=quantity>0?beanWithdrawalQuote(quantity,'earned-paid',{...await withdrawalTerms(tx,creatorId),minimumWithdrawalBeans:1}):null;
+  const blocker=!ended?'PARTNER_NOT_ENDED':now<due!?'CLOSING_PAYOUT_NOT_DUE':open?'WITHDRAWAL_OPEN':receivable?'RECEIVABLE_OPEN':!quote?'NOTHING_TO_PAY':!account?'ACCOUNT_NOT_VERIFIED':null;
+  return{endedAt:ended?.occurred_at??null,dueAt:due,quantity,gross:quote?Number(quote.grossKrw):0,fee:quote?Number(quote.feeKrw):0,net:quote?Number(quote.netKrw):0,heldBeans:held._sum.available??0,account:account?this.finance.accountView(account):null,accountRow:account,lots,quote,blocker};
+ }
+ private closingMessage(blocker:string){return blocker==='RECEIVABLE_OPEN'?'콩 미수금 정산이 끝난 뒤 지급할 수 있습니다.':blocker==='NOTHING_TO_PAY'?'지급할 확정 후원콩이 없습니다.':blocker==='WITHDRAWAL_OPEN'?'처리 중인 콩 출금이 있습니다. 수동 지급 목록에서 먼저 마무리하세요.':CLOSING_PAYOUT_MESSAGES[blocker];}
+ async closingPayoutPreview(admin:any,creatorId:string,now=new Date()){
+  this.enabled();this.admin(admin,'update');requireSuperAdmin(admin);
+  const {accountRow,lots,quote,...state}=await this.closingState(this.db,creatorId,now);return{...state,message:state.blocker?this.closingMessage(state.blocker):null};
+ }
+ async startClosingPayout(admin:any,creatorId:string,input:any,now=new Date()){
+  this.enabled();this.admin(admin,'update');requireSuperAdmin(admin);if(!manualPayouts(this.config))reject(409,'MANUAL_PAYOUTS_DISABLED','수동 지급이 활성화되어 있지 않습니다.');
+  return this.transaction(async tx=>{
+   await this.lock(tx,[creatorId],true,true);await tx.$queryRaw`SELECT id FROM creators WHERE user_id=${creatorId} FOR UPDATE`;
+   const s=await this.closingState(tx,creatorId,now);if(s.blocker)reject(409,s.blocker,this.closingMessage(s.blocker));
+   // The operator confirms the amount shown in the console; a new tip release or a chargeback in between needs a fresh look.
+   if(input?.expectedNet!==s.net)reject(409,'AMOUNT_CHANGED','지급할 금액이 바뀌었습니다. 새로고침 후 다시 확인해주세요.');
+   const a=s.accountRow!,quote=s.quote!,p=await tx.beanPayout.create({data:{request_key:`closing:${creatorId}:${randomUUID()}`,creator_id:creatorId,account_id:a.id,account_version:a.version,account_label:`${a.bank} · •••• ${a.last_four}`,quantity:s.quantity,gross:Number(quote.grossKrw),fee:Number(quote.feeKrw),net:Number(quote.netKrw),fee_bps:quote.feeBps,environment:'live',note:'종료 정산 지급(계약 제12조)'}});
+   const debits:{member:string;bucket:string;delta:number}[]=[];
+   for(const lot of s.lots){await tx.beanLot.update({where:{id:lot.id},data:{available:{decrement:lot.available},reserved:{increment:lot.available}}});await tx.beanPayoutAllocation.create({data:{payout_id:p.id,lot_id:lot.id,quantity:lot.available}});debits.push({member:creatorId,bucket:lot.bucket,delta:-lot.available});}
+   await this.move(tx,`payout-reserve:${p.id}`,'payout.reserve',admin.user_sub||admin.id,'종료 정산 후원콩 출금 예약',p.id,[...debits,{member:creatorId,bucket:'reserved-paid',delta:p.quantity}]);
+   await tx.memberNotification.create({data:{member_id:creatorId,type:'settlement',text:`파트너 계약 종료 후 30일 동안 합의가 없어 계약 제12조에 따라 확정된 후원콩 ${p.quantity.toLocaleString('ko-KR')}콩(출금 수수료 뺀 ${p.net.toLocaleString('ko-KR')}원)을 등록한 정산 계좌(${a.bank} •••• ${a.last_four})로 보내 드려요. 이체가 끝나면 출금 내역에 지급 완료로 표시돼요.`.slice(0,191),path:'/studio/revenue'}});
+   await appendAudit(tx,{category:'finance',action:'bean.payout_closing_started',entityId:p.id,data:{creatorId,quantity:p.quantity,net:p.net,status:'requested',adminId:admin.id}});
+   await this.event(tx,'beans.payout_requested',p.id,creatorId,p.net);
+   return{payout:{id:p.id,quantity:p.quantity,net:p.net,status:p.status},message:'종료 정산 후원콩 지급을 시작했습니다. 수동 지급 목록에서 계좌를 확인해 이체한 뒤 결과를 기록하세요.'};
+  });
  }
  // Manual payout mode: a requested payout is claimed by payout() (same checks, parked as processing), then the operator's
  // transfer result is applied once through the same ledger path as a bank result.
@@ -262,8 +297,9 @@ if(!await this.service.access(post,member,tx))reject(403,'POST_ACCESS_REQUIRED',
   const result=input?.result,reference=text(input?.reference??'',100,false),reason=text(input?.reason??'',BEAN_NOTE_MAX-BEAN_REJECT_PREFIX.length,false),at=new Date(input?.transferredAt??now);
   if(!['paid','rejected'].includes(result)||(result==='paid'&&!reference)||(result==='rejected'&&!reason)||!Number.isFinite(at.getTime())||at>now)reject(400,'INVALID_MANUAL_RESULT','이체 결과·참조번호·이체 시각을 확인해주세요.');
   const first=await this.db.beanPayout.findUnique({where:{id}});if(!first)reject(404,'PAYOUT_NOT_FOUND','출금 신청을 찾을 수 없습니다.');
-  if(result==='paid')await requirePartnerCreator(this.db,first.creator_id);
-  if(first.status==='requested')await this.payout(id,admin,now,result==='paid'?'strict':'off');
+  const closing=first.request_key.startsWith('closing:');
+  if(result==='paid'&&!closing)await requirePartnerCreator(this.db,first.creator_id);
+  if(first.status==='requested')await this.payout(id,admin,now,result==='paid'&&!closing?'strict':'off');
   const current=await this.db.beanPayout.findUniqueOrThrow({where:{id}});if(current.status!=='processing')reject(409,'PAYOUT_NOT_PROCESSING','처리 중인 출금만 이체 결과를 기록할 수 있습니다.');
   await this.finishPayout(id,result);
   await this.transaction(async tx=>{await tx.beanPayout.update({where:{id},data:{note:result==='paid'?`수동 이체 완료 · ${reference}`:BEAN_REJECT_PREFIX+reason}});await appendAudit(tx,{category:'finance',action:'bean.payout_manual_result',entityId:id,data:{creatorId:first.creator_id,net:first.net,status:result,adminId:admin.id,reference:reference||null,transferredAt:at.toISOString()}});});

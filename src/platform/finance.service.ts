@@ -26,7 +26,7 @@ import {isPartnerCreator,PARTNER_REQUIRED_MESSAGE,requirePartnerCreator,type Par
 export const nextMonth=(now:Date,anchor:Date=now)=>{const date=new Date(now),day=anchor.getUTCDate();date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+1);date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()));return date;};
 const WITHDRAWAL_NOTE_MAX=191,MANUAL_REJECT_PREFIX='수동 이체 반려 · ';
 const CLOSING_PAYOUT_DAYS=30;
-const CLOSING_PAYOUT_MESSAGES:Record<string,string>={PARTNER_NOT_ENDED:'파트너 계약이 종료된 크리에이터만 종료 정산을 지급할 수 있습니다.',CLOSING_PAYOUT_NOT_DUE:'계약 종료 후 30일 협의 기간이 지나야 지급할 수 있습니다.',WITHDRAWAL_OPEN:'처리 중인 출금이 있습니다. 수동 지급 목록에서 먼저 마무리하세요.',NOTHING_TO_PAY:'지급할 확정 수익이 없습니다.',ACCOUNT_NOT_VERIFIED:'확인된 정산 계좌가 없습니다. 크리에이터에게 계좌 등록을 안내하세요.'};
+export const CLOSING_PAYOUT_MESSAGES:Record<string,string>={PARTNER_NOT_ENDED:'파트너 계약이 종료된 크리에이터만 종료 정산을 지급할 수 있습니다.',CLOSING_PAYOUT_NOT_DUE:'계약 종료 후 30일 협의 기간이 지나야 지급할 수 있습니다.',WITHDRAWAL_OPEN:'처리 중인 출금이 있습니다. 수동 지급 목록에서 먼저 마무리하세요.',NOTHING_TO_PAY:'지급할 확정 수익이 없습니다.',ACCOUNT_NOT_VERIFIED:'확인된 정산 계좌가 없습니다. 크리에이터에게 계좌 등록을 안내하세요.'};
 @Injectable()
 export class PlatformFinanceService {
  constructor(private service:PlatformService,private provider:PaymentProvider,private config:ConfigService,private bank:BankProvider){}
@@ -394,11 +394,15 @@ export class PlatformFinanceService {
  // ends, the company pays the confirmed unsettled membership revenue in full to the registered account. The operator starts it here:
  // a 'processing' withdrawal (request key closing:) for the whole available balance, then reveals the account, transfers and
  // records the result in the manual payout list like any other payout. It is the only payout allowed without the partner badge.
- async closingPayoutState(creatorId:string,now=new Date(),tx:any=this.db){
+ // Shared with the closing bean payout (2026-12-06): when the partnership ended and when the 30-day window is over.
+ async closingWindow(creatorId:string,tx:any=this.db){
   const c=await tx.creator.findUnique({where:{user_id:creatorId},select:{is_verified:true}});if(!c)reject(404,'CREATOR_NOT_FOUND','크리에이터를 찾을 수 없습니다.');
   // The verification audit is written only on a change, so for a creator without the badge the latest one is the removal.
   const ended=c.is_verified?null:await tx.platformAuditLog.findFirst({where:{action:'admin.creator_verification_changed',entity_id:creatorId},orderBy:{occurred_at:'desc'},select:{occurred_at:true}});
-  const due=ended?new Date(+ended.occurred_at+CLOSING_PAYOUT_DAYS*86400000):null,f=await this.finance(creatorId,tx),s=f.summary;
+  return{ended,due:ended?new Date(+ended.occurred_at+CLOSING_PAYOUT_DAYS*86400000):null};
+ }
+ async closingPayoutState(creatorId:string,now=new Date(),tx:any=this.db){
+  const {ended,due}=await this.closingWindow(creatorId,tx),f=await this.finance(creatorId,tx),s=f.summary;
   const account=await tx.settlementAccount.findFirst({where:{creator_id:creatorId,verified:true},orderBy:[{is_default:'desc'},{created_at:'desc'}]});
   const blocker=!ended?'PARTNER_NOT_ENDED':now<due!?'CLOSING_PAYOUT_NOT_DUE':s.requested>0?'WITHDRAWAL_OPEN':s.available<=0?'NOTHING_TO_PAY':!account?'ACCOUNT_NOT_VERIFIED':null;
   return{endedAt:ended?.occurred_at??null,dueAt:due,amount:Math.max(0,s.available),pending:s.pending,requested:s.requested,account:account?this.accountView(account):null,accountRow:account,blocker};
