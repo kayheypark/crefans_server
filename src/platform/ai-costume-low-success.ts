@@ -8,6 +8,8 @@ import {PaymentProvider} from './payment-provider';
 import {canonicalCostumeId} from './ai-photo-costume-references';
 import {dateOnly} from './http';
 import {aiRecordExpiry} from './ai-record-retention';
+import {isBackgroundReferenceId} from './ai-photo-background-references';
+// 2026-12-06 user decision: background presets get the same "성공률 낮음" tag by the same rule (backgroundIds in the same setting).
 
 export const LOW_SUCCESS_SETTING='ai-costume-low-success';
 export const LOW_SUCCESS_RULE={windowDays:14,minAttempts:5,thresholds:{tag:0.3,untag:0.5}} as const;
@@ -31,6 +33,13 @@ export function costumeAttempt(payload:any):{ids:string[];succeeded:boolean}|und
  const ids=[...new Set((idList(payload.costumeIds)??idList(payload.options?.costumeIds)??[]).map(id=>canonicalCostumeId(id.trim())).filter((id):id is string=>!!id))];
  return ids.length?{ids,succeeded}:undefined;
 }
+/** One decrypted request record → the background preset it used and whether it worked; undefined when none or not counted. */
+export function backgroundAttempt(payload:any):{id:string;succeeded:boolean}|undefined{
+ const succeeded=payload?.outcome==='succeeded';
+ if(!succeeded&&!(payload?.outcome==='failed'&&POLICY_BLOCK_CODES.has(payload.errorCode)))return undefined;
+ const id=payload?.options?.backgroundId;
+ return isBackgroundReferenceId(id)?{id,succeeded}:undefined;
+}
 export function lowSuccessIds(previous:readonly string[],stats:Stats){
  const ids=new Set(previous),{minAttempts,thresholds}=LOW_SUCCESS_RULE;
  for(const [id,s] of Object.entries(stats)){
@@ -41,23 +50,24 @@ export function lowSuccessIds(previous:readonly string[],stats:Stats){
 }
 /** Records created in the last windowDays: every record expires a fixed retention after it was written (aiRecordExpiry). */
 export async function costumeStats(db:any,decrypt:(value:string)=>string,now:Date){
- const stats:Stats={};let unreadable=0,cursor:string|undefined;
+ const stats:Stats={},backgroundStats:Stats={};let unreadable=0,cursor:string|undefined;
  const where={expires_at:{gt:aiRecordExpiry(+now-LOW_SUCCESS_RULE.windowDays*DAY)}};
  for(;;){
   const rows=await db.aiPhotoFailureDetail.findMany({where,select:{request_id:true,payload_encrypted:true},orderBy:{request_id:'asc'},...(cursor?{cursor:{request_id:cursor},skip:1}:{}),take:500});
   if(!rows.length)break;cursor=rows[rows.length-1].request_id;
   for(const row of rows){
    let payload:any;try{payload=JSON.parse(decrypt(row.payload_encrypted));}catch{unreadable++;continue;}
-   const attempt=costumeAttempt(payload);if(!attempt)continue;
-   for(const id of attempt.ids){const s=stats[id]||(stats[id]={attempts:0,succeeded:0});s.attempts++;if(attempt.succeeded)s.succeeded++;}
+   const attempt=costumeAttempt(payload);
+   const bg=backgroundAttempt(payload);if(bg){const s=backgroundStats[bg.id]||(backgroundStats[bg.id]={attempts:0,succeeded:0});s.attempts++;if(bg.succeeded)s.succeeded++;}
+   for(const id of attempt?.ids??[]){const s=stats[id]||(stats[id]={attempts:0,succeeded:0});s.attempts++;if(attempt!.succeeded)s.succeeded++;}
   }
  }
- return{stats,unreadable};
+ return{stats,backgroundStats,unreadable};
 }
 /** Public: the current tagged ids, or null before the first run (the front then keeps its built-in list). */
 export async function lowSuccessCostumes(db:any){
  const value=(await db.platformSetting.findUnique({where:{key:LOW_SUCCESS_SETTING}}))?.value as any;
- return{ids:Array.isArray(value?.ids)?value.ids.filter((id:unknown)=>typeof id==='string'):null,computedAt:typeof value?.computedAt==='string'?value.computedAt:null};
+ return{ids:Array.isArray(value?.ids)?value.ids.filter((id:unknown)=>typeof id==='string'):null,backgroundIds:Array.isArray(value?.backgroundIds)?value.backgroundIds.filter((id:unknown)=>typeof id==='string'):[],computedAt:typeof value?.computedAt==='string'?value.computedAt:null};
 }
 const kstHour=(now:Date)=>Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'}).format(now));
 /** Worker job. One claim per KST day (platform_jobs), so several workers or restarts run it once; a failed run retries after an hour. */
@@ -68,12 +78,13 @@ export async function refreshLowSuccessCostumes(db:any,config:ConfigService,now:
  const day=dateOnly(now),id=`ai-costume-low-success-${day}`;
  await db.platformJob.upsert({where:{id},create:{id,locked_until:new Date(0)},update:{}});
  const claim=await db.platformJob.updateMany({where:{id,completed_at:null,locked_until:{lt:now}},data:{locked_until:new Date(+now+3600000)}});if(!claim.count)return 0;
- const crypto=new PaymentProvider(config),{stats,unreadable}=await costumeStats(db,v=>crypto.decrypt(v),now);
+ const crypto=new PaymentProvider(config),{stats,backgroundStats,unreadable}=await costumeStats(db,v=>crypto.decrypt(v),now);
  const before:string[]=Array.isArray(previous?.ids)?previous.ids:[...LOW_SUCCESS_INITIAL_IDS],ids=lowSuccessIds(before,stats);
- const value={ids,computedAt:now.toISOString(),windowDays:LOW_SUCCESS_RULE.windowDays,minAttempts:LOW_SUCCESS_RULE.minAttempts,thresholds:LOW_SUCCESS_RULE.thresholds,stats,unreadable};
+ const backgroundIds=lowSuccessIds(Array.isArray(previous?.backgroundIds)?previous.backgroundIds:[],backgroundStats);
+ const value={ids,computedAt:now.toISOString(),windowDays:LOW_SUCCESS_RULE.windowDays,minAttempts:LOW_SUCCESS_RULE.minAttempts,thresholds:LOW_SUCCESS_RULE.thresholds,stats,unreadable,backgroundIds,backgroundStats};
  await db.platformSetting.upsert({where:{key:LOW_SUCCESS_SETTING},create:{key:LOW_SUCCESS_SETTING,value,updated_by:'worker'},update:{value,updated_by:'worker'}});
  const added=ids.filter(x=>!before.includes(x)),removed=before.filter(x=>!ids.includes(x)).sort();
  if((added.length||removed.length)&&alert)await alert(added,removed,ids,stats,day);
- await db.platformJob.update({where:{id},data:{completed_at:now,note:`tagged=${ids.length} added=${added.length} removed=${removed.length} costumes=${Object.keys(stats).length} unreadable=${unreadable}`}});
+ await db.platformJob.update({where:{id},data:{completed_at:now,note:`tagged=${ids.length} backgrounds=${backgroundIds.length} added=${added.length} removed=${removed.length} costumes=${Object.keys(stats).length} unreadable=${unreadable}`}});
  return added.length+removed.length;
 }
