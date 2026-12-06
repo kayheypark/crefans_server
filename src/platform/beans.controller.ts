@@ -46,6 +46,9 @@ export class BeansAdminController {
  @Post('receivables/:id/settle') @Permit(['beans','update']) settle(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.settleReceivable(r.admin,id,b);}
  @Post('withdrawals/:id/approve') @Permit(['beans','update']) async approve(@Req() r:any,@Param('id') id:string){await this.beans.payout(id,r.admin,new Date(),'strict');return{message:'은행 지급 상태를 확인했습니다.'};}
  @Post('withdrawals/:id/manual-result') @Permit(['beans','update']) manualResult(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.manualResult(r.admin,id,b);}
+ // 2026-12-06: closing payout of supporter beans (contract 12(2)), next to the membership one in admin/creators/:id/closing-payout.
+ @Get('creators/:id/closing-payout') @Permit(['beans','update']) closingPayout(@Req() r:any,@Param('id') id:string){return this.beans.closingPayoutPreview(r.admin,id);}
+ @Post('creators/:id/closing-payout') @Permit(['beans','update']) startClosingPayout(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.startClosingPayout(r.admin,id,b);}
  @Post('withdrawals/:id/reject') @Permit(['beans','update']) reject(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.rejectPayout(r.admin,id,b);}
 }
 

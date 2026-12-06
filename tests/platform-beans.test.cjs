@@ -429,6 +429,43 @@ test('manual payout mode: a Wednesday claim parks the payout without a bank call
  await assert.rejects(manual.manualResult(admin,p.id,{result:'paid',reference:'BANK-REF-1'},new Date(WED)),code('PAYOUT_NOT_PROCESSING'),'a recorded payout cannot be recorded again');
  assert.equal(await db.platformAuditLog.count({where:{entity_id:p.id,action:'bean.payout_manual_result'}}),1);});
 
+// 2026-12-06 user decision (12-02, re-confirmed 12-06; contract article 12(2)): the closing payout also pays the supporter beans.
+test('closing bean payout: 30 days after the badge was removed, all settled beans net of the fee, recorded without the badge',async()=>{
+ const {BankProvider}=require('../dist/src/platform/bank-provider'),{BankTransferService}=require('../dist/src/platform/bank-transfer'),{appendAudit}=require('../dist/src/platform/audit'),{adminPayoutList}=require('../dist/src/platform/admin-payout-list');
+ const manualConfig=new ConfigService({BEAN_LEDGER_ENABLED:'true',BEAN_LIVE_PAYMENTS_APPROVED:'true',BETA_MODE:'true',MANUAL_PAYOUTS_ENABLED:'true'}),transfers=new BankTransferService(service,provider,manualConfig);
+ const manual=new BeansService(service,finance,provider,new BankProvider(manualConfig,db),manualConfig,transfers),day=86400000;
+ // Bean charges are bank-transfer only (card charge() above is refused), so the fan buys through a confirmed deposit.
+ const savedAccount=await db.bankTransferAccount.findUnique({where:{id:'bean'}});let order;
+ await transfers.saveAccount(admin,{bankName:'국민은행',holder:'합성 예금주',accountNumber:'000-000000-00-000',enabled:true},'bean');
+ try{order=await manual.createCharge(fan,{quantity:900,requestId:randomUUID(),method:'bank_transfer',depositorName:'홍길동',cashReceipt:{type:'income',number:'010-1234-5678'}});
+  const pay=await db.bankTransferPayment.findUnique({where:{kind_order_id:{kind:'bean',order_id:order.id}}});await transfers.confirm(admin,pay.id,{amount:pay.amount,receivedAt:new Date().toISOString(),reference:'합성 0001'});
+ }finally{if(savedAccount)await db.bankTransferAccount.update({where:{id:'bean'},data:savedAccount});else await db.bankTransferAccount.deleteMany({where:{id:'bean'}});}
+ await beans.tip(fan,creator,{quantity:900,requestId:randomUUID()});
+ assert.equal((await manual.closingPayoutPreview(admin,creator)).blocker,'PARTNER_NOT_ENDED','a current partner is not closed out');
+ await assert.rejects(manual.closingPayoutPreview({...admin,role:'ADMIN',permissions:{beans:{view:true,update:true}}},creator),code('SUPER_ADMIN_REQUIRED'));
+ await db.creator.update({where:{user_id:creator},data:{is_verified:false}});
+ try{
+  await appendAudit(db,{category:'admin',action:'admin.creator_verification_changed',entityId:creator,data:{}});
+  const early=new Date(Date.now()+29*day),later=new Date(Date.now()+31*day);
+  assert.equal((await manual.closingPayoutPreview(admin,creator,early)).blocker,'CLOSING_PAYOUT_NOT_DUE');
+  await assert.rejects(manual.startClosingPayout(admin,creator,{expectedNet:1},early),code('CLOSING_PAYOUT_NOT_DUE'));
+  const preview=await manual.closingPayoutPreview(admin,creator,later);
+  assert.equal(preview.blocker,null);assert.ok(preview.quantity>=900);assert.equal(preview.gross,preview.quantity*beanPolicy.krwPerBean);assert.ok(preview.fee>0);assert.equal(preview.net,preview.gross-preview.fee);assert.equal(preview.account.lastFour,'1234');
+  await assert.rejects(manual.startClosingPayout(admin,creator,{expectedNet:preview.net-1},later),code('AMOUNT_CHANGED'),'the operator confirms the amount shown');
+  const started=await manual.startClosingPayout(admin,creator,{expectedNet:preview.net},later),id=started.payout.id;
+  const row=await db.beanPayout.findUniqueOrThrow({where:{id}});assert.match(row.request_key,/^closing:/);assert.equal(row.status,'requested');assert.equal(row.quantity,preview.quantity);assert.equal(row.net,preview.net);
+  assert.equal((await db.beanPayoutAllocation.aggregate({_sum:{quantity:true},where:{payout_id:id}}))._sum.quantity,preview.quantity,'every settled lot is reserved');
+  await assert.rejects(manual.startClosingPayout(admin,creator,{expectedNet:0},later),code('WITHDRAWAL_OPEN'),'started once');
+  const listed=(await adminPayoutList(db,admin,later)).items.find(i=>i.id===id);assert.equal(listed.closing,true);assert.equal(listed.holdReason,null,'not held for the missing badge or the next payout day');
+  await manual.manualResult(admin,id,{result:'paid',reference:'BANK-CLOSE-BEAN',transferredAt:later.toISOString()},later);
+  assert.equal((await db.beanPayout.findUniqueOrThrow({where:{id}})).status,'paid');
+  assert.equal(await db.beanMovement.count({where:{request_key:`payout-result:${id}`}}),1,'ledger result applied once');
+  assert.equal((await manual.closingPayoutPreview(admin,creator,later)).blocker,'NOTHING_TO_PAY');
+  assert.equal(await db.memberNotification.count({where:{member_id:creator,text:{contains:'계약 제12조에 따라 확정된 후원콩'}}}),1);
+  assert.equal(await db.platformAuditLog.count({where:{entity_id:id,action:'bean.payout_closing_started'}}),1);
+ }finally{await db.creator.update({where:{user_id:creator},data:{is_verified:true}});await db.memberNotification.deleteMany({where:{member_id:creator,text:{contains:'계약 제12조'}}});await db.bankTransferPayment.deleteMany({where:{kind:'bean',order_id:order.id}});}
+});
+
 // 2026-11-07: a manual reject reason fits bean_payouts.note VARCHAR(500) together with its prefix.
 // 2026-11-12 user decision (ask-me): only partners (verified badge) withdraw beans; an accepted request is held, not rejected.
 test('without the partner badge a bean payout is refused at authorize, held by the worker, refused on paid/approve, and can still be rejected',async()=>{
