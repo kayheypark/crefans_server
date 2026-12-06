@@ -1071,6 +1071,11 @@ test('OpenAI fallback: off by default; on, one images/edits call (default modera
   const latest=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(latest.metadata.aiFallback,'openai');
   const done=await db.platformAuditLog.findFirst({where:{action:'ai-photo.succeeded',metadata:{path:'$.targetId',equals:latest.id}}});assert.equal(done?.metadata?.selectedProvider,'openai','success log names the provider that made it');assert.equal(latest.metadata.aiModel,'gpt-image-2');assert.ok(result);
   assert.ok(calls.filter(c=>c.kind==='moderation').length>=2,'our input and output checks still ran');
+  // Method decides the fallback model: fast → 2.6 flare, precise → 2.6 sunburst, standard → configured.
+  photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:10};photos.costDay=()=>'fb-method-'+tag;
+  for(const [method,expected] of [['fast','gpt-image-2.6-flare'],['precise','gpt-image-2.6-sunburst'],['standard','gpt-image-2']]){reset();await photos.edit(user,{...request,generationMethod:method},await mask());assert.equal(edits.at(-1).model,expected,method);
+   const m=await db.media.findFirst({where:{user_sub:user},orderBy:{created_at:'desc'}});assert.equal(m.metadata.aiModel,expected,method);}
+  photos.settings.fallback={enabled:true,model:'gpt-image-2',daily:2};photos.costDay=()=>'fb-on-'+tag;edits.length=1;
   openaiStatus=400;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'OpenAI refusal → same Seedream error');assert.equal(edits.length,2);
   openaiStatus=200;reset();await assert.rejects(photos.edit(user,request,await mask()),code('PROVIDER_OUTPUT_BLOCKED'),'over the daily cap → no call');assert.equal(edits.length,2);
  }finally{Object.assign(photos.settings,saved);photos.fetcher=previous;photos.costDay=previousDay;}
