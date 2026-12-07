@@ -25,6 +25,7 @@ import {PlatformService} from './service';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard,PlatformMediaEdgeGuard} from './platform-auth.guard';
 import {reject} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
+import {GuestRegionGuard} from './guest-region';
 import {renderThumbnail} from './admin-photo-thumbnail';
 import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} from './video-transcode';
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
@@ -110,7 +111,7 @@ export class PlatformMediaController {
    return m;
  }
  // Guest trial upload (2026-11-15): photos only, owned by the cookie's guest id; no watermark (not an active creator).
- @Post('guest') @UseInterceptors(FileInterceptor('file',{storage:diskStorage({destination:(_req,_file,done)=>{const directory=join(resolve(process.env.MEDIA_ROOT||'.local/media'),'.uploads');mkdirSync(directory,{recursive:true});done(null,directory);},filename:(_req,_file,done)=>done(null,randomUUID())}),limits:{fileSize:300*1024*1024}}))
+ @Post('guest') @UseGuards(GuestRegionGuard) @UseInterceptors(FileInterceptor('file',{storage:diskStorage({destination:(_req,_file,done)=>{const directory=join(resolve(process.env.MEDIA_ROOT||'.local/media'),'.uploads');mkdirSync(directory,{recursive:true});done(null,directory);},filename:(_req,_file,done)=>done(null,randomUUID())}),limits:{fileSize:300*1024*1024}}))
  async guestUpload(@UploadedFile() file:any,@Req() req:any){const owner=guestFromRequest(req);if(!owner){if(file?.path)void unlink(file.path).catch(()=>undefined);reject(401,'GUEST_SESSION_REQUIRED','체험을 시작하려면 안내에 동의해 주세요.');}req.guestOwner=owner;try{await this.guests.guard('upload',owner);}catch(error){if(file?.path)void unlink(file.path).catch(()=>undefined);throw error;}return this.upload(file,req);}
  private async shareableResult(id:string,owner?:string){
   const media=await this.service.db.media.findUnique({where:{id},include:{postings:{include:{posting:true}}}});

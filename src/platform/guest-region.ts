@@ -1,4 +1,7 @@
 import {isIP} from 'node:net';
+import {CanActivate,ExecutionContext,Injectable,SetMetadata} from '@nestjs/common';
+import {Reflector} from '@nestjs/core';
+import {requestContext} from './request-context';
 import {reject} from './http';
 import {literalIp} from './security.service';
 import {KR_IPV4,KR_IPV6} from './kr-ip-ranges';
@@ -21,3 +24,16 @@ export function koreanOrLocalIp(value:unknown){
  return isIP(ip)===4?inRanges(KR_IPV4,ip.split('.').reduce((n,o)=>n*256+Number(o),0)):inRanges(v6Ranges,v6Value(ip));
 }
 export function requireKoreanGuest(ip:unknown){if(!koreanOrLocalIp(ip))reject(403,'GUEST_REGION_BLOCKED',GUEST_REGION_MESSAGE);}
+// 2026-12-07 user decision ("일괄 인터셉트가 되어야함"): one guard on every signed-out trial API (GuestController and the guest
+// photo upload), so a direct API client (Postman etc.) outside Korea is refused the same way. Shared catalogs that member
+// editors also read and the member-only claim routes opt out with @SkipGuestRegion().
+const SKIP='guest-region:skip';
+export const SkipGuestRegion=()=>SetMetadata(SKIP,true);
+@Injectable()
+export class GuestRegionGuard implements CanActivate{
+ constructor(private reflector:Reflector){}
+ canActivate(context:ExecutionContext){
+  if(this.reflector.getAllAndOverride<boolean>(SKIP,[context.getHandler(),context.getClass()]))return true;
+  requireKoreanGuest(requestContext.getStore()?.ip);return true;
+ }
+}
