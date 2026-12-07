@@ -13,11 +13,23 @@ after(async()=>{try{await db.aiRewardLotUse.deleteMany({where:{use_id:{in:uses}}
 const DAY=86400000,wallet=async u=>(await db.aiHeartWallet.findUnique({where:{user_id:u}}))?.credits??0,left=async u=>(await db.aiRewardLot.findMany({where:{member_id:u}})).reduce((n,l)=>n+l.remaining,0);
 const give=async(u,amount,daysAgo,source='game')=>{await db.aiHeartWallet.upsert({where:{user_id:u},create:{user_id:u,hearts:0,credits:amount},update:{credits:{increment:amount}}});await db.$transaction(tx=>lots.recordRewardLot(tx,u,amount,source,new Date(Date.now()-daysAgo*DAY)));};
 
-test('expiry date: max(granted, start) + 90 days; no start, no expiry',()=>{
- const g=new Date('2026-12-10T00:00:00Z');
- assert.equal(lots.rewardExpiresAt(g,null),null);
- assert.equal(lots.rewardExpiresAt(g,new Date('2027-01-08T00:00:00+09:00')).toISOString(),new Date(Date.parse('2027-01-08T00:00:00+09:00')+90*DAY).toISOString(),'balance held before the start: start + 90');
- assert.equal(lots.rewardExpiresAt(new Date('2027-02-01T00:00:00Z'),new Date('2027-01-08T00:00:00+09:00')).toISOString(),new Date(Date.parse('2027-02-01T00:00:00Z')+90*DAY).toISOString(),'granted after the start: grant + 90');
+test('expiry: max(granted, start) + 90 days, usable to the end of that KST day; no start, no expiry',()=>{
+ const start=new Date('2026-12-07T00:00:00+09:00'),iso=v=>new Date(v).toISOString();
+ assert.equal(lots.rewardExpiresAt(new Date('2026-12-10T00:00:00Z'),null),null);
+ assert.equal(lots.rewardExpiresAt(new Date('2026-12-01T00:00:00Z'),start).toISOString(),iso('2027-03-08T00:00:00+09:00'),'held before the start: usable through 2027-03-07 as the notice says');
+ assert.equal(lots.rewardExpiresAt(new Date('2026-12-07T02:24:52Z'),start).toISOString(),iso('2027-03-08T00:00:00+09:00'),'backfilled at deploy (11:24 KST): through 2027-03-07');
+ assert.equal(lots.rewardExpiresAt(new Date('2026-12-07T15:30:00Z'),start).toISOString(),iso('2027-03-09T00:00:00+09:00'),'granted 2026-12-08 00:30 KST: through 2027-03-08');
+});
+
+test('summary groups by KST expiry day, nearest first, third row folds later days',async()=>{
+ const u=randomUUID();users.push(u);process.env.AI_REWARD_EXPIRY_START=new Date(Date.now()-200*DAY).toISOString();
+ assert.deepEqual(await lots.rewardExpirySummary(db,u),[]);
+ await give(u,1,50);await give(u,1.5,50);await give(u,2,40);await give(u,3,30);await give(u,0.5,20);
+ const rows=await lots.rewardExpirySummary(db,u);
+ assert.deepEqual(rows.map(r=>[r.amount,r.orLater]),[[2.5,false],[2,false],[3.5,true]]);
+ assert.ok(rows[0].expiresAt<rows[1].expiresAt&&rows[1].expiresAt<rows[2].expiresAt);
+ assert.deepEqual(await lots.rewardExpirySummary(db,u,null),[],'no start: no expiry rows');
+ delete process.env.AI_REWARD_EXPIRY_START;
 });
 
 test('a reservation takes the oldest lot first and a failed edit restores the same lots',async()=>{
@@ -41,6 +53,11 @@ test('the worker expires lots past 90 days only once a start is set, and takes t
  assert.ok(await lots.expireRewardLots(db)>=1);assert.equal(await wallet(u),1);assert.equal(await left(u),1);
  const audit=await db.platformAuditLog.findFirst({where:{action:'ai-photo.reward_expired',entity_id:u}});assert.equal(audit?.metadata?.count,4);
  assert.equal(await lots.expireRewardLots(db),0,'a second run expires nothing');
+ // Expiry day boundary: granted 01:00 KST 90 days ago, so grant + 90 days is 01:00 today; still usable at 23:00 KST today.
+ const today=Math.floor((Date.now()+9*3600000)/DAY)*DAY-9*3600000,w=randomUUID();users.push(w);
+ await db.aiHeartWallet.create({data:{user_id:w,hearts:0,credits:1}});await db.$transaction(tx=>lots.recordRewardLot(tx,w,1,'game',new Date(today+3600000-90*DAY)));
+ await lots.expireRewardLots(db,new Date(today+23*3600000));assert.equal(await wallet(w),1,'usable through the whole expiry day');
+ await lots.expireRewardLots(db,new Date(today+DAY));assert.equal(await wallet(w),0,'gone at the next KST midnight');
  // A refund to an expired lot stays expired.
  const v=randomUUID();users.push(v);await give(v,2,80);const id=randomUUID();uses.push(id);await db.$transaction(tx=>hearts.reserveHeartUnits(tx,v,id,2));
  await db.aiRewardLot.updateMany({where:{member_id:v},data:{granted_at:new Date(Date.now()-100*DAY)}});
