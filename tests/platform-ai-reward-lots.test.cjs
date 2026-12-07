@@ -32,6 +32,16 @@ test('summary groups by KST expiry day, nearest first, third row folds later day
  delete process.env.AI_REWARD_EXPIRY_START;
 });
 
+test('purchased credits: usable orders by expiry instant, expired/unpaid orders left out, third row folds later ones',async()=>{
+ const shop=require('../dist/src/platform/ai-shop'),u=randomUUID();users.push(u);const now=Date.now(),ids=[];
+ const order=async(remaining,days,status='paid')=>{const id=randomUUID();ids.push(id);await db.aiShopOrder.create({data:{id,creator_id:u,product_id:'test',name:'test',amount:1000,quantity:remaining,validity_days:90,terms:'test',environment:'test',status,remaining,paid_at:new Date(now-DAY),expires_at:new Date(now+days*DAY),request_key:'t_'+id}});};
+ try{
+  await order(2,-1);await order(5,10,'pending');await order(1,3);await order(4,20);await order(2,40);await order(3,60);
+  const rows=await shop.paidExpirySummary(db,u);
+  assert.deepEqual(rows.map(r=>[r.amount,r.orLater]),[[1,false],[4,false],[5,true]]);
+ }finally{await db.aiShopOrder.deleteMany({where:{id:{in:ids}}});}
+});
+
 test('a reservation takes the oldest lot first and a failed edit restores the same lots',async()=>{
  const u=randomUUID();users.push(u);await give(u,2,30);await give(u,3,1);
  const id=randomUUID();uses.push(id);

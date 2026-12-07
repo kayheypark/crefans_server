@@ -81,11 +81,16 @@ export async function expireRewardLots(db:any,now=new Date(),lock?:(tx:any,membe
 export async function rewardExpirySummary(db:any,member:string,start=rewardExpiryStart()){
  if(!start)return [];
  const lots=await db.aiRewardLot.findMany({where:{member_id:member,remaining:{gt:0}},orderBy:[{granted_at:'asc'},{id:'asc'}],select:{remaining:true,granted_at:true}});
+ return foldExpiries(lots.map((lot:any)=>({expiresAt:rewardExpiresAt(lot.granted_at,start)!.toISOString(),amount:lot.remaining})));
+}
+
+/** Groups {expiresAt, amount} sorted by expiresAt: same instant adds up; at most 3 rows, the third folding in later ones. */
+export function foldExpiries(items:{expiresAt:string;amount:number}[]){
  const days:{expiresAt:string;amount:number;orLater:boolean}[]=[];
- for(const lot of lots){
-  const at=rewardExpiresAt(lot.granted_at,start)!.toISOString(),last=days[days.length-1];
-  if(last&&(last.expiresAt===at||days.length===3)){last.amount+=lot.remaining;if(last.expiresAt!==at)last.orLater=true;}
-  else days.push({expiresAt:at,amount:lot.remaining,orLater:false});
+ for(const {expiresAt:at,amount} of items){
+  const last=days[days.length-1];
+  if(last&&(last.expiresAt===at||days.length===3)){last.amount+=amount;if(last.expiresAt!==at)last.orLater=true;}
+  else days.push({expiresAt:at,amount,orLater:false});
  }
  return days.map(d=>({...d,amount:Math.round(d.amount*100)/100}));
 }

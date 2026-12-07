@@ -1,5 +1,6 @@
 import {portOneShopProduct,portOneWindow,portOneLookup,portOneRefund,portOneCardEnabled,CARD_PAUSED_MESSAGE} from './portone-shop';
 import {refreshMemberBalance} from './member-balance-summary';
+import {foldExpiries} from './ai-reward-lots';
 import {Injectable} from '@nestjs/common';
 import {randomUUID} from 'crypto';
 import {PlatformService} from './service';
@@ -36,6 +37,11 @@ export function usablePaidOrders(creator:string|{in:string[]},now=new Date()){
  return {creator_id:creator,status:'paid',expires_at:{gt:now},OR:[{paid_at:{lte:now}},{NOT:{request_key:{startsWith:'aisub\\_'}}}]};
 }
 export async function paidPhotoCount(db:any,creator:string){const rows=await db.aiShopOrder.aggregate({where:usablePaidOrders(creator),_sum:{remaining:true}});return rows._sum.remaining||0;}
+/** 2026-12-07 (member screen): usable purchased credits by order expiry instant, nearest first, at most 3 rows. */
+export async function paidExpirySummary(db:any,creator:string,now=new Date()){
+ const orders=await db.aiShopOrder.findMany({where:{...usablePaidOrders(creator,now),remaining:{gt:0}},orderBy:[{expires_at:'asc'},{id:'asc'}],select:{remaining:true,expires_at:true}});
+ return foldExpiries(orders.map((o:any)=>({expiresAt:o.expires_at.toISOString(),amount:o.remaining})));
+}
 // Caller holds the member row lock, shared with refunds and subscription cancellation.
 export async function reservePaidUnits(tx:any,creator:string,requestId:string,units:number,onInsufficient:()=>never){
  const orders=await tx.aiShopOrder.findMany({where:{...usablePaidOrders(creator),remaining:{gt:0}},orderBy:[{expires_at:'asc'},{id:'asc'}],take:Math.ceil(units*2)});
