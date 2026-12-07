@@ -25,6 +25,7 @@ import {PlatformService} from './service';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard,PlatformMediaEdgeGuard} from './platform-auth.guard';
 import {reject} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
+import {renderThumbnail} from './admin-photo-thumbnail';
 import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} from './video-transcode';
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
 import {profilePhotoInUse} from './profile-photos';
@@ -50,12 +51,14 @@ export class PlatformMediaController {
     const quicktime=file.mimetype===QUICKTIME_MIME||(file.mimetype==='application/octet-stream'&&/\.mov$/i.test(file.originalname||''));
     if(!quicktime&&!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.mimetype))reject(400,'INVALID_MEDIA','JPG·PNG·WebP 이미지 또는 MP4·WebM·MOV 동영상만 지원합니다.');
     if(req.guestOwner&&!file.mimetype.startsWith('image/'))reject(400,'GUEST_IMAGE_ONLY','체험에서는 사진만 올릴 수 있어요.');
-    const type:'IMAGE'|'VIDEO'=file.mimetype.startsWith('image/')?'IMAGE':'VIDEO';let mime=quicktime?QUICKTIME_MIME:file.mimetype,size=file.size;
+    const type:'IMAGE'|'VIDEO'=file.mimetype.startsWith('image/')?'IMAGE':'VIDEO';let mime=quicktime?QUICKTIME_MIME:file.mimetype,size=file.size;let thumbnail:Buffer|undefined;
     await mkdir(root,{recursive:true});
     if(type==='IMAGE'){
      if(file.size>IMAGE_UPLOAD_MAX_BYTES)reject(400,'FILE_TOO_LARGE','사진은 한 장에 50MB까지 올릴 수 있습니다.');
      let bytes:Buffer;try{bytes=await sharp(await readFile(file.path),{limitInputPixels:40000000}).rotate().webp().toBuffer();mime='image/webp';}catch{reject(400,'INVALID_IMAGE','이미지 파일을 확인해주세요.');}
      size=bytes.length;await writeFile(destination,bytes,{mode:0o600});
+     // 2026-12-07 user decision: the admin thumbnail is made with the upload (stored after the original, below).
+     try{thumbnail=await renderThumbnail(bytes).toBuffer();}catch{thumbnail=undefined;}
     }else{
      const handle=await open(file.path,'r'),buffer=Buffer.alloc(12);try{await handle.read(buffer,0,12,0);}finally{await handle.close();}
      const atom=buffer.subarray(4,8).toString('latin1'),mp4=atom==='ftyp',webm=buffer.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])),mov=['ftyp','moov','mdat','wide','free','skip','pnot'].includes(atom);
@@ -79,6 +82,8 @@ export class PlatformMediaController {
     const row=await this.service.db.media.create({data:{id,user_sub:owner,type,...(watermarkMetadata?{metadata:watermarkMetadata}:{}),original_name:file.originalname.slice(0,200),file_name:id,file_size:size,mime_type:mime,original_url:`/api/v1/media/${id}/file`,s3_upload_key:remote?`platform/${id}`:`local/${id}`,processing_status:quicktime?'PROCESSING':remote?'UPLOADING':'COMPLETED',processed_at:remote||quicktime?null:new Date()}});tracked=true;
     if(quicktime)return{id:row.id,type:'video',url:row.original_url,processing:true};
     if(remote){await this.storage.put(id,destination,mime,size);await this.service.db.media.update({where:{id},data:{processing_status:'COMPLETED',processed_at:new Date()}});}saved=true;
+    // A thumbnail that fails to store is made again on the first console view (admin-photo-thumbnail); the upload still succeeds.
+    if(thumbnail)await this.storage.putThumbnail(id,thumbnail).catch(()=>this.logger.warn({event:'media.thumbnail_store_failed',mediaId:id}));
     return{id:row.id,type:type==='IMAGE'?'image':'video',url:row.original_url};
    }catch(error){
     // Retain a failed row for orphan cleanup if the upload or DB completion was interrupted.

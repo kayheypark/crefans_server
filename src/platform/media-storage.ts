@@ -2,6 +2,8 @@ import {Injectable,OnModuleDestroy,OnModuleInit} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
 import {S3Client,PutObjectCommand,DeleteObjectCommand,GetObjectCommand,HeadObjectCommand} from '@aws-sdk/client-s3';
 import {createReadStream} from 'fs';
+import {mkdir,readFile,unlink,writeFile,rename} from 'fs/promises';
+import {join,resolve} from 'path';
 import type {Media} from '@prisma/client';
 import {reject} from './http';
 
@@ -33,6 +35,29 @@ export class PlatformMediaStorage implements OnModuleInit,OnModuleDestroy {
  async remove(key:string){
   if(!this.enabled||!managedMediaKey(key))reject(503,'STORAGE_NOT_CONFIGURED','미디어 저장소 설정을 확인해주세요.');
   await this.s3().send(new DeleteObjectCommand({Bucket:this.config.get('S3_MEDIA_BUCKET'),Key:key}));
+  await this.removeThumbnail(key.slice('platform/'.length));
+ }
+ // 2026-12-07 user decision ("업로드 관리가 너무 느리니 업로드 시 썸네일 같이 생성"): a 360px WebP thumbnail is stored next to
+ // the original (same private bucket, or MEDIA_ROOT/.thumbs locally) and removed with it. Only media ids (UUID) name a file.
+ private thumbnailKey(id:string){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))return null;return this.enabled?`platform/thumbs/${id}.webp`:join(resolve(this.config.get('MEDIA_ROOT')||'.local/media'),'.thumbs',id+'.webp');}
+ async putThumbnail(id:string,image:Buffer){
+  const key=this.thumbnailKey(id);if(!key)return;
+  if(this.enabled){this.validate();await this.s3().send(new PutObjectCommand({Bucket:this.config.get('S3_MEDIA_BUCKET'),Key:key,Body:image,ContentLength:image.length,ContentType:'image/webp',ServerSideEncryption:'AES256'}));return;}
+  await mkdir(join(key,'..'),{recursive:true,mode:0o700});const temp=key+'.'+process.pid+'.tmp';await writeFile(temp,image,{mode:0o600});await rename(temp,key);
+ }
+ /** The stored thumbnail, or null when none was made yet (uploads before 2026-12-07) or it cannot be read. */
+ async readThumbnail(id:string):Promise<Buffer|null>{
+  const key=this.thumbnailKey(id);if(!key)return null;
+  try{
+   if(!this.enabled)return await readFile(key);
+   this.validate();const r=await this.s3().send(new GetObjectCommand({Bucket:this.config.get<string>('S3_MEDIA_BUCKET'),Key:key}),{abortSignal:AbortSignal.timeout(10000)});
+   return Buffer.from(await (r.Body as any).transformToByteArray());
+  }catch{return null;}
+ }
+ async removeThumbnail(id:string){
+  const key=this.thumbnailKey(id);if(!key)return;
+  if(this.enabled)await this.s3().send(new DeleteObjectCommand({Bucket:this.config.get('S3_MEDIA_BUCKET'),Key:key}));
+  else await unlink(key).catch((e:any)=>{if(e.code!=='ENOENT')throw e;});
  }
  async read(key:string,options:{head?:boolean;range?:string;signal?:AbortSignal}={}){
   if(!this.enabled||!managedMediaKey(key))reject(503,'STORAGE_NOT_CONFIGURED','미디어 저장소 설정을 확인해주세요.');
