@@ -44,7 +44,10 @@ export async function settleHeartGame(db:any,user:string,id:string){return db.$t
  }
  // 2026-11-15 user decision (night-work /ask-me): at most AI_HEART_DAILY_CAP hearts per member per KST day, so rewarded
  // generations cannot keep refilling themselves. A settled game's score is the hearts actually credited.
- const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),used=(await tx.aiHeartGame.aggregate({_sum:{score:true},where:{user_id:user,status:'settled',created_at:{gte:new Date(`${day}T00:00:00+09:00`)}}}))._sum.score||0,earned=Math.max(0,Math.min(g.score,AI_HEART_DAILY_CAP-used));
+ const day=new Date(Date.now()+9*3600000).toISOString().slice(0,10),since=new Date(`${day}T00:00:00+09:00`),games=(await tx.aiHeartGame.aggregate({_sum:{score:true},where:{user_id:user,status:'settled',created_at:{gte:since}}}))._sum.score||0,
+  // 2026-12-07 user decision ("게임 하트 상한 수정"): review hearts count toward the same daily cap (reviews already subtract games),
+  // so a review first followed by games can no longer reach 130 hearts a day.
+  reviews=(await tx.aiPhotoReview.aggregate({_sum:{reward_hearts:true},where:{user_id:user,created_at:{gte:since}}}))._sum.reward_hearts||0,used=games+reviews,earned=Math.max(0,Math.min(g.score,AI_HEART_DAILY_CAP-used));
  const before=await heartBalance(tx,user),next=heartConversion(before.hearts+earned);await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:next.hearts,credits:next.credits},update:{hearts:next.hearts,credits:{increment:next.credits}}});await refreshMemberBalance(tx,user,['rewards']);await tx.aiHeartGame.update({where:{id},data:{status:'settled',score:earned,converted:next.credits}});await appendAudit(tx,{category:'business',action:'ai-photo.hearts_settled',entityId:user,data:{targetId:id,count:earned,played:g.score,dailyCap:AI_HEART_DAILY_CAP,after:{hearts:next.hearts,credits:next.credits}}});return{...await heartBalance(tx,user),earned,capped:earned<g.score,converted:next.credits};});}
 export async function reserveHeartUnits(tx:any,user:string,id:string,needed:number){
  const wallet=await heartBalance(tx,user),units=Math.min(wallet.credits,needed);
