@@ -128,7 +128,7 @@ export class PlatformJobsService {
     const referenced=await tx.mediaWatermarkJob.count({where:{OR:[{source_id:media.id},{target_id:media.id}],status:{in:['pending','processing','failed']}}})||await tx.postingMedia.count({where:{media_id:media.id,is_deleted:false}})||await tx.membershipVersion.count({where:{snapshot:{path:'$.image',equals:media.original_url}}})||await tx.membershipItem.count({where:{image:media.original_url}})||await tx.creator.count({where:{OR:[{avatar:media.original_url},{cover:media.original_url}]}})||await tx.member.count({where:{picture:media.original_url}})||await tx.userProfile.count({where:{cover:media.original_url}});
     if(referenced)return false;candidates++;if(enabled)await tx.media.update({where:{id:media.id},data:{is_deleted:true,deleted_at:now}});return enabled;
    });
-   if(removable&&enabled){if(managedMediaKey(media.s3_upload_key)){if(!this.mediaStorage)throw Error('Media storage provider unavailable');await this.mediaStorage.remove(media.s3_upload_key);deleted++;}else{try{await unlink(join(resolve(this.config.get('MEDIA_ROOT')||'.local/media'),media.file_name));deleted++;}catch(e:any){if(e.code!=='ENOENT')throw e;}}}
+   if(removable&&enabled){if(managedMediaKey(media.s3_upload_key)){if(!this.mediaStorage)throw Error('Media storage provider unavailable');await this.mediaStorage.remove(media.s3_upload_key);deleted++;}else{try{await unlink(join(resolve(this.config.get('MEDIA_ROOT')||'.local/media'),media.file_name));deleted++;}catch(e:any){if(e.code!=='ENOENT')throw e;}await this.mediaStorage?.removeThumbnail(media.id);}}
    }
   }}
   await this.db.platformJob.update({where:{id},data:{completed_at:now,note:`candidates=${candidates}; deletion=${enabled}; graceDays=${grace||'unset'}`}});return deleted;

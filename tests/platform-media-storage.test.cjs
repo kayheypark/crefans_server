@@ -33,14 +33,14 @@ async function uploadFixture(fail){
  const root=await mkdtemp(join(tmpdir(),'cf-upload-')),file=join(root,'upload'),bytes=await require('sharp')({create:{width:4,height:4,channels:3,background:'#aabbcc'}}).png().toBuffer(),events=[];let row;
  await writeFile(file,bytes);
  const service={db:{creator:{findUnique:async()=>null},media:{create:async({data})=>{row={...data};events.push('row:'+data.processing_status);return row;},update:async({data})=>{events.push('row:'+data.processing_status);Object.assign(row,data);return row;}}}};
- const storage={enabled:true,put:async(id,path,mime)=>{events.push('put');assert.equal(mime,'image/webp');assert.ok((await readFile(path)).length);if(fail)throw Error('S3 failure');},remove:async()=>events.push('remove')};
+ const storage={enabled:true,put:async(id,path,mime)=>{events.push('put');assert.equal(mime,'image/webp');assert.ok((await readFile(path)).length);if(fail)throw Error('S3 failure');},remove:async()=>events.push('remove'),putThumbnail:async(id,image)=>{events.push('thumb');assert.equal(id,row.id);const meta=await require('sharp')(image).metadata();assert.equal(meta.format,'webp');}};
  const controller=new PlatformMediaController(service,config({MEDIA_ROOT:root}),storage);
  try{let result,error;try{result=await controller.upload({path:file,mimetype:'image/png',size:bytes.length,originalname:'test.png'},{user:{sub:'owner'}});}catch(e){error=e;}
   assert.deepEqual(await readdir(root),[]);return{events,row,result,error};
  }finally{await rm(root,{recursive:true,force:true});}
 }
 test('new remote upload is not readable before S3 completion and leaves no local media copy',async()=>{
- const {events,row,result,error}=await uploadFixture(false);assert.equal(error,undefined);assert.deepEqual(events,['row:UPLOADING','put','row:COMPLETED']);assert.ok(managedMediaKey(row.s3_upload_key));assert.equal(result.url,`/api/v1/media/${row.id}/file`);
+ const {events,row,result,error}=await uploadFixture(false);assert.equal(error,undefined);assert.deepEqual(events,['row:UPLOADING','put','row:COMPLETED','thumb'],'2026-12-07: the admin thumbnail is stored after the original completes');assert.ok(managedMediaKey(row.s3_upload_key));assert.equal(result.url,`/api/v1/media/${row.id}/file`);
 });
 test('failed S3 upload leaves a recoverable failed row and cleans local staging and remote object',async()=>{
  const {events,row,error}=await uploadFixture(true);assert.ok(error);assert.deepEqual(events,['row:UPLOADING','put','row:FAILED','remove']);assert.equal(row.is_deleted,true);assert.equal(row.processing_status,'FAILED');
