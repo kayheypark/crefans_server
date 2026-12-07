@@ -1,3 +1,4 @@
+import {requireKoreanGuest} from './guest-region';
 import {signedCostumeCategories} from './costume-licenses';
 import {memberPresets} from './preset-access';
 import {Param,Body,Controller,Query,Get,Injectable,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
@@ -148,7 +149,7 @@ export class GuestController{
  @Get('ai-photo/video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.readVideo(this.guests.require(req),job,true);}
  @Get('ai-photo/edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(this.guests.require(req),job,true);}
  @Post('ai-photo/edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
- edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req),guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}
+ edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req);requireKoreanGuest(requestContext.getStore()?.ip);const guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}
  @Get('claim') @UseGuards(PlatformAuthGuard) claimable(@Req() req:any){return this.guests.claimable(req.user.sub,req);}
  @Post('claim') @UseGuards(PlatformAuthGuard) claim(@Req() req:any,@Res({passthrough:true}) res:any){return this.guests.claim(req.user.sub,req,res);}
 }
