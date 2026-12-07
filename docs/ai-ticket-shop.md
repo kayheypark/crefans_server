@@ -42,3 +42,6 @@ VAT 포함 가격/수량, 유료권 유효기간은 미결정이다. 횟수권�
 이용약관 제13조와 동일한 기준을 상점·운영콘솔·차감 원장에 적용한다. 결제 시각은 결제사의 승인 결과에서 확인한다. [KG이니시스 빌링 승인 응답](https://manual.inicis.com/pay/bill.html)과 [포트원 결제 API](https://developers.portone.io/api/rest-v2/payment)를 2026-12-03에 확인했다.
 
 2026-12-03 확인. 구매 전에 거래조건을 고지하고 고지한 조건을 이행하는 기준을 적용했다. 개별 구매 상품의 기간과 버전을 함께 변경하며, 종전 조건을 표시한 결제 화면에서는 새 조건을 다시 확인해야 한다. 90일은 서비스가 정한 개별 구매 사용기간이다. [전자상거래법 제13조 제2항·제5항, 2026-07-21 시행](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1027063329)
+
+## 보상 이용권 유효기간 (2026-12-07 사용자 결정)
+하트 게임·리뷰·타이밍·체험 마감·운영자 지급으로 받은 보상 이용권(ai_heart_wallets.credits)은 지급 묶음(ai_reward_lots)으로도 기록한다. 만료일 = max(지급 시각, AI_REWARD_EXPIRY_START) + 90일. 시작일 설정이 없으면 만료하지 않는다(공지·약관 개정 전 배포 안전). 사용은 오래된 묶음부터, 실패 환불은 가져간 묶음으로 되돌리되 그사이 만료된 몫은 돌려주지 않는다. worker 작업 ai-reward-expiry가 만료분을 0으로 만들고 지갑에서 같은 양을 빼며 감사 ai-photo.reward_expired(count)를 남긴다. 기존 잔액은 마이그레이션 20261207100000에서 legacy 묶음 1개로 옮겼다. 코드 src/platform/ai-reward-lots.ts, 테스트 tests/platform-ai-reward-lots.test.cjs.

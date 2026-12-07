@@ -2179,6 +2179,25 @@ model AiHeartWallet {
  credits Float @default(0)
  @@map("ai_heart_wallets")
 }
+// 2026-12-07 user decision: reward credits expire 90 days after grant (ai-reward-lots.ts). Sum of remaining = wallet credits.
+model AiRewardLot {
+ id String @id @db.VarChar(36)
+ member_id String @db.VarChar(191)
+ source String @db.VarChar(16)
+ granted Float
+ remaining Float
+ granted_at DateTime @db.DateTime(3)
+ @@index([member_id, granted_at])
+ @@index([granted_at])
+ @@map("ai_reward_lots")
+}
+model AiRewardLotUse {
+ use_id String @db.VarChar(191)
+ lot_id String @db.VarChar(36)
+ amount Float
+ @@id([use_id, lot_id])
+ @@map("ai_reward_lot_uses")
+}
 model AiHeartGame {
  id String @id @default(uuid())
  user_id String @db.VarChar(191)

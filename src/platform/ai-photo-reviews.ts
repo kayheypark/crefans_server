@@ -1,4 +1,5 @@
 import {refreshMemberBalance} from './member-balance-summary';
+import {recordRewardLot} from './ai-reward-lots';
 import {randomUUID} from 'crypto';
 import {reject} from './http';
 import {appendAudit} from './audit';
@@ -119,14 +120,14 @@ export async function submitReview(db:any,user:string,input:any,judge:ReviewJudg
    }
   }else if(detailed){
    tickets=DETAILED_REVIEW_TICKETS;
-   await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:0,credits:tickets},update:{credits:{increment:tickets}}});await refreshMemberBalance(tx,user,['rewards']);
+   await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:0,credits:tickets},update:{credits:{increment:tickets}}});await recordRewardLot(tx,user,tickets,'review');await refreshMemberBalance(tx,user,['rewards']);
    wallet=await heartBalance(tx,user);
   }else{
    const want=withComment?REVIEW_HEARTS.comment:REVIEW_HEARTS.rating,day=kstDay(),since=new Date(`${day}T00:00:00+09:00`);
    const games=(await tx.aiHeartGame.aggregate({_sum:{score:true},where:{user_id:user,status:'settled',created_at:{gte:since}}}))._sum.score||0;
    const reviews=(await tx.aiPhotoReview.aggregate({_sum:{reward_hearts:true},where:{user_id:user,created_at:{gte:since}}}))._sum.reward_hearts||0;
    hearts=Math.max(0,Math.min(want,AI_HEART_DAILY_CAP-games-reviews));capped=hearts<want;
-   if(hearts){const before=await heartBalance(tx,user),next=heartConversion(before.hearts+hearts);await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:next.hearts,credits:next.credits},update:{hearts:next.hearts,credits:{increment:next.credits}}});await refreshMemberBalance(tx,user,['rewards']);}
+   if(hearts){const before=await heartBalance(tx,user),next=heartConversion(before.hearts+hearts);await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:next.hearts,credits:next.credits},update:{hearts:next.hearts,credits:{increment:next.credits}}});await recordRewardLot(tx,user,next.credits,'review');await refreshMemberBalance(tx,user,['rewards']);}
    wallet=await heartBalance(tx,user);
   }
   const row=await tx.aiPhotoReview.create({data:{id:randomUUID(),user_id:user,guest,...review,reward_hearts:hearts,reward_tickets:tickets,guest_day:guest?new Date(kstDay()+'T00:00:00Z'):null}});

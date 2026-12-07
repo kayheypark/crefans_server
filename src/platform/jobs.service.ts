@@ -4,7 +4,8 @@ import {BankTransferService} from './bank-transfer';
 import {AiSubscriptionService} from './ai-subscription';
 import {PaymentProvider} from './payment-provider';
 import {pruneAiFailureDetails} from './ai-photo-failures';
-import {releaseAbandonedHeartUses} from './ai-photo-hearts';
+import {lockHeartUser,releaseAbandonedHeartUses} from './ai-photo-hearts';
+import {expireRewardLots} from './ai-reward-lots';
 import {refreshLowSuccessCostumes} from './ai-costume-low-success';
 import {purgeWithdrawnMembers} from './member-purge';
 import {announcePost} from './post-notices';
@@ -69,6 +70,8 @@ export class PlatformJobsService {
   await run('ai-shop-reconciliation',async()=>this.aiShop?.reconcile());
   // 2026-11-23 user decision: heart credits reserved by an edit the process never finished (deploy, OOM) go back after an hour.
   await run('ai-heart-reconciliation',()=>releaseAbandonedHeartUses(this.db));
+  // 2026-12-07 user decision: reward credits expire 90 days after grant once AI_REWARD_EXPIRY_START is set (ai-reward-lots.ts).
+  await run('ai-reward-expiry',()=>expireRewardLots(this.db,now,lockHeartUser));
   // 2026-11-23 user decision: the costume "성공률 낮음" tag is recounted from the AI request log once a KST day; a change goes to operations.
   await run('ai-costume-low-success',()=>refreshLowSuccessCostumes(this.db,this.config,now,(added,removed,ids,stats,day)=>{const show=(list:string[])=>list.map(id=>`${id} ${stats[id]?.succeeded??0}/${stats[id]?.attempts??0}`).join(', ')||'없음';return this.operations?.record('ai-photo.low_success_changed',{'태그 추가':show(added),'태그 해제':show(removed),'현재 태그':ids.join(',')||'없음'},`ai-costume-low-success:${day}`,{omitIp:true})??Promise.resolve();}));
   // 2026-11-16: bank-transfer orders not paid within 24 hours are cancelled (beans return to stock, orders close).
