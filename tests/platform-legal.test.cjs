@@ -640,3 +640,13 @@ test('2026-12-06 closing.1: terms match the released give-back cap, closing payo
  for(const k of ['privacy','policy'])assert.deepEqual(now.documents[k],prev.documents[k]);
  assert.equal(s.signup().signupReady,true);
 });
+
+test('2026-12-07 rewards.1: clause 13 adds the review-inclusive heart cap and the 90-day reward validity; nothing else changes',()=>{
+ const s=new LegalDocumentsService(),now=s.catalog(new Date('2026-12-07T12:00:00+09:00')),prev=s.catalog(new Date('2026-12-06T12:00:00+09:00'));
+ const t=now.documents.terms,body=title=>t.sections.find(x=>x.title.startsWith(title)).body;
+ assert.equal(t.version,'2026-12-07.rewards.1');assert.equal(t.effectiveAt,'2026-12-07');assert.equal(prev.documents.terms.version,'2026-12-06.closing.1');
+ assert.ok(body('13. ').includes('하루 최대 100하트(하트 게임과 리뷰 보상 합산)'));
+ assert.ok(body('13. ').includes('무료로 받은 횟수는 받은 날부터 90일 동안 쓸 수 있고(2026년 12월 7일 전에 받은 횟수는 2026년 12월 7일부터 90일)'));
+ const changed=t.sections.filter((x,i)=>x.body!==prev.documents.terms.sections[i].body).map(x=>x.title.split('.')[0]);assert.deepEqual(changed,['13']);
+ for(const k of ['privacy','policy'])assert.deepEqual(now.documents[k],prev.documents[k]);
+});
