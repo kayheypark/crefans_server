@@ -22,15 +22,17 @@ const reset=()=>{calls=[];flags=[];editStatus=200;outputs=2;moderationDown=false
 const base=extra=>({sourceId,kind:'pose',style:'photo',prompt:'벚꽃 아래 벤치에 앉은 포즈',consent:'true',...extra});
 const code=wanted=>e=>e.getResponse?.().code===wanted;
 async function mask(transparent=true){const img=sharp({create:{width:600,height:900,channels:4,background:{r:255,g:255,b:255,alpha:1}}});return{buffer:await(transparent?img.composite([{input:await sharp({create:{width:200,height:300,channels:4,background:{r:0,g:0,b:0,alpha:1}}}).png().toBuffer(),left:200,top:300,blend:'dest-out'}]):img).png().toBuffer(),mimetype:'image/png',size:1000};}
+let restoreGuestHourly;
 before(async()=>{
  release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
  const result=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(result.status,0,result.stdout+result.stderr);
+ restoreGuestHourly=await require('./guest-hourly-cap.cjs').raiseGuestHourlyCap(db);
  creator=await makeCreator('aiedit_'+tag);other=await makeCreator('aiother_'+tag);sourceId=await media(creator);otherSourceId=await media(other);
  app=await NestFactory.create(PlatformModule,{logger:false});await app.init();photos=app.get(AiPhotoService);photos.fetcher=stub;photos.logger={warn:value=>warnings.push(value)};
  // 2026-11-18: provider-call cap/cost counters are per KST day in the shared e2e DB; each run counts under its own day key.
  photos.costDay=()=>'run-'+tag;
 });
-after(async()=>{await app?.close();try{await db.aiHeartUse.deleteMany({where:{user_id:{in:members}}});await db.aiHeartGame.deleteMany({where:{user_id:{in:members}}});await db.aiHeartWallet.deleteMany({where:{user_id:{in:members}}});await db.aiShopUse.deleteMany({where:{creator_id:{in:members}}});await db.aiShopOrder.deleteMany({where:{creator_id:{in:members}}});const made=await db.media.findMany({where:{user_sub:{in:members}},select:{id:true}});await db.media.deleteMany({where:{id:{in:made.map(m=>m.id)}}});await db.aiPhotoGrant.deleteMany({where:{creator_user_id:{in:members}}});await db.creator.deleteMany({where:{user_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
+after(async()=>{await app?.close();try{await restoreGuestHourly?.();}catch{}try{await db.aiHeartUse.deleteMany({where:{user_id:{in:members}}});await db.aiHeartGame.deleteMany({where:{user_id:{in:members}}});await db.aiHeartWallet.deleteMany({where:{user_id:{in:members}}});await db.aiShopUse.deleteMany({where:{creator_id:{in:members}}});await db.aiShopOrder.deleteMany({where:{creator_id:{in:members}}});const made=await db.media.findMany({where:{user_sub:{in:members}},select:{id:true}});await db.media.deleteMany({where:{id:{in:made.map(m=>m.id)}}});await db.aiPhotoGrant.deleteMany({where:{creator_user_id:{in:members}}});await db.creator.deleteMany({where:{user_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});fs.rmSync(mediaRoot,{recursive:true,force:true});}finally{await db.$disconnect();await release?.();}});
 
 test('2026-11-16: every member may use AI photo editing (no allow-list); a grant row changes nothing',async()=>{
  reset();{const q=await photos.quota(creator);assert.deepEqual([q.allowed,q.limit,q.remaining],[true,10,10]);assert.ok(q.typicalSeconds===null||Number.isInteger(q.typicalSeconds));}
@@ -827,6 +829,23 @@ test('console reset gives every visitor a fresh 10 tries and keeps the guests da
   const r=await resetGuestAiQuota(db,admin,{reason:'테스트 초기화',confirm:'전체 초기화'});assert.equal(r.epoch,epoch+1);
   assert.equal(await photos.guestRemaining(visitor),3,'fresh credits after the reset');assert.equal((await guestAiQuotaStatus(db,admin)).epoch,epoch+1);
  }finally{if(prior)await db.platformSetting.update({where:{key:GUEST_QUOTA_EPOCH_SETTING},data:{value:prior.value}});else await db.platformSetting.deleteMany({where:{key:GUEST_QUOTA_EPOCH_SETTING}});}
+});
+
+// 2026-12-08 user decision: operators set the all-guest hourly cap next to the daily one (default 20).
+test('console saves the guest hourly cap with the daily cap and reports this hour',async()=>{
+ const {saveGuestDailyCap,guestAiQuotaStatus}=require('../dist/src/platform/ai-photo-grants'),{GUEST_CAP_KEY,GUEST_HOURLY_KEY}=require('../dist/src/platform/guest-policy');
+ const prior=await db.platformSetting.findMany({where:{key:{in:[GUEST_CAP_KEY,GUEST_HOURLY_KEY]}}});
+ const admin={id:crypto.randomUUID(),role:'SUPER_ADMIN',is_active:true},viewer={id:crypto.randomUUID(),role:'VIEWER',is_active:true,permissions:{members:['view']}};
+ try{
+  await db.platformSetting.deleteMany({where:{key:GUEST_HOURLY_KEY}});
+  const fresh=await guestAiQuotaStatus(db,admin);assert.equal(fresh.hourlyLimit,20,'default 20 an hour');assert.equal(typeof fresh.hourlyUsed,'number');
+  await assert.rejects(saveGuestDailyCap(db,admin,{limit:200,hourlyLimit:-1}),code('INVALID_GUEST_HOURLY_CAP'));
+  await assert.rejects(saveGuestDailyCap(db,admin,{limit:200,hourlyLimit:1.5}),code('INVALID_GUEST_HOURLY_CAP'));
+  await assert.rejects(saveGuestDailyCap(db,viewer,{limit:200,hourlyLimit:9}));
+  assert.deepEqual(await saveGuestDailyCap(db,admin,{limit:200,hourlyLimit:9}),{limit:200,hourlyLimit:9});
+  assert.equal((await guestAiQuotaStatus(db,admin)).hourlyLimit,9);
+  await saveGuestDailyCap(db,admin,{limit:150});assert.equal((await guestAiQuotaStatus(db,admin)).hourlyLimit,9,'saving without hourlyLimit keeps it');
+ }finally{await db.platformSetting.deleteMany({where:{key:{in:[GUEST_CAP_KEY,GUEST_HOURLY_KEY]}}});for(const row of prior)await db.platformSetting.create({data:{key:row.key,value:row.value,updated_by:row.updated_by}});}
 });
 
 // 2026-11-18 user decisions: AI photo cost controls (paid bypass of the service total, provider-call cap, cost alerts).

@@ -8,6 +8,15 @@ import {createHash,createHmac} from 'node:crypto';
 // - Signing in (or signing up) on the same browser moves the guest posts and photos to that account.
 // - AI credits: three per visitor plus a one-time publishing reward. Network and service caps count requests.
 export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=1,GUEST_SHARE_REWARD=1,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
+// 2026-12-08 user decision: guest generations are also paced per hour (KST o'clock windows) so a burst cannot use up the
+// day: all guests share an operator-set hourly cap (default 20) and one network may make 5 an hour.
+export const GUEST_HOURLY_TOTAL=20,GUEST_IP_HOURLY=5,GUEST_HOURLY_KEY='ai_photo_guest_hourly_cap';
+export async function guestHourlyCap(db:any):Promise<number>{
+ const row=await db.platformSetting.findUnique({where:{key:GUEST_HOURLY_KEY}});
+ return validGuestCap(row?.value?.limit)?row.value.limit:GUEST_HOURLY_TOTAL;
+}
+/** 'HH:00' (KST) when the next hourly window opens. */
+export const guestNextHour=(now=Date.now())=>String((Math.floor(now/3600000)+1+9)%24).padStart(2,'0')+':00';
 export const GUEST_CAP_KEY='ai_photo_guest_daily_cap';
 export function validGuestCap(value:unknown):value is number {
  return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=2147483647;

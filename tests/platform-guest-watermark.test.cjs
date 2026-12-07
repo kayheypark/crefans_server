@@ -23,12 +23,14 @@ const BOTTOM_RIGHT=[0.5,0.94,1,1],TOP_LEFT=[0,0,0.5,0.5],BOTTOM_LEFT=[0,0.94,0.2
 async function marked(bytes){return{bottomRight:await regionMaxGreen(bytes,BOTTOM_RIGHT),topLeft:await regionMaxGreen(bytes,TOP_LEFT),bottomLeft:await regionMaxGreen(bytes,BOTTOM_LEFT)};}
 const stored=id=>fs.readFileSync(path.join(mediaRoot,id));
 
+let restoreHourly;
 before(async()=>{
  globalThis.__release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
  const result=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(result.status,0,result.stdout+result.stderr);
+ restoreHourly=await require('./guest-hourly-cap.cjs').raiseGuestHourlyCap(db);// 2026-12-08 shared hourly guest bucket
  app=await NestFactory.create(PlatformModule,{logger:false});await app.init();studio=app.get(PlatformStudioService);photos=app.get(AiPhotoService);photos.fetcher=stub;guestsService=app.get(GuestService);
 });
-after(async()=>{await app?.close();try{const owners=[...members,...guests];const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
+after(async()=>{await app?.close();try{await restoreHourly?.();}catch{}try{const owners=[...members,...guests];const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
 
 test('render: the guest mark is the fixed site address, bottom-right only; the control (plain conversion) has no mark',async()=>{
  assert.equal(SITE_WATERMARK_TEXT,'https://crefans.com');

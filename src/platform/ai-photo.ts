@@ -38,7 +38,7 @@ import {reject} from './http';
 import {contentDigest} from './audit';
 import {requestContext} from './request-context';
 import {PlatformOperationsService} from './operations.service';
-import {guestBaseCredits,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX} from './guest-policy';
+import {guestBaseCredits,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX,GUEST_HOURLY_TOTAL,GUEST_IP_HOURLY,guestHourlyCap,guestNextHour} from './guest-policy';
 import {aiFailureTrace,diagnosticId,recordAiFailure,recordAiRequest,traceAiEvent,AiFailureTrace} from './ai-photo-failures';
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {backgroundReferenceId,readBackgroundReference} from './ai-photo-background-references';
@@ -59,7 +59,7 @@ export const AI_PHOTO_DAILY_LIMIT=10,AI_PHOTO_IMAGES=1,AI_PHOTO_PROMPT_MAX=2000;
 const MODERATION_URL='https://api.openai.com/v1/moderations',MODERATION_MODEL='omni-moderation-latest';
 const OPENAI_EDIT_URL='https://api.openai.com/v1/images/edits';
 const SEEDREAM_URL='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
-const DAY=86400,MAX_SIDE=1536;
+const DAY=86400,HOUR=3600,MAX_SIDE=1536;
 export const BLOCKED_GIVEBACK_DAILY=5;
 const HAIR_EDIT='Apply only the selected hair style and/or hair color. Preserve original hair color unless a dye is requested, and original cut unless a style is requested. Explicit hair choices take priority over costume wigs. Keep the same facial identity, skin tone and framing.';
 const KINDS:Record<string,string>={hair:HAIR_EDIT,contacts:'Apply the requested cosmetic contact lens color only to both irises. Preserve pupils, sclera, iris size, gaze and eye shape.',camera:'Change only camera angle, framing and viewpoint as requested.',lens:'Recreate the requested shooting concept: front-camera phone selfie, mirror selfie, DSLR portrait or distant telephoto portrait. Adjust framing, phone-holding pose and mirror reflection only as needed for the selected concept. Keep identity and other requested edits. This is a visual simulation.',body:'Adjust only the requested adult chest, hip size or apparent height proportions naturally. Keep the person fully clothed and avoid sexualization. The clothing stays exactly the same garment: same neckline height, same coverage, same cut and fabric; never open, cut, lower or reshape a neckline, never add a cutout or show cleavage or more skin. No skin may be visible below the collarbones unless it is visible there in image 1; the chest panel of the garment stays one solid piece of the same fabric with no opening, slit or V. The clothes only stretch and drape over the new body shape.',outfit:'Change only the clothing inside the transparent masked area. Keep everything outside the mask unchanged.',skin:'Apply the requested cosmetic finish only to visible skin. Preserve identity, clothing, coverage and background.',makeup:'Change only the makeup colors and finish. Preserve natural skin texture and facial structure.',expression:'Change only the facial expression as requested. Preserve facial structure and identity.',pose:'Apply the requested edit. Change pose and body position only when explicitly requested; otherwise preserve them.',background:'Change only the background and surroundings behind the person.',face:'Change only the facial features to match the personal face reference. Keep the pose, body, clothing, hair and background.'};
@@ -159,7 +159,7 @@ export class AiPhotoService{
  fetcher:typeof fetch=fetch;
  constructor(private configService:ConfigService,private service:PlatformService,private storage:PlatformMediaStorage,private limiter:LocalMemberService,private operations:PlatformOperationsService){this.settings=aiPhotoConfig(configService);}
  // Guest trial (2026-11-15): 3 credits plus a publishing reward, 10 requests per IP per day, 200 for all visitors per day. No hearts, tickets or library.
- private guestKeys(sub:string,guest:{ipHash:string},epoch:number,limit:number,arcadeNetworkReward=0,dailyCap=GUEST_DAILY_TOTAL){return[{key:guestQuotaKey('ai-photo:guest:',sub,epoch),max:limit,seconds:DAY,code:'GUEST_AI_LIMIT',message:'선택한 생성 방식에 필요한 체험 잔여 횟수가 부족해요. 다른 방식을 선택하거나 회원가입 후 이용해 주세요.'},{key:guestQuotaKey('ai-photo:guest-ip:',guest.ipHash,epoch),max:GUEST_IP_DAILY+arcadeNetworkReward,seconds:DAY,code:'GUEST_IP_LIMIT',message:'이 네트워크에서는 오늘 체험 횟수를 모두 썼어요. 회원가입하면 계속 이용할 수 있어요.'},{key:'ai-photo:guest-total',max:dailyCap,seconds:DAY,code:'GUEST_DAILY_CLOSED',message:'오늘 비회원 체험이 마감됐어요. 회원가입 후 이용해 주세요.'}];}
+ private guestKeys(sub:string,guest:{ipHash:string},epoch:number,limit:number,arcadeNetworkReward=0,dailyCap=GUEST_DAILY_TOTAL,hourlyCap=GUEST_HOURLY_TOTAL){const next=guestNextHour();return[{key:guestQuotaKey('ai-photo:guest:',sub,epoch),max:limit,seconds:DAY,code:'GUEST_AI_LIMIT',message:'선택한 생성 방식에 필요한 체험 잔여 횟수가 부족해요. 다른 방식을 선택하거나 회원가입 후 이용해 주세요.'},{key:guestQuotaKey('ai-photo:guest-ip:',guest.ipHash,epoch),max:GUEST_IP_DAILY+arcadeNetworkReward,seconds:DAY,code:'GUEST_IP_LIMIT',message:'이 네트워크에서는 오늘 체험 횟수를 모두 썼어요. 회원가입하면 계속 이용할 수 있어요.'},{key:'ai-photo:guest-ip-hour:'+(epoch?epoch+':':'')+guest.ipHash,max:GUEST_IP_HOURLY,seconds:HOUR,code:'GUEST_IP_HOURLY_LIMIT',message:`이 네트워크에서는 이번 시간 체험 횟수를 모두 썼어요. ${next}에 다시 이용할 수 있어요. 회원가입하면 바로 이어서 만들 수 있어요.`},{key:'ai-photo:guest-total',max:dailyCap,seconds:DAY,code:'GUEST_DAILY_CLOSED',message:'오늘 비회원 체험이 마감됐어요. 회원가입 후 이용해 주세요.'},{key:'ai-photo:guest-total-hour',max:hourlyCap,seconds:HOUR,code:'GUEST_HOURLY_CLOSED',message:`이번 시간 비회원 체험이 마감됐어요. ${next}에 다시 열려요. 회원가입하면 바로 이어서 만들 수 있어요.`}];}
  private bucket(key:string,seconds:number){return digest(`${key}:${Math.floor(Date.now()/(seconds*1000))}`);}
  private async usedIn(key:string,seconds:number){const row=await this.service.db.authRateBucket.findUnique({where:{id:this.bucket(key,seconds)}});return row?.count??0;}
  async guestQuota(id:string){
@@ -186,6 +186,8 @@ export class AiPhotoService{
   await this.operations.record('ai-photo.succeeded',{...(guest||sub.startsWith('guest:')?{actor:'guest'}:{actor:'member',memberId:sub}),mode:diagnosticId(input?.mode)||'general',style:diagnosticId(input?.style)||'photo',kinds:kinds.join(','),...(trace.costumeIds?.length?{costumeIds:trace.costumeIds.join(',')}:{}),presets:presets||'없음',references:trace.referenceImages??0,durationMs:Date.now()-started,...(trace.estimatedMilliUsd?{estimatedUsd:(trace.estimatedMilliUsd/1000).toFixed(3)}:{})});
  }catch{this.logger.warn({event:'ai-photo.success_alert_failed',requestId:trace.requestId});}}
  // Telegram: every 50 guest generations a day and when the daily cap closes (operations alert queue, one message per milestone).
+ // 2026-12-08 user decision: one Telegram alert each time an hourly window closes.
+ private async guestHourAlert(){try{const limit=await guestHourlyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total-hour',HOUR),hour=Math.floor(Date.now()/3600000);await this.operations.record('guest.ai_hour_closed',{used,limit,'시각(KST)':String((hour+9)%24).padStart(2,'0')+':00'},`guest-ai-hour-closed:${hour}`);}catch{}}
  private async guestUsageAlert(closed=false){try{const limit=await guestDailyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total',DAY);if(closed)await this.operations.record('guest.ai_closed',{used,limit},`guest-ai-closed:${this.window()}`);else if(used>0&&(used%50===0||used===limit))await this.operations.record('guest.ai_usage',{used,limit},`guest-ai:${this.window()}:${used}`);}catch{}}
  costDay(){return kstDay();}
  /** 2026-11-18 user decision: counts every Seedream request against the KST-day cap (900) and estimated spend; alerts once per day. */
@@ -662,8 +664,14 @@ export class AiPhotoService{
   const {selectedUnits=1,requestId}=aiFailureTrace.getStore();
   let usage:Awaited<ReturnType<typeof reserveMemberUsage>>;
   if(guest){
-   try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true),await guestDailyCap(this.service.db)));}
-   catch(error){if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED'){
+   try{const {epoch,limit}=await this.guestQuota(sub);usage=await reserveGuestUsage(this.service.db,sub,requestId,selectedUnits,this.guestKeys(sub,guest,epoch,limit,await timingRewardTotal(this.service.db,guest.ipHash,true),await guestDailyCap(this.service.db),await guestHourlyCap(this.service.db)));}
+   catch(error){if(error?.getResponse?.()?.code==='GUEST_HOURLY_CLOSED'){
+    // Same signup bonus as the daily close (2026-12-08 user decision); the editor draft carries over through signup.
+    await this.guestHourAlert();
+    const bonus=await offerClosureBonus(this.service.db,sub);
+    if(bonus>0)reject(429,'GUEST_HOURLY_SIGNUP_BONUS',`기본 10장 + 가입보상 ${bonus}장`);
+   }
+   if(error?.getResponse?.()?.code==='GUEST_DAILY_CLOSED'){
     await this.guestUsageAlert(true);
     const bonus=await offerClosureBonus(this.service.db,sub);
     if(bonus>0)reject(429,'GUEST_CLOSURE_SIGNUP_BONUS',`기본 10장 + 가입보상 ${bonus}장`);

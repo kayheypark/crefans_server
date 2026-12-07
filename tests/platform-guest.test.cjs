@@ -11,6 +11,11 @@ const {PlatformStudioService}=require('../dist/src/platform/studio.service'),{Pl
 const {GuestService,GUEST_CONSENT_VERSION,GUEST_COOKIE,guestFromRequest}=guestModule;
 const tag=crypto.randomBytes(3).toString('hex'),members=[],guests=[];let app,studio,service,photos,guestsService,member;
 const code=wanted=>e=>e.getResponse?.().code===wanted;
+// 2026-12-08: hourly guest caps. Tests run many generations within one hour, so the all-guest hourly cap is raised for the file
+// (restored in after) and the network hourly window is cleared where a test needs the next hour.
+const {KEY:HOURLY_KEY,raiseGuestHourlyCap}=require('./guest-hourly-cap.cjs');let restoreHourly;
+async function nextHour(ipHash){const {guestQuotaEpoch}=require('../dist/src/platform/guest-policy'),{digest}=require('../dist/src/auth/local/credentials'),epoch=await guestQuotaEpoch(db);
+ await db.authRateBucket.deleteMany({where:{id:digest('ai-photo:guest-ip-hour:'+(epoch?epoch+':':'')+ipHash+':'+Math.floor(Date.now()/3600000))}});}
 const png=(w,h)=>sharp({create:{width:w,height:h,channels:3,background:{r:200,g:120,b:160}}}).png().toBuffer();
 async function stub(url,init){if(url.endsWith('/moderations'))return new Response(JSON.stringify({results:[{flagged:false}]}),{status:200});if(url.endsWith('/images/generations'))return new Response(JSON.stringify({data:[{b64_json:(await png(1024,1536)).toString('base64')}]}),{status:200});throw new Error('unexpected '+url);}
 function browser(){const jar={};return{req:{get cookies(){return jar;}},res:{cookie(name,value){jar[name]=value;},clearCookie(name){delete jar[name];}}};}
@@ -24,9 +29,10 @@ before(async()=>{
  globalThis.__release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
  const result=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(result.status,0,result.stdout+result.stderr);
  member=crypto.randomUUID();members.push(member);await db.member.create({data:{id:member,email:member+'@guest.test.invalid',name:'체험 연결 QA',nickname:'체험 연결 QA',preferred_username:'guestclaim_'+tag,password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
+ restoreHourly=await raiseGuestHourlyCap(db);
  app=await NestFactory.create(PlatformModule,{logger:false});await app.init();studio=app.get(PlatformStudioService);service=app.get(PlatformService);photos=app.get(AiPhotoService);photos.fetcher=stub;guestsService=app.get(GuestService);
 });
-after(async()=>{await app?.close();try{const owners=[...members,...guests];await db.aiTrialSummary.deleteMany({where:{id:{in:guests}}});const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
+after(async()=>{await app?.close();try{await restoreHourly?.();}catch{}try{const owners=[...members,...guests];await db.aiTrialSummary.deleteMany({where:{id:{in:guests}}});const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
 
 test('a guest needs the consent of the current notice; the cookie holds a random token, the server only its hash',async()=>{
  const b=browser();await assert.rejects(guestsService.start(b.req,b.res,{consent:true,version:'old'}),code('GUEST_CONSENT_REQUIRED'));assert.equal(b.req.cookies[GUEST_COOKIE],undefined);
@@ -173,7 +179,12 @@ test('three trial credits, a single transactional publishing reward and the shar
  assert.equal(status.limit,4);
  assert.equal(status.postRewardClaimed,true);
  for(let n=0;n<2;n++)await photos.edit(g.id,edit(photo,{generationMethod:'fast'}),undefined,ip);
- const extra=await startGuest(),extraPhoto=await upload(extra.id);for(let n=0;n<4;n++)await photos.edit(extra.id,edit(extraPhoto,{generationMethod:'fast'}),undefined,ip);
+ const extra=await startGuest(),extraPhoto=await upload(extra.id);
+ // 2026-12-08: one network may make 5 an hour (GUEST_IP_HOURLY_LIMIT); the refused try is kept and the next hour opens again.
+ await assert.rejects(photos.edit(extra.id,edit(extraPhoto,{generationMethod:'fast'}),undefined,ip),e=>code('GUEST_IP_HOURLY_LIMIT')(e)&&/\d\d:00에 다시/.test(e.getResponse().message));
+ assert.equal(await photos.guestRemaining(extra.id),3,'hourly network refusal does not debit the visitor');
+ await nextHour(ip.ipHash);
+ for(let n=0;n<4;n++)await photos.edit(extra.id,edit(extraPhoto,{generationMethod:'fast'}),undefined,ip);
  const h=await startGuest(),hp=await upload(h.id);
  assert.equal((await photos.edit(h.id,edit(hp),undefined,ip)).remaining,2);
  await assert.rejects(photos.edit(h.id,edit(hp),undefined,ip),code('GUEST_IP_LIMIT'));
@@ -220,6 +231,31 @@ test("guest AI: the 200-a-day guest budget closes trials without touching the me
   assert.equal(await photos.guestRemaining(g.id),before,'the visitor keeps the refused try');
   assert.equal(await read('ai-photo:total'),memberTotal,'still untouched');
  }finally{await db.authRateBucket.update({where:{id},data:{count:guestTotal}});}
+});
+
+test('2026-12-08: the all-guest hourly cap closes this hour with the signup bonus, keeps the try and alerts once',async()=>{
+ const {digest}=require('../dist/src/auth/local/credentials'),hour=Math.floor(Date.now()/3600000),id=digest('ai-photo:guest-total-hour:'+hour);
+ const g=await startGuest(),photo=await upload(g.id),ip={ipHash:'hourly'+tag};
+ await db.platformSetting.update({where:{key:HOURLY_KEY},data:{value:{limit:7}}});
+ const prior=(await db.authRateBucket.findUnique({where:{id}}))?.count;
+ await db.authRateBucket.upsert({where:{id},create:{id,count:7,expires_at:new Date((hour+1)*3600000)},update:{count:7}});
+ try{
+  const before=await photos.guestRemaining(g.id);
+  for(let n=0;n<2;n++)await assert.rejects(photos.edit(g.id,edit(photo),undefined,ip),e=>{const r=e.getResponse();return r.code==='GUEST_HOURLY_SIGNUP_BONUS'&&/^기본 10장 \+ 가입보상 \d+장$/.test(r.message);});
+  assert.equal(await photos.guestRemaining(g.id),before,'the visitor keeps the refused try');
+  const alerts=await db.platformOperationalEvent.findMany({where:{dedupe_key:'guest-ai-hour-closed:'+hour}});
+  assert.equal(alerts.length,1,'one Telegram alert per closed hour');assert.equal(alerts[0].type,'guest.ai_hour_closed');assert.equal(alerts[0].data.limit,7);
+  // Without a bonus left (claimed), the plain hourly refusal names the next opening hour.
+  await db.$executeRaw`UPDATE guest_closure_offers SET claimed_by='claimed-elsewhere' WHERE guest_id=${g.id}`;
+  await assert.rejects(photos.edit(g.id,edit(photo),undefined,ip),e=>code('GUEST_HOURLY_CLOSED')(e)&&e.getResponse().message.includes(String((hour+1+9)%24).padStart(2,'0')+':00에 다시 열려요'));
+  // An operator raising the cap reopens this hour at once.
+  await db.platformSetting.update({where:{key:HOURLY_KEY},data:{value:{limit:8}}});
+  await photos.edit(g.id,edit(photo),undefined,ip);
+ }finally{
+  await db.platformSetting.update({where:{key:HOURLY_KEY},data:{value:{limit:100000}}});
+  if(prior===undefined)await db.authRateBucket.deleteMany({where:{id}});else await db.authRateBucket.update({where:{id},data:{count:prior}});
+  await db.platformOperationalEvent.deleteMany({where:{dedupe_key:'guest-ai-hour-closed:'+hour}});await db.$executeRaw`DELETE FROM guest_closure_offers WHERE guest_id=${g.id}`;
+ }
 });
 
 test('2026-11-16: the guest author edits the category, title and body of their own post; others, empty text and deletion stay refused',async()=>{
