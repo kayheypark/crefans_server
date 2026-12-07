@@ -26,3 +26,9 @@ test('the guard refuses a non-Korean request on every guest API except shared ca
  assert.match(fs.readFileSync('src/platform/media.controller.ts','utf8'),/@Post\('guest'\) @UseGuards\(GuestRegionGuard\)/,'guest photo upload');
  assert.equal((fs.readFileSync('src/platform/ai-photo.ts','utf8').match(/GuestRegionGuard|requireKoreanGuest/g)||[]).length,0,'member AI routes untouched');
 });
+
+test('the refusal message reads as a network problem and does not reveal the region rule',()=>{
+ const r=require('../dist/src/platform/guest-region');
+ assert.equal(r.GUEST_REGION_MESSAGE,'네트워크 연결이 원활하지 않아요. 연결 상태를 확인하고 다시 시도해 주세요.');
+ assert.throws(()=>r.requireKoreanGuest('85.214.0.1'),e=>{const b=e.getResponse?.()??e.response;const t=JSON.stringify(b);return /GUEST_REGION_BLOCKED/.test(t)&&!/한국|Korea/.test(t);});
+});

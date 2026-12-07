@@ -9,7 +9,9 @@ import {KR_IPV4,KR_IPV6} from './kr-ip-ranges';
 // 2026-12-07 user decision: someone kept using the signed-out AI trial through a VPN (Germany) and back, spending generation
 // tokens. Signed-out AI photo edits are allowed only from IP addresses registered to Korea (APNIC allocations, see
 // scripts/update-kr-ip-ranges.cjs); members may use a VPN. Loopback and private addresses (local/dev) pass.
-export const GUEST_REGION_MESSAGE='비회원 체험은 한국에서만 이용할 수 있어요. 회원가입하면 계속 이용할 수 있어요.';
+// 2026-12-07 user decision: the refusal reads as a network problem so VPN abusers are not told the region rule; the code
+// GUEST_REGION_BLOCKED still tells it apart for clients and logs.
+export const GUEST_REGION_MESSAGE='네트워크 연결이 원활하지 않아요. 연결 상태를 확인하고 다시 시도해 주세요.';
 function inRanges<T extends number|bigint>(ranges:readonly (readonly [T,T])[],value:T){let lo=0,hi=ranges.length-1;while(lo<=hi){const mid=(lo+hi)>>1,[a,b]=ranges[mid];if(value<a)hi=mid-1;else if(value>b)lo=mid+1;else return true;}return false;}
 const v6Ranges=KR_IPV6.map(([a,b])=>[BigInt('0x'+a),BigInt('0x'+b)] as const);
 function v6Value(ip:string){const [h,t='']=ip.split('::'),a=h?h.split(':'):[],b=t?t.split(':'):[];return [...a,...Array(8-a.length-b.length).fill('0'),...b].reduce((n,p)=>n*BigInt(65536)+BigInt(parseInt(p||'0',16)),BigInt(0));}
