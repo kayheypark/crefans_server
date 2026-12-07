@@ -26,7 +26,7 @@ before(async()=>{
  member=crypto.randomUUID();members.push(member);await db.member.create({data:{id:member,email:member+'@guest.test.invalid',name:'체험 연결 QA',nickname:'체험 연결 QA',preferred_username:'guestclaim_'+tag,password_hash:'unused',email_verified:true,status:'CONFIRMED'}});
  app=await NestFactory.create(PlatformModule,{logger:false});await app.init();studio=app.get(PlatformStudioService);service=app.get(PlatformService);photos=app.get(AiPhotoService);photos.fetcher=stub;guestsService=app.get(GuestService);
 });
-after(async()=>{await app?.close();try{const owners=[...members,...guests];const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
+after(async()=>{await app?.close();try{const owners=[...members,...guests];await db.aiTrialSummary.deleteMany({where:{id:{in:guests}}});const posts=await db.posting.findMany({where:{user_sub:{in:owners}},select:{id:true}});await db.postingMedia.deleteMany({where:{posting_id:{in:posts.map(p=>p.id)}}});await db.posting.deleteMany({where:{id:{in:posts.map(p=>p.id)}}});await db.media.deleteMany({where:{user_sub:{in:owners}}});await db.member.deleteMany({where:{id:{in:members}}});}finally{await db.$disconnect();await globalThis.__release?.();fs.rmSync(mediaRoot,{recursive:true,force:true});}});
 
 test('a guest needs the consent of the current notice; the cookie holds a random token, the server only its hash',async()=>{
  const b=browser();await assert.rejects(guestsService.start(b.req,b.res,{consent:true,version:'old'}),code('GUEST_CONSENT_REQUIRED'));assert.equal(b.req.cookies[GUEST_COOKIE],undefined);
@@ -278,6 +278,8 @@ test('admin AI trial history: list counts, detail with sample/presets/results/po
  assert.deepEqual((await listAiTrials(db,admin,{q:crypto.randomUUID()})).items,[],'an unknown number finds nothing');
  await assert.rejects(listAiTrials(db,admin,{q:'hello'}),code('AI_TRIAL_QUERY_INVALID'));
 
+ // 2026-12-07: the list reads the worker-refreshed summary (one worker tick).
+ await require('../dist/src/platform/admin-ai-trials').refreshTrialSummaries(db);
  const list=await listAiTrials(db,admin,{});const item=list.items.find(i=>i.id===g.id);
  assert.ok(item,'the trial is listed');assert.equal(list.pageSize,30);assert.ok(list.total>=2);
  assert.deepEqual({uploads:item.uploads,sampleUploads:item.sampleUploads,generated:item.generated,succeeded:item.succeeded,failed:item.failed,posts:item.posts,claimed:item.claimed},{uploads:2,sampleUploads:1,generated:1,succeeded:1,failed:1,posts:1,claimed:false});
@@ -321,6 +323,8 @@ test('admin AI trial favorites are per operator, filter the list, and combine wi
   await Promise.all([setTrialFavorite(db,a,g2.id,true),setTrialFavorite(db,a,g2.id,true)]);
   const mine=await listAiTrials(db,a,{favorites:'1'});assert.deepEqual(mine.items.map(i=>i.id).sort(),[g1.id,g2.id].sort());assert.equal(mine.total,2);assert.ok(mine.items.every(i=>i.favorite));
   assert.deepEqual((await listAiTrials(db,b,{favorites:'1'})).items,[],'another operator sees no stars');
+  // 2026-12-07: the list reads the worker-refreshed summary (one worker tick).
+  await require('../dist/src/platform/admin-ai-trials').refreshTrialSummaries(db);
   assert.equal((await listAiTrials(db,b,{})).items.find(i=>i.id===g1.id)?.favorite,false);
   assert.deepEqual((await listAiTrials(db,a,{favorites:'1',q:g2.id})).items.map(i=>i.id),[g2.id],'search within stars');
   assert.equal((await aiTrialDetail(db,a,g1.id,config)).favorite,true);assert.equal((await aiTrialDetail(db,b,g1.id,config)).favorite,false);
@@ -358,6 +362,8 @@ test('admin AI trial IP: list IP with fallback, detail IP list, exact IP search,
  for(const q of ['198.18.1','198.18.1.1.1','2001:db8::zz','198.18.1.1/24','198.18','fe80::1%en0'])await assert.rejects(listAiTrials(db,admin,{q}),code('AI_TRIAL_QUERY_INVALID'),q);
  await assert.rejects(listAiTrials(db,admin,{q:'hello'}),e=>e.getResponse?.().message==='체험 번호, PostHog 세션·방문자 번호, IP 주소를 입력해 주세요.');
 
+ // 2026-12-07: the list reads the worker-refreshed summary (one worker tick).
+ await require('../dist/src/platform/admin-ai-trials').refreshTrialSummaries(db);
  const listed=new Map((await listAiTrials(db,admin,{})).items.map(i=>[i.id,i.ip]));
  assert.equal(listed.get(g4),v4,'the first consent IP, not a later one');assert.equal(listed.get(g6),v6);
  assert.equal(listed.get(none),fallback,'no consent IP → the trial’s latest row with an IP');
@@ -366,6 +372,25 @@ test('admin AI trial IP: list IP with fallback, detail IP list, exact IP search,
  assert.deepEqual(detail.ips.map(x=>[x.ip,x.count]),[[later,1],[v4,1]],'distinct IPs, newest first, operator IP excluded');
  assert.ok(detail.ips.every(x=>x.firstAt&&x.lastAt));
  assert.deepEqual((await aiTrialDetail(db,admin,g6,config)).ips.map(x=>x.ip),[v6]);
+});
+
+// 2026-12-07 user request ("체험 기록 페이지 너무 늦게 열린다"): the list reads ai_trial_summaries. The worker refreshes trials
+// with new rows each minute and every trial once an hour; a trial whose consent row is gone loses its summary.
+test('admin AI trial list summary: new activity shows after a worker tick, a searched trial is summarized on the spot, gone trials drop',async()=>{
+ const {listAiTrials,refreshTrialSummaries}=require('../dist/src/platform/admin-ai-trials');
+ const admin={id:'sum-'+tag,role:'SUPER_ADMIN',is_active:true},g=await startGuest();
+ assert.ok(await refreshTrialSummaries(db)>=1);
+ let row=(await listAiTrials(db,admin,{q:g.id})).items[0];assert.deepEqual([row.uploads,row.generated],[0,0]);
+ await upload(g.id);await upload(g.id,{aiGenerated:true});
+ assert.deepEqual([(await listAiTrials(db,admin,{q:g.id})).items[0].uploads],[0],'the list may lag until the next worker tick');
+ await refreshTrialSummaries(db);
+ row=(await listAiTrials(db,admin,{q:g.id})).items[0];assert.deepEqual([row.uploads,row.generated],[1,1],'picked up by the incremental refresh');
+ const fresh=await startGuest();await db.aiTrialSummary.deleteMany({where:{id:fresh.id}});
+ assert.deepEqual((await listAiTrials(db,admin,{q:fresh.id})).items.map(i=>i.id),[fresh.id],'a searched trial not summarized yet is summarized on the spot');
+ await db.platformAuditLog.deleteMany({where:{action:'guest.consented',entity_id:fresh.id}});
+ await db.platformSetting.update({where:{key:'ai-trial-summary:state'},data:{value:{since:Date.now(),fullAt:Date.now()-3600001}}});
+ await refreshTrialSummaries(db);assert.equal(await db.aiTrialSummary.count({where:{id:fresh.id}}),0,'the hourly full refresh drops a trial whose consent row is gone');
+ const state=(await db.platformSetting.findUnique({where:{key:'ai-trial-summary:state'}})).value;assert.ok(Date.now()-state.fullAt<60000);
 });
 
 // 2026-11-24 user request: operators comment on AI trial posts as the official crefans account; members and visitors still cannot.

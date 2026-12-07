@@ -1,3 +1,4 @@
+import {refreshTrialSummaries} from './admin-ai-trials';
 import {reconcileMemberBalances} from './member-balance-summary';
 import {AiShopService} from './ai-shop';
 import {BankTransferService} from './bank-transfer';
@@ -86,6 +87,8 @@ export class PlatformJobsService {
   const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',hour:'2-digit',hourCycle:'h23'}).format(now));
   if(hour>=19)await run('media-cleanup',()=>this.cleanup(now));
   // Guest trial posts not linked to an account are deleted 10 years after posting (ai-record-retention.ts; was 30 days).
+  // 2026-12-07: console trial list summary (admin-ai-trials.ts refreshTrialSummaries).
+  await run('ai-trial-summary',()=>refreshTrialSummaries(this.db,now));
   await run('guest-expiry',async()=>{const n=await expireGuestPosts(this.db,now);if(n)activity['guest-expired']=n;});
   const expired=await this.db.subscription.updateMany({where:{auto_renew:false,status:'CANCELLED',ended_at:{lte:now}},data:{status:'EXPIRED'}});if(expired.count)activity['subscription-expired']=expired.count;
   const note=JSON.stringify({failures}),id='worker-health';await this.db.platformJob.upsert({where:{id},create:{id,locked_until:now,completed_at:now,note},update:{completed_at:now,note}});return{failures};
