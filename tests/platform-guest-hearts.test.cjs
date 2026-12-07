@@ -41,6 +41,14 @@ test('guest clicks are verified by the server: hearts +1, others −1, empty −
  await assert.rejects(hearts.clickHeart(db,guest,g.id,1,'e5'),e=>e.getStatus?.()===409,'a piece counts once');
  await assert.rejects(hearts.clickHeart(db,newGuest(),g.id,5,'e6'),e=>e.getStatus?.()===404,'another browser cannot click this game');
 });
-test('only one game at a time per browser (guest bucket lock)',async()=>{
- const guest=newGuest();await hearts.createHeartGame(db,guest);await assert.rejects(hearts.createHeartGame(db,guest),e=>e.getStatus?.()===409);
+// 2026-12-07 user decision: a new start (back button, then 만들기 again) ends and settles the open game instead of GAME_ACTIVE.
+test('a new start takes over: the open game ends with its hearts, still one live game per browser',async()=>{
+ const guest=newGuest(),first=await hearts.createHeartGame(db,guest);await hearts.startHeartGame(db,guest,first.id);
+ assert.equal((await hearts.clickHeart(db,guest,first.id,1,'t1')).score,1);
+ const second=await hearts.createHeartGame(db,guest);assert.notEqual(second.id,first.id);
+ const old=await db.aiHeartGame.findUnique({where:{id:first.id}});assert.equal(old.status,'settled');assert.equal(old.score,1,'hearts already earned are kept');
+ assert.equal((await hearts.clickHeart(db,guest,first.id,3,'t2')).score,1,'the old game takes no more clicks');
+ await hearts.closeHeartGame(db,guest,first.id,true);assert.equal((await db.aiHeartGame.findUnique({where:{id:first.id}})).status,'settled','the earlier generation finishing later changes nothing');
+ assert.equal((await db.aiHeartGame.findMany({where:{user_id:guest,status:{in:['ready','active']}}})).length,1);
+ await hearts.startHeartGame(db,guest,second.id);
 });
