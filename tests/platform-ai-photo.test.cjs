@@ -645,6 +645,17 @@ test('heart rewards stop at 100 hearts per member per KST day (2026-11-15 ask-me
  await db.aiHeartGame.deleteMany({where:{user_id:member}});await db.aiHeartWallet.deleteMany({where:{user_id:member}});await db.creator.deleteMany({where:{user_id:member}}).catch(()=>{});
 });
 
+test('review hearts count toward the same 100-heart daily cap when games settle afterwards (2026-12-07)',async()=>{
+ const h=require('../dist/src/platform/ai-photo-hearts');
+ const member=crypto.randomUUID();await db.creator.create({data:{user_id:member,is_active:true}}).catch(()=>{});
+ await db.aiHeartWallet.upsert({where:{user_id:member},create:{user_id:member,hearts:0},update:{hearts:0,credits:0}});
+ await db.aiPhotoReview.create({data:{id:crypto.randomUUID(),user_id:member,rating:5,sentiment:'positive',reward_hearts:30}});
+ const play=async score=>{const g=await db.aiHeartGame.create({data:{id:crypto.randomUUID(),user_id:member,kinds:[],clicks:[],score,status:'ended'}});return h.settleHeartGame(db,member,g.id);};
+ const results=[];for(let i=0;i<4;i++)results.push(await play(30));
+ assert.deepEqual(results.map(r=>r.earned),[30,30,10,0],'30 review hearts + 70 game hearts = 100');assert.equal(results[2].capped,true);
+ await db.aiHeartGame.deleteMany({where:{user_id:member}});await db.aiPhotoReview.deleteMany({where:{user_id:member}});await db.aiHeartWallet.deleteMany({where:{user_id:member}});await db.creator.deleteMany({where:{user_id:member}}).catch(()=>{});
+});
+
 // 2026-11-17 user decision: blocked outputs give the try back at most BLOCKED_GIVEBACK_DAILY times a day per member; the next
 // block counts the try and says so, so a refused request cannot be repeated without limit on the provider.
 test('blocked-output give-backs stop after the daily cap and the next block uses the try',async()=>{
