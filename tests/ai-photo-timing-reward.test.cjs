@@ -8,6 +8,7 @@ function fixture(user='member'){
  const game={id:'g',user_id:user,status:'active',score:0,clicks:[],created_at:new Date(),started_at:new Date()};const buckets=new Map(),wallet={hearts:0,credits:0};let credits=0,audits=0;const tx={
   $queryRaw:async()=>[], $executeRaw:async(strings,...values)=>{if(strings.join('').includes('timing'))throw Error('unexpected');if(strings.join('').includes('INSERT IGNORE')){if(buckets.has(values[0]))return 0;buckets.set(values[0],{count:values[1]});}return 1;},
   authRateBucket:{findUnique:async({where})=>buckets.get(where.id)||null,create:async({data})=>{a.equal(buckets.has(data.id),false);buckets.set(data.id,data);return data;},update:async({where,data})=>{a.ok(buckets.has(where.id));buckets.set(where.id,{...buckets.get(where.id),...data});}},
+  aiRewardLot:{create:async()=>({})},// 2026-12-07: reward lots (ai-reward-lots) are recorded next to the wallet credit
   media:{findFirst:async({where})=>where.user_sub===user&&where.id.startsWith('own')?{id:where.id}:null},
   aiHeartGame:{findFirst:async({where})=>where.user_id===user?game:null,update:async({data})=>Object.assign(game,data),updateMany:async({data})=>{Object.assign(game,data);return{count:1};}},
   aiHeartWallet:{upsert:async()=>{credits+=5;wallet.credits+=5;},findUnique:async()=>wallet},memberBalanceSummary:{upsert:async()=>{}},platformAuditLog:{create:async()=>audits++}

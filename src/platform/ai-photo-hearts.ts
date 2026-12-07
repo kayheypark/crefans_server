@@ -1,4 +1,5 @@
 import {refreshMemberBalance} from './member-balance-summary';
+import {recordRewardLot,restoreRewardLots,takeRewardLots} from './ai-reward-lots';
 import {randomInt,randomUUID} from 'crypto';
 import {reject} from './http';
 import {appendAudit} from './audit';
@@ -48,13 +49,14 @@ export async function settleHeartGame(db:any,user:string,id:string){return db.$t
   // 2026-12-07 user decision ("게임 하트 상한 수정"): review hearts count toward the same daily cap (reviews already subtract games),
   // so a review first followed by games can no longer reach 130 hearts a day.
   reviews=(await tx.aiPhotoReview.aggregate({_sum:{reward_hearts:true},where:{user_id:user,created_at:{gte:since}}}))._sum.reward_hearts||0,used=games+reviews,earned=Math.max(0,Math.min(g.score,AI_HEART_DAILY_CAP-used));
- const before=await heartBalance(tx,user),next=heartConversion(before.hearts+earned);await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:next.hearts,credits:next.credits},update:{hearts:next.hearts,credits:{increment:next.credits}}});await refreshMemberBalance(tx,user,['rewards']);await tx.aiHeartGame.update({where:{id},data:{status:'settled',score:earned,converted:next.credits}});await appendAudit(tx,{category:'business',action:'ai-photo.hearts_settled',entityId:user,data:{targetId:id,count:earned,played:g.score,dailyCap:AI_HEART_DAILY_CAP,after:{hearts:next.hearts,credits:next.credits}}});return{...await heartBalance(tx,user),earned,capped:earned<g.score,converted:next.credits};});}
+ const before=await heartBalance(tx,user),next=heartConversion(before.hearts+earned);await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:next.hearts,credits:next.credits},update:{hearts:next.hearts,credits:{increment:next.credits}}});await recordRewardLot(tx,user,next.credits,'game');await refreshMemberBalance(tx,user,['rewards']);await tx.aiHeartGame.update({where:{id},data:{status:'settled',score:earned,converted:next.credits}});await appendAudit(tx,{category:'business',action:'ai-photo.hearts_settled',entityId:user,data:{targetId:id,count:earned,played:g.score,dailyCap:AI_HEART_DAILY_CAP,after:{hearts:next.hearts,credits:next.credits}}});return{...await heartBalance(tx,user),earned,capped:earned<g.score,converted:next.credits};});}
 export async function reserveHeartUnits(tx:any,user:string,id:string,needed:number){
  const wallet=await heartBalance(tx,user),units=Math.min(wallet.credits,needed);
  if(!units)return null;
  await tx.aiHeartWallet.update({where:{user_id:user},data:{credits:{decrement:units}}});
+ const use=await tx.aiHeartUse.create({data:{id,user_id:user,units}});await takeRewardLots(tx,user,units,id);
  await refreshMemberBalance(tx,user,['rewards']);
- return tx.aiHeartUse.create({data:{id,user_id:user,units}});
+ return use;
 }
 export async function reserveHeartCredit(db:any,user:string,id:string){
  return db.$transaction(async(tx:any)=>{await lockHeartUser(tx,user);return reserveHeartUnits(tx,user,id,1);});
@@ -63,7 +65,7 @@ export async function finishHeartUnits(tx:any,id:string,success:boolean){
  const use=await tx.aiHeartUse.findUnique({where:{id}});
  if(!use)return;
  const changed=await tx.aiHeartUse.updateMany({where:{id,status:'reserved'},data:{status:success?'consumed':'released'}});
- if(changed.count&&!success){await tx.aiHeartWallet.update({where:{user_id:use.user_id},data:{credits:{increment:use.units}}});await refreshMemberBalance(tx,use.user_id,['rewards']);}
+ if(changed.count&&!success){const back=await restoreRewardLots(tx,use.user_id,id,use.units);if(back>0)await tx.aiHeartWallet.update({where:{user_id:use.user_id},data:{credits:{increment:back}}});await refreshMemberBalance(tx,use.user_id,['rewards']);}
 }
 export async function finishHeartCredit(db:any,id:string,success:boolean){
  const use=await db.aiHeartUse.findUnique({where:{id}});if(!use)return;

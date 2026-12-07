@@ -1,4 +1,5 @@
 import {refreshMemberBalance} from './member-balance-summary';
+import {recordRewardLot,takeRewardLots} from './ai-reward-lots';
 // Operator-sent AI photo 이용권 (2026-11-24 user request: "운영 콘솔에서 특정 회원에게 크리에이터든 아니든 이용권 전송").
 // Which balance: the member's '○장 보유' (AiPhotoService.quota remaining) is free daily left + paid shop orders + reward credits
 // (ai_heart_wallets.credits). Free daily resets every day and the shop orders are the paid ledger (refunds pro rata to the price
@@ -49,7 +50,7 @@ export async function grantAiCredits(db:PrismaClient,admin:any,memberId:string,i
   }
   if(!member.enabled)reject(409,'MEMBER_DISABLED','비활성 회원에게는 보낼 수 없습니다.');
   const g=await tx.aiPhotoCreditGrant.create({data:{member_id:memberId,request_id:requestId,quantity,reason,member_message:memberMessage,granted_by:admin.id}});
-  await tx.aiHeartWallet.upsert({where:{user_id:memberId},create:{user_id:memberId,hearts:0,credits:quantity},update:{credits:{increment:quantity}}});
+  await tx.aiHeartWallet.upsert({where:{user_id:memberId},create:{user_id:memberId,hearts:0,credits:quantity},update:{credits:{increment:quantity}}});await recordRewardLot(tx,memberId,quantity,'operator');
   await refreshMemberBalance(tx,memberId,['rewards']);
   await tx.memberNotification.create({data:{member_id:memberId,type:AI_CREDIT_NOTIFICATION_TYPE,text:creditNotificationText(quantity,memberMessage),path:AI_CREDIT_NOTIFICATION_PATH}});
   await appendAudit(tx,{category:'admin',action:'admin.ai_credits_granted',entityId:memberId,data:{changedBy:admin.id,memberId,count:quantity,targetId:g.id,after:{contentHash:contentDigest(reason)}}});
@@ -66,7 +67,7 @@ export async function revokeAiCredits(db:PrismaClient,admin:any,memberId:string,
   if(g.revoked_at)reject(409,'GRANT_REVOKED','이미 회수한 지급입니다.');
   const available=(await heartBalance(tx,memberId)).credits,amount=Math.min(g.quantity,Math.floor(available*2)/2);
   if(amount<=0)reject(409,'NOTHING_TO_REVOKE','회원이 이미 모두 사용해 회수할 이용권이 없습니다.');
-  await tx.aiHeartWallet.update({where:{user_id:memberId},data:{credits:{decrement:amount}}});
+  await tx.aiHeartWallet.update({where:{user_id:memberId},data:{credits:{decrement:amount}}});await takeRewardLots(tx,memberId,amount);
   await refreshMemberBalance(tx,memberId,['rewards']);
   await tx.aiPhotoCreditGrant.update({where:{id:g.id},data:{revoked_quantity:amount,revoked_at:new Date(),revoked_by:admin.id,revoke_reason:reason}});
   await appendAudit(tx,{category:'admin',action:'admin.ai_credits_revoked',entityId:memberId,data:{changedBy:admin.id,memberId,count:amount,targetId:g.id,after:{contentHash:contentDigest(reason)}}});

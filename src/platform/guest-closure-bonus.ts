@@ -1,4 +1,5 @@
 import {guestBaseCredits} from './guest-policy';
+import {recordRewardLot} from './ai-reward-lots';
 import {Prisma} from '@prisma/client';
 import {refreshMemberBalance} from './member-balance-summary';
 
@@ -17,7 +18,7 @@ export async function claimClosureBonus(tx:Prisma.TransactionClient,guest:string
  // MySQL FOUND_ROWS can count a matched row even when IGNORE skips the unique root collision.
  const [receipt]=await tx.$queryRaw<{claimed_by:string|null;reward_credits:number}[]>`SELECT claimed_by,reward_credits FROM guest_closure_offers WHERE guest_id=${guest} FOR UPDATE`;
  if(receipt?.claimed_by!==member)return 0;
- await tx.aiHeartWallet.upsert({where:{user_id:member},create:{user_id:member,hearts:0,credits:receipt.reward_credits},update:{credits:{increment:receipt.reward_credits}}});
+ await tx.aiHeartWallet.upsert({where:{user_id:member},create:{user_id:member,hearts:0,credits:receipt.reward_credits},update:{credits:{increment:receipt.reward_credits}}});await recordRewardLot(tx,member,receipt.reward_credits,'signup');
  await refreshMemberBalance(tx,member,['rewards']);
  await tx.memberNotification.create({data:{member_id:member,type:'ai_credit',text:`비회원 체험 마감 보상으로 AI 사진 이용권 ${receipt.reward_credits}장이 지급됐어요.`,path:'/studio/content/new'}});
  return receipt.reward_credits;

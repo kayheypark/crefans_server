@@ -1,4 +1,5 @@
 import {digest} from '../auth/local/credentials';
+import {recordRewardLot} from './ai-reward-lots';
 import {appendAudit} from './audit';
 import {reject} from './http';
 import {grantGuestShareReward,isGuestId,guestRewardDay,guestIpHashFromEnv} from './guest-policy';
@@ -117,7 +118,7 @@ export async function settleTimingReward(tx:any,user:string,g:any){
    else{
     await tx.authRateBucket.create({data:{id:keys[0],count:TIMING_REWARD,expires_at:expires}});
     if(!isGuestId(user)){
-     await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:0,credits:TIMING_REWARD},update:{credits:{increment:TIMING_REWARD}}});
+     await tx.aiHeartWallet.upsert({where:{user_id:user},create:{user_id:user,hearts:0,credits:TIMING_REWARD},update:{credits:{increment:TIMING_REWARD}}});await recordRewardLot(tx,user,TIMING_REWARD,'timing');
      await refreshMemberBalance(tx,user,['rewards']);
     }
     awarded=TIMING_REWARD;
