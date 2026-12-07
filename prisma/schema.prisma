@@ -2584,3 +2584,24 @@ model GuestClosureOffer {
  claimed_at DateTime? @db.DateTime(3)
  @@map("guest_closure_offers")
 }
+
+/// 2026-12-07: console trial list (admin-ai-trials.ts). Derived from audit/media/posting rows; refreshed every minute for
+/// changed trials and fully once an hour, which also drops trials whose own data is gone.
+model AiTrialSummary {
+ id String @id @db.VarChar(64)
+ started_at DateTime @db.DateTime(3)
+ last_activity_at DateTime @db.DateTime(3)
+ uploads Int @default(0)
+ sample_uploads Int @default(0)
+ generated Int @default(0)
+ succeeded Int @default(0)
+ failed Int @default(0)
+ posts Int @default(0)
+ claimed Boolean @default(false)
+ entry String? @db.VarChar(255)
+ ip String? @db.VarChar(45)
+ refreshed_at DateTime @db.DateTime(3)
+
+ @@index([started_at], map: "ai_trial_summaries_started_at_idx")
+ @@map("ai_trial_summaries")
+}
