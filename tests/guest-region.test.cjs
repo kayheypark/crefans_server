@@ -11,9 +11,18 @@ test('Korean registry ranges pass; Germany, US and unknown addresses do not; loc
  for(const ip of ['127.0.0.1','10.1.2.3','172.20.0.5','192.168.0.9','::1','fd00::5'])assert.equal(koreanOrLocalIp(ip),true,ip);
  assert.ok(KR_IPV4.length>500&&KR_IPV6.length>50);
 });
-test('guest edit refuses a non-Korean address with GUEST_REGION_BLOCKED before any work; members are not checked',()=>{
- assert.throws(()=>requireKoreanGuest('85.214.0.1'),e=>e.getStatus?.()===403&&e.getResponse?.().code==='GUEST_REGION_BLOCKED'||String(JSON.stringify(e.getResponse?.())).includes('GUEST_REGION_BLOCKED'));
- const src=fs.readFileSync('src/platform/guest.ts','utf8'),line=src.split('\n').find(l=>l.includes("edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any)"));
- const at=line.indexOf('requireKoreanGuest(requestContext.getStore()?.ip)');assert.ok(at>=0&&at<line.indexOf('this.photos.'),'checked before the edit starts');
- assert.equal((fs.readFileSync('src/platform/ai-photo.ts','utf8').match(/requireKoreanGuest/g)||[]).length,0,'member edit path untouched');
+// 2026-12-07 user decision ("일괄 인터셉트가 되어야함"): one guard covers every signed-out trial API, so a direct API call from abroad is refused too.
+test('the guard refuses a non-Korean request on every guest API except shared catalogs and member claim; members are not checked',()=>{
+ const {GuestRegionGuard}=require('../dist/src/platform/guest-region'),{Reflector}=require('@nestjs/core'),{requestContext}=require('../dist/src/platform/request-context');
+ const {GuestController}=require('../dist/src/platform/guest'),guard=new GuestRegionGuard(new Reflector());
+ const ctx=name=>({getHandler:()=>GuestController.prototype[name],getClass:()=>GuestController});
+ const at=(ip,fn)=>requestContext.run({ip,peerIp:ip,requestId:'t'},fn);
+ const blocked=e=>e.getStatus?.()===403&&JSON.stringify(e.getResponse?.()).includes('GUEST_REGION_BLOCKED');
+ for(const name of ['edit','start','session','hearts','translate','caption','content','review','editStatus'])if(GuestController.prototype[name]){
+  assert.throws(()=>at('85.214.0.1',()=>guard.canActivate(ctx(name))),blocked,name);assert.equal(at('10.0.0.1',()=>guard.canActivate(ctx(name))),true,name);}
+ for(const name of ['costumeLicenses','presetAccess','claimable','claim'])assert.equal(at('85.214.0.1',()=>guard.canActivate(ctx(name))),true,name);
+ assert.throws(()=>guard.canActivate(ctx('edit')),blocked,'no request address: refused');
+ const src=fs.readFileSync('src/platform/guest.ts','utf8');assert.match(src,/@Controller\('guest'\) @UseGuards\(GuestRegionGuard\)/);
+ assert.match(fs.readFileSync('src/platform/media.controller.ts','utf8'),/@Post\('guest'\) @UseGuards\(GuestRegionGuard\)/,'guest photo upload');
+ assert.equal((fs.readFileSync('src/platform/ai-photo.ts','utf8').match(/GuestRegionGuard|requireKoreanGuest/g)||[]).length,0,'member AI routes untouched');
 });

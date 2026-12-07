@@ -1,4 +1,4 @@
-import {requireKoreanGuest} from './guest-region';
+import {GuestRegionGuard,SkipGuestRegion} from './guest-region';
 import {signedCostumeCategories} from './costume-licenses';
 import {memberPresets} from './preset-access';
 import {Param,Body,Controller,Query,Get,Injectable,Post,Req,Res,UploadedFile,UseGuards,UseInterceptors} from '@nestjs/common';
@@ -111,11 +111,11 @@ export class GuestService{
  }
 }
 
-@Controller('guest')
+@Controller('guest') @UseGuards(GuestRegionGuard)
 export class GuestController{
  constructor(private guests:GuestService,private studio:PlatformStudioService,private photos:AiPhotoService,private captions:GuestCaptionService){}
- @Get('costume-licenses') costumeLicenses(){return this.guests.costumeLicenses();}
- @Get('preset-access') presetAccess(){return this.guests.presetAccess();}
+ @Get('costume-licenses') @SkipGuestRegion() costumeLicenses(){return this.guests.costumeLicenses();}
+ @Get('preset-access') @SkipGuestRegion() presetAccess(){return this.guests.presetAccess();}
  @Get('session') session(@Req() req:any){return this.guests.status(req,id=>this.photos.guestQuota(id));}
  @Post('session') start(@Req() req:any,@Res({passthrough:true}) res:any,@Body() body:any){return this.guests.start(req,res,body);}
  @Post('replay-session') replaySession(@Req() req:any,@Body() body:any){return this.guests.replaySession(req,body?.sessionId,body?.distinctId);}
@@ -135,7 +135,7 @@ export class GuestController{
  @Post('content/:id') async editContent(@Req() req:any,@Param('id') postId:string,@Body() body:any){const id=this.guests.require(req);await this.guests.guard('edit',id);return this.studio.updateGuestText(id,postId,body);}
  @Get('ai-photo/edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(this.guests.require(req),job,true);}
  @Post('ai-photo/edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
- edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req);requireKoreanGuest(requestContext.getStore()?.ip);const guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}
- @Get('claim') @UseGuards(PlatformAuthGuard) claimable(@Req() req:any){return this.guests.claimable(req.user.sub,req);}
- @Post('claim') @UseGuards(PlatformAuthGuard) claim(@Req() req:any,@Res({passthrough:true}) res:any){return this.guests.claim(req.user.sub,req,res);}
+ edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req),guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}
+ @Get('claim') @UseGuards(PlatformAuthGuard) @SkipGuestRegion() claimable(@Req() req:any){return this.guests.claimable(req.user.sub,req);}
+ @Post('claim') @UseGuards(PlatformAuthGuard) @SkipGuestRegion() claim(@Req() req:any,@Res({passthrough:true}) res:any){return this.guests.claim(req.user.sub,req,res);}
 }
