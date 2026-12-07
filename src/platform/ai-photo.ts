@@ -10,7 +10,7 @@ import {listSavedPrompts,saveSavedPrompt} from './ai-photo-prompts';
 import {listPhotoLibrary,savePhotoLibrary,photoLibraryReferences,recentLibrarySource,rememberLibrarySource,LIBRARY_REFERENCE_RULES} from './ai-photo-library';
 import {deferHeartSettlement,heartBalance,createHeartGame,startHeartGame,closeHeartGame,clickHeart,settleHeartGame,timingEvent} from './ai-photo-hearts';
 import {rewardExpirySummary,rewardExpiryStart,REWARD_VALID_DAYS} from './ai-reward-lots';
-import {paidPhotoCount} from './ai-shop';
+import {paidPhotoCount,paidExpirySummary} from './ai-shop';
 import {reserveGuestUsage,reserveMemberUsage,finishPhotoUsage} from './ai-photo-usage';
 // Studio AI photo editor (2026-11-08 user request): outfit (masked), makeup, expression, pose or background edits of the creator's own uploaded photo.
 // Order: allow-list → own completed image → text checks → daily limits → input moderation (fail closed) → Seedream image edit
@@ -224,7 +224,7 @@ export class AiPhotoService{
   const allowed=await aiPhotoAllowed(this.service.db,sub)&&this.configured();
   const [paid,wallet,prices]=await Promise.all([paidPhotoCount(this.service.db,sub),heartBalance(this.service.db,sub),videoPrices(this.service.db)]);
   const ownedTickets=paid+wallet.credits;
-  return{videoPrices:prices,allowed,limit:this.settings.perDay,remaining:allowed?Math.max(0,this.settings.perDay-await this.used(this.creatorKey(sub)))+ownedTickets:0,ownedTickets,paidRemaining:allowed?paid:0,hearts:allowed?wallet.hearts:0,rewardRemaining:allowed?wallet.credits:0,rewardExpiries:allowed?await rewardExpirySummary(this.service.db,sub):[],rewardValidDays:rewardExpiryStart()?REWARD_VALID_DAYS:null,typicalSeconds:allowed?await this.typicalSeconds():null,resetTickets:allowed?await ticketSummary(this.service.db,sub):{count:0,nextExpiresAt:null}};
+  return{videoPrices:prices,allowed,limit:this.settings.perDay,remaining:allowed?Math.max(0,this.settings.perDay-await this.used(this.creatorKey(sub)))+ownedTickets:0,ownedTickets,paidRemaining:allowed?paid:0,hearts:allowed?wallet.hearts:0,rewardRemaining:allowed?wallet.credits:0,rewardExpiries:allowed?await rewardExpirySummary(this.service.db,sub):[],paidExpiries:allowed?await paidExpirySummary(this.service.db,sub):[],rewardValidDays:rewardExpiryStart()?REWARD_VALID_DAYS:null,typicalSeconds:allowed?await this.typicalSeconds():null,resetTickets:allowed?await ticketSummary(this.service.db,sub):{count:0,nextExpiresAt:null}};
  }
  async hearts(sub:string,input:any){await this.service.member(sub);if(!await aiPhotoAllowed(this.service.db,sub))reject(403,'AI_PHOTO_NOT_ALLOWED','AI 사진 편집 권한이 필요해요.');
   if(input?.action==='start')return createHeartGame(this.service.db,sub);
