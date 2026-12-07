@@ -9,7 +9,7 @@ import {reject,text} from './http';
 import {digest} from '../auth/local/credentials';
 import {randomUUID} from 'crypto';
 import {ticketCounts} from './ai-photo-tickets';
-import {GUEST_QUOTA_EPOCH_SETTING,guestQuotaEpoch,GUEST_CAP_KEY,guestDailyCap,validGuestCap,GUEST_BASE_KEY,guestBaseCredits} from './guest-policy';
+import {GUEST_QUOTA_EPOCH_SETTING,guestQuotaEpoch,GUEST_CAP_KEY,guestDailyCap,validGuestCap,GUEST_BASE_KEY,guestBaseCredits,GUEST_HOURLY_KEY,guestHourlyCap} from './guest-policy';
 
 export const reasonOf=(value:unknown)=>{const reason=typeof value==='string'?value.trim():'';if(reason.length<2||reason.length>500)reject(400,'INVALID_REASON','사유를 2~500자로 입력해주세요.');return reason;};
 const handleOf=(value:unknown)=>{const handle=typeof value==='string'?value.trim().replace(/^@/,'').toLowerCase():'';if(!/^[a-z0-9_.]{2,30}$/.test(handle))reject(400,'INVALID_HANDLE','크리에이터 핸들을 확인해주세요.');return handle;};
@@ -170,11 +170,13 @@ export async function resetAllAiPhotoQuota(db:PrismaClient,admin:any,input:any){
 
 /** Reset the visitor and IP quotas by advancing the epoch. Daily service budgets and reward records use separate keys. */
 export async function guestAiQuotaStatus(db:any,admin:any){requirePermission(admin,'members','view');const row=await db.platformSetting.findUnique({where:{key:GUEST_QUOTA_EPOCH_SETTING}});const usage=await db.authRateBucket.findUnique({where:{id:digest('ai-photo:guest-total:'+Math.floor(Date.now()/86400000))}});
- return{epoch:await guestQuotaEpoch(db),resetAt:row?.updated_at??null,used:usage?.count??0,limit:await guestDailyCap(db),baseCredits:await guestBaseCredits(db)};}
+ const hour=await db.authRateBucket.findUnique({where:{id:digest('ai-photo:guest-total-hour:'+Math.floor(Date.now()/3600000))}});
+ return{epoch:await guestQuotaEpoch(db),resetAt:row?.updated_at??null,used:usage?.count??0,limit:await guestDailyCap(db),hourlyUsed:hour?.count??0,hourlyLimit:await guestHourlyCap(db),baseCredits:await guestBaseCredits(db)};}
 
 export async function saveGuestDailyCap(db:PrismaClient,admin:any,input:any){
  requirePermission(admin,'members','update');
- const limit=input?.limit,baseCredits=input?.baseCredits;
+ const limit=input?.limit,baseCredits=input?.baseCredits,hourlyLimit=input?.hourlyLimit;
+ if(hourlyLimit!==undefined&&!validGuestCap(hourlyLimit))reject(400,'INVALID_GUEST_HOURLY_CAP','시간당 한도는 0 이상의 정수를 입력해 주세요.');
  if(baseCredits!==undefined&&!validGuestCap(baseCredits))reject(400,'INVALID_GUEST_CREDITS','기본 지급 장수는 0 이상의 정수를 입력해 주세요.');
  if(!validGuestCap(limit))reject(400,'INVALID_GUEST_CAP','0 이상의 정수를 입력해 주세요.');
  await db.$transaction(async tx=>{
@@ -184,9 +186,13 @@ export async function saveGuestDailyCap(db:PrismaClient,admin:any,input:any){
    const base={value:{credits:baseCredits},updated_by:admin.id};
    await tx.platformSetting.upsert({where:{key:GUEST_BASE_KEY},create:{key:GUEST_BASE_KEY,...base},update:base});
   }
-  await appendAudit(tx,{category:'admin',action:'admin.guest_daily_cap',data:{changedBy:admin.id,after:{limit,...(baseCredits===undefined?{}:{baseCredits})}}});
+  if(hourlyLimit!==undefined){
+   const hourly={value:{limit:hourlyLimit},updated_by:admin.id};
+   await tx.platformSetting.upsert({where:{key:GUEST_HOURLY_KEY},create:{key:GUEST_HOURLY_KEY,...hourly},update:hourly});
+  }
+  await appendAudit(tx,{category:'admin',action:'admin.guest_daily_cap',data:{changedBy:admin.id,after:{limit,...(baseCredits===undefined?{}:{baseCredits}),...(hourlyLimit===undefined?{}:{hourlyLimit})}}});
  });
- return{limit,...(baseCredits===undefined?{}:{baseCredits})};
+ return{limit,...(baseCredits===undefined?{}:{baseCredits}),...(hourlyLimit===undefined?{}:{hourlyLimit})};
 }
 
 async function bumpGuestQuota(tx:Prisma.TransactionClient,adminId:string,reason:string){
