@@ -8,6 +8,7 @@ const {publishedCatalog}=require('./legal-fixture.cjs');
 const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {memberEntrySource,entryFilter}=require('../dist/src/platform/member-entry-source');
 const {adminMembers}=require('../dist/src/platform/admin-console');
+const {signupAttribution}=require('../dist/src/platform/admin-signup-attribution');
 const {purgeMember}=require('../dist/src/platform/member-purge');
 // 2026-11-23 user decision (가입 시 첫 유입 utm 저장): the signup keeps the tab's first visit (utm_*, first page, time) per member,
 // drops invalid or personal-looking values without failing the signup, the console filters members by utm_source/utm_campaign,
@@ -79,5 +80,12 @@ test('signup keeps the member post that led to it; bad or unknown post ids are d
   assert.equal(await db.memberEntrySource.count({where:{member_id:unknown.id}}),0,'an unknown post id alone leaves no row; the signup still succeeds');
   const listed=(await adminMembers(db,{search:led.id})).items[0];
   assert.deepEqual(listed.entry.signupPost,{id:post.id,title:tag+' 유입 게시물',authorId:author});
+ // 2026-12-08 user request (크리에이터 가입 유도 집계): counted per author and per post; the unknown post id adds nothing.
+ const before=(await signupAttribution(db)).items.find(a=>a.authorId===author);
+ assert.deepEqual(before.posts.find(p=>p.id===post.id),{id:post.id,title:tag+' 유입 게시물',signups:1});
+ await signup({signupPostId:post.id});
+ const tally=await signupAttribution(db),mine=tally.items.find(a=>a.authorId===author);
+ assert.equal(mine.posts.find(p=>p.id===post.id).signups,2);assert.equal(mine.signups,before.signups+1);
+ assert.equal(tally.total,tally.items.reduce((n,a)=>n+a.signups,0));
  }finally{await db.posting.delete({where:{id:post.id}});}
 });

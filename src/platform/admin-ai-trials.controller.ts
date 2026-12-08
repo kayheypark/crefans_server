@@ -10,6 +10,7 @@ import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {reject} from './http';
 import {aiTrialDetail,aiTrialMedia,listAiTrials,setTrialFavorite} from './admin-ai-trials';
 import {uploadAlbum} from './admin-upload-album';
+import {signupAttribution} from './admin-signup-attribution';
 import {listReviews} from './ai-photo-reviews';
 import {addOfficialTrialComment,deleteOfficialTrialComment} from './official-trial-comments';
 import {memberAiHistory,memberAiLibrary,memberAiLibraryVideo,memberAiMedia} from './admin-member-ai';
@@ -24,6 +25,7 @@ import {videoThumbnail} from './video-thumbnail';
 export class AiTrialsAdminController {
  constructor(private service:PlatformService,private config:ConfigService,private storage:PlatformMediaStorage){}
 // 2026-11-21 user request: AI photo reviews in the same console menu.
+ @Get('signup-attribution') @Header('Cache-Control','private, no-store') @Permit(['members','view']) signupAttribution(){return signupAttribution(this.service.db);}
  @Get('uploads') @Header('Cache-Control','private, no-store') @Permit(['members','view']) uploads(@Query() query:any){return uploadAlbum(this.service.db,query);}
  @Get('ai-photo-reviews') @Header('Cache-Control','private, no-store') @Permit(['members','view']) reviews(@Query() query:any){return listReviews(this.service.db,query);}
  @Get('ai-trials') @Header('Cache-Control','private, no-store') @Permit(['members','view']) list(@Query() query:any,@Req() req:any){return listAiTrials(this.service.db,req.admin,query);}
