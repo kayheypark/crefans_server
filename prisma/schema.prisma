@@ -2622,3 +2622,18 @@ model AiTrialSummary {
  @@index([started_at], map: "ai_trial_summaries_started_at_idx")
  @@map("ai_trial_summaries")
 }
+
+/// 2026-12-08: 익명 질문함. 누구나(비회원 포함) 크리에이터에게 익명으로 질문하고, 크리에이터가 답한 질문만 프로필에 공개된다.
+/// 질문자 회원 ID·IP는 저장하지 않는다(속도 제한은 auth_rate_buckets의 해시 키로만).
+model CreatorQuestion {
+  id          String    @id @default(uuid()) @db.VarChar(36)
+  /// 질문을 받은 크리에이터 회원 ID(members.id)
+  creator_id  String    @db.VarChar(191)
+  body        String    @db.VarChar(300)
+  answer      String?   @db.Text
+  answered_at DateTime?
+  is_deleted  Boolean   @default(false)
+  created_at  DateTime  @default(now())
+  @@index([creator_id, is_deleted, answered_at])
+  @@map("creator_questions")
+}
