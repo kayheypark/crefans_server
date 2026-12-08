@@ -26,8 +26,8 @@ test('owner switch persists, isolates rooms, rejects malformed values, disables 
  const count=await db.creatorChatMessage.count({where:{creator_id:room}});
  for(const req of [a.req,{user:{sub:room}}])await assert.rejects(api.send(room,'꺼진 방 메시지',req,a.response),e=>e.getResponse().code==='CHAT_DISABLED');
  assert.equal(await db.creatorChatMessage.count({where:{creator_id:room}}),count);
- assert.equal((await api.read(room,undefined,a.req,a.response)).items.length,initial.items.length,'history remains public');
- await studio.settings({user:{sub:room}},true);await api.send(room,'다시 시작',a.req,a.response);assert.equal((await studio.read({user:{sub:room}},undefined)).enabled,true);
+ assert.equal((await api.read(room,undefined,a.req,a.response)).items.length,0,'unused room is not public');assert.equal((await studio.read({user:{sub:room}},undefined)).items.length,initial.items.length,'owner history remains');
+ await studio.settings({user:{sub:room}},true,true);await api.send(room,'다시 시작',a.req,a.response);assert.equal((await studio.read({user:{sub:room}},undefined)).enabled,true);
 });
 test('disable wins over a send which passed the initial enabled check',async()=>{
  const a=visitor();await api.read(room,undefined,a.req,a.response);let reached,release;
@@ -37,7 +37,7 @@ test('disable wins over a send which passed the initial enabled check',async()=>
  await waiting;await studio.settings({user:{sub:room}},false);release();
  await assert.rejects(sent,e=>e.getResponse().code==='CHAT_DISABLED');
  assert.equal(await db.creatorChatMessage.count({where:{creator_id:room,body:'경합 중인 메시지'}}),0);
- await studio.settings({user:{sub:room}},true);
+ await studio.settings({user:{sub:room}},true,true);
 });
 
 test('only the author edits; anonymous ownership is bound to cookie and room',async()=>{
@@ -74,4 +74,17 @@ test('private messages are owner-only across list, cursor and author mutation; r
  assert.equal((await api.read(room,undefined,b.req,b.response)).items.find(x=>x.id===message.id).body,message.body);
  await api.remove(room,message.id,a.req,a.response);
  await assert.rejects(studio.visibility({user:{sub:room}},message.id,false),e=>e.getStatus()===404);
+});
+
+
+test('visibility and activation are separate, dependent, persistent and legacy paused rooms stay visible',async()=>{
+ const a=visitor();await studio.settings({user:{sub:room}},true,true);const m=await api.send(room,'활성화 전환 검증',a.req,a.response);
+ await studio.settings({user:{sub:room}},undefined,false);
+ assert.deepEqual(await api.availability(room),{enabled:true,active:false});assert.ok((await api.read(room,undefined,a.req,a.response)).items.some(x=>x.id===m.id));
+ await assert.rejects(api.send(room,'비활성 전송',a.req,a.response),e=>e.getResponse().code==='CHAT_DISABLED');
+ await studio.settings({user:{sub:room}},false);assert.deepEqual(await api.availability(room),{enabled:false,active:false});assert.equal((await api.read(room,undefined,a.req,a.response)).items.length,0);
+ await assert.rejects(studio.settings({user:{sub:room}},undefined,true),e=>e.getStatus()===400);
+ await studio.settings({user:{sub:room}},true);assert.deepEqual(await api.availability(room),{enabled:true,active:false});await studio.settings({user:{sub:room}},undefined,true);await api.send(room,'활성화 후 전송',a.req,a.response);
+ await db.platformSetting.update({where:{key:chatSettingKey(room)},data:{value:{enabled:false}}});assert.deepEqual(await api.availability(room),{enabled:true,active:false});
+ await studio.settings({user:{sub:room}},undefined,true);assert.deepEqual(await api.availability(room),{enabled:true,active:true});
 });

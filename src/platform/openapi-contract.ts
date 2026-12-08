@@ -494,8 +494,10 @@ add('post','creators/{creatorId}/chat','크리에이터','공개 채팅 메시�
 add('get','studio/chat','스튜디오','본인 공개 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json});
 add('delete','studio/chat/{id}','스튜디오','본인 방 메시지 삭제',{response:json,description:'방 주인만 가능, 소프트 삭제.'});
 
-add('put','studio/chat/settings','스튜디오','본인 익명 채팅 사용 여부',{body:object({enabled:bool},['enabled']),response:object({enabled:bool}),description:'로그인한 방 주인만 변경. 기본true, false이면 소유자 포함 새 메시지 전송403 CHAT_DISABLED. 기존 대화/닉네임 보존, GET은 enabled 포함. 전송과 설정변경은 방별 직렬화.'});
+add('put','studio/chat/settings','스튜디오','본인 익명 채팅 사용 여부',{body:object({enabled:bool,active:bool}),response:object({enabled:bool,active:bool}),description:'로그인 방 주인만 변경. enabled는 팬 UI 노출, active는 전송 가능 여부. 사용false이면 activefalse, 사용false 상태 activetrue 거절. 사용true·activefalse이면 대화 조회 가능/전송403 CHAT_DISABLED. 기존 enabled단독 저장값은 사용true·active=기존값으로 해석. 전송/설정 방별 직렬화.'});
 add('put','creators/{creatorId}/chat/{id}','크리에이터','본인 채팅 메시지 수정',{body:object({body:maxString(300)},['body']),response:json,description:'작성자만 수정. 크리에이터는 로그인 주인·is_creator, 익명은 방별 HttpOnly 쿠키 별칭으로 판정. 다른 작성자/방/삭제된 메시지는404. 생성시각·별칭 유지.'});
 add('delete','creators/{creatorId}/chat/{id}','크리에이터','채팅 메시지 삭제',{response:json,description:'익명은 본인 쿠키 별칭 메시지만, 로그인 방 주인은 관리 삭제 가능. 소프트 삭제.'});
 
 add('put','studio/chat/{id}/visibility','스튜디오','메시지 나만 보기 변경',{body:object({isPrivate:bool},['isPrivate']),response:json,description:'로그인 방 주인만 변경. true이면 작성자 포함 공개 목록/커서/수정/삭제 API에서 제외, 주인 목록에서만 조회. false로 다시 공개. 기존 내용 보존.'});
+
+add('get','creators/{creatorId}/chat/settings','크리에이터','익명 채팅 노출 상태',{response:object({enabled:bool,active:bool}),description:'본문 없는 공개 노출 상태, private/no-store. 사용false이면 공개 대화 GET은 빈 목록, 스튜디오에서 기존 대화 보존.'});
