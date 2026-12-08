@@ -1,3 +1,4 @@
+import {eventIsVisible} from './event-visibility';
 import {refreshMemberBalance} from './member-balance-summary';
 import {previousAccounts} from './member-rejoin';
 import {BankTransferService,BANK_TRANSFER_HOURS} from './bank-transfer';
@@ -92,6 +93,7 @@ export class BeansService {
   const old=await db.beanPromotion.findUnique({where:{request_key:EVENT_PREFIX+digest(member)}});
   if(old){if(old.member_id!==member||old.quantity!==EVENT_QUANTITY||old.actor_id!==EVENT_ACTOR)reject(409,'BEAN_REQUEST_CONFLICT','지급 이력 확인이 필요합니다. 고객센터로 문의해주세요.');const lot=await db.beanLot.findFirst({where:{member_id:member,bucket:'promotion',grant_id:old.id}});return{status:'claimed',quantity:EVENT_QUANTITY,claimedAt:old.created_at.toISOString(),expiresAt:lot?.expires_at?.toISOString()||null};}
   // 2026-11-24 (탈퇴 후 재가입 허용): once per person — an earlier account of the same email / CI / phone already received it.
+  if(!await eventIsVisible(db,'promotion-beans'))return{status:'unavailable',quantity:EVENT_QUANTITY,claimedAt:null,expiresAt:null};
   const prior=await previousAccounts(db,member);
   if(prior.length&&await db.beanPromotion.findFirst({where:{request_key:{in:prior.map(id=>EVENT_PREFIX+digest(id))}},select:{id:true}}))return{quantity:EVENT_QUANTITY,claimedAt:null,expiresAt:null,status:'ineligible'};
   return{quantity:EVENT_QUANTITY,claimedAt:null,expiresAt:null,status:this.available()?'available':'unavailable',...(this.phones?.enabled()?{phoneRequired:true,phoneVerified:await this.phones.verified(member)}:{})};

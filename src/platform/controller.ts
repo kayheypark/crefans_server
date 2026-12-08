@@ -9,11 +9,13 @@ import {updateProfilePhotos} from './profile-photos';
 import {myReferral,referralHistory} from './referrals';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard} from './platform-auth.guard';
 import {lowSuccessCostumes} from './ai-costume-low-success';
+import {eventVisibility} from './event-visibility';
 @Controller()
 export class PlatformController {
  constructor(private service:PlatformService,private emailChange:EmailChangeService,private categories:CategoriesService,private local:LocalMemberService){}
  @Get('categories/:id/icon/:version') categoryIcon(@Param('id') id:string,@Param('version') version:string,@Res() res:any){return this.categories.image(id,version,res);}
  @Get('health') async health(){await this.service.db.$queryRaw`SELECT 1`;return{status:'ready',version:'v1'};}
+ @Get('events/visibility') @Header('Cache-Control','no-store') async visibleEvents(){return {ids:(await eventVisibility(this.service.db)).filter(e=>e.visible).map(e=>e.id)};}
  @Get('events/founding-badge') @Header('Cache-Control','private, no-store') @UseGuards(PlatformAuthGuard) foundingBadge(@Req() r:any){return this.service.foundingBadge(r.user.sub);}
  @Post('events/founding-badge/claim') @UseGuards(PlatformAuthGuard) claimBadge(@Req() r:any,@Body() b:any){return this.service.claimBadge(r.user.sub,b);}
  @Put('me/founding-badge') @UseGuards(PlatformAuthGuard) badgeVisibility(@Req() r:any,@Body() b:any){return this.service.badgeVisibility(r.user.sub,b);}

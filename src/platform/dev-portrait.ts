@@ -3,23 +3,26 @@ import {createHash,createHmac,randomBytes} from 'node:crypto';
 import type {PrismaClient} from '@prisma/client';
 import {reject} from './http-error';
 
-const origin='https://www-dev.crefans.com';
+// 2026-12-08 user decision: video editing is controlled by ai_video_grants (DB) on every server, not by which server runs.
+// The Seedance project is deployment configuration: crefans-seedance-prod in production, crefans-seedance-dev on the development server.
+export const seedanceProject=()=>{const p=process.env.SEEDANCE_PROJECT;return p==='crefans-seedance-prod'||p==='crefans-seedance-dev'?p:null;};
+const origin=process.env.APP_ENV==='devbox'?'https://www-dev.crefans.com':'https://crefans.com';
 const host='ark.ap-southeast-1.byteplusapi.com';
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 const mac=(key:string|Buffer,s:string)=>createHmac('sha256',key).update(s).digest();
 export function portraitAllowed(user:{sub:string}){
- return Boolean(user?.sub && process.env.DEV_SEEDANCE_PROJECT==='crefans-seedance-dev' &&
+ return Boolean(user?.sub && !!seedanceProject() &&
   process.env.BYTEPLUS_ACCESS_KEY_ID && process.env.BYTEPLUS_SECRET_ACCESS_KEY);
 }
 function configuration(sub:string){
  if(!sub)reject(404,'NOT_FOUND','로그인이 필요해요.');
  const ak=process.env.BYTEPLUS_ACCESS_KEY_ID,sk=process.env.BYTEPLUS_SECRET_ACCESS_KEY;
- if(!ak||!sk||process.env.DEV_SEEDANCE_PROJECT!=='crefans-seedance-dev')reject(503,'PORTRAIT_SETUP','개발 서버의 얼굴 인증 키를 설정해 주세요.');
+ if(!ak||!sk||!seedanceProject())reject(503,'PORTRAIT_SETUP','개발 서버의 얼굴 인증 키를 설정해 주세요.');
  return {ak,sk};
 }
 async function call(sub:string,action:string,params:object){
  const {ak,sk}=configuration(sub);
- const body=JSON.stringify({...params,ProjectName:'crefans-seedance-dev'});
+ const body=JSON.stringify({...params,ProjectName:seedanceProject()});
  const date=new Date().toISOString().replace(/[:-]|\.\d{3}/g,''),day=date.slice(0,8);
  const query='Action='+action+'&Version=2024-01-01';
  const names='content-type;host;x-content-sha256;x-date',digest=hash(body);
@@ -122,7 +125,7 @@ export async function preparePortrait(sub:string,source:string,db:ReceiptStore){
  }finally{s.busy=false;}
 }
 export function portraitSource(grant:string){
- if(grant && process.env.DEV_SEEDANCE_PROJECT==='crefans-seedance-dev'){
+ if(grant && !!seedanceProject()){
   const now=Date.now();
   for(const [sub,s] of sessions){
    if(s.grant===grant && s.source && s.expires>now && s.grantUntil>now)return {sub,id:s.source};

@@ -6,6 +6,7 @@ import {reject} from './http-error';
 const COSTUME_ASSETS:Record<string,string>={
  "0f9fcb":"asia-meme-china-fire",
  "a80e17":"asia-meme-mint-stockings",
+  "c412fe": "wuwa-changli",
  "81fc11": "wuwa-lily",
  "8c040e": "wuwa-suoming",
  "1b511c": "wuwa-hsin",
@@ -63,9 +64,9 @@ const COSTUME_ASSETS:Record<string,string>={
  "f69133": "wuwa-yangyang",
  "c6207d": "wuwa-yuanwu",
  "d14ebf": "wuwa-chixia",
- "c412fe": "wuwa-changli",
  "d8c347": "gymwear-charcoal-training",
  "93df04": "gymwear-white-training",
+ "88da10": "christmas-rudolph-bikini",
  "d6a974": "christmas-santa-bikini",
  "a4c6e2":"christmas-karina-santa-girl",
  "b36814":"christmas-pink-bunny-santa",
@@ -601,7 +602,9 @@ const CHRISTMAS_MALE_DETAILS:Record<string,string>={
  '799275':'worn nineteenth-century brown long coat, beige shirt, grey-brown long trousers, flat cap, small cloth bag, bread and brown boots',
  '3324f9':'burgundy velvet dinner jacket, white dress shirt, black bow tie, black tailored long trousers and black dress shoes',
 };
-export function costumeGenderRule(ids:string[],targetGender?:string):string{
+export function costumeGenderRule(ids:string[],targetGender?:string,composite=false):string{
+ if(targetGender==='female' && ids.includes('88da10'))return 'Dress the subject in the referenced two-piece reindeer swimsuit. The bottom is an opaque classic bikini brief with a narrow ivory waist belt and small center buckle, white fawn spots on the hips, and curved high-cut leg openings from the crotch to each hip. The thighs are uncovered. Remove any shorts, straight hems, pockets and trouser legs from the source outfit.'+(composite?' Replace the entire visible original wardrobe in image 1, including all sleeves, shirt collars, undershirts, jackets and shoulder straps. The brown halter swim top is the only upper garment; its straps run over bare shoulders. Include the small reindeer ear and antler headband on the crown within the original framing. Preserve the original adult identity, pose and scene.':'');
+ if(targetGender==='female' && ids.includes('b36814'))return 'For the pink bunny Santa look, retain the exact hair color, cut and texture of image 1 under the bunny headband. Transfer only the costume from image 2. Keep the shoulders strapless, two white pompoms down the center and two lace trims when visible.';
  if(targetGender!=='male')return '';
  const details=ids.map(id=>CHRISTMAS_MALE_DETAILS[canonicalId(id)||'']).filter(Boolean);
  return details.length?'Seasonal menswear: '+details.join('; ')+'. Apply these masculine garment cuts rather than the female dress variant. Keep an adult male presentation, natural male body proportions and the source facial identity, hair color, hairstyle, age, pose and background; never copy the mannequin body or the reference face. Only requested headwear may cover the original hair.':'';
@@ -611,6 +614,11 @@ export async function readCostumeReference(id:string,targetGender?:string):Promi
  if(['0f9fcb','a80e17'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  if(['d67837','153ee4','3b500b','a7c8b8','4a7e25','aec515','9e3589','fd5827','13db22','be7f02','c6207d','d8c347'].includes(canonical)&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
  if(['b464fe','3e501b','b36814','a4c6e2','d6a974','93df04','c412fe','81fc11','8c040e','1b511c','ade601','49dc24','ef7d28','b9fa25','ae4d2e','dd052c','4e3b79','b20b02','d26aa7','c5fed6','53b978','438a9c','127c09','673d43','c51386','88868e','be94c2','31af9d','3c2d21','f12aac','ed7efe','6465b3','28a117','76224b','452f3a','ae9f12','77bb9f','9ed771','628b2e','37389d','57d861','2eb417','f625e1','ebbeec','b51167','d7caaa','5ae600','3341f7','5d4fc6','5f5761','08ff3e','f69133','d14ebf'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
+ if(canonical==='88da10'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','루돌프 비키니는 여성 인물만 선택할 수 있어요.');
+ if(canonical==='d6a974'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타 비키니는 여성 인물만 선택할 수 있어요.');
+ if(canonical==='b464fe'&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','산타걸은 여성 인물만 선택할 수 있어요.');
+ if(['d67837','153ee4','3b500b','a7c8b8','4a7e25','aec515','9e3589','fd5827','13db22','be7f02','c6207d','d8c347'].includes(canonical)&&targetGender==='female')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 남성 인물만 선택할 수 있어요.');
+ if(['0f9fcb','a80e17','b36814','a4c6e2','93df04','c412fe','81fc11','8c040e','1b511c','ade601','49dc24','ef7d28','b9fa25','ae4d2e','dd052c','4e3b79','b20b02','d26aa7','c5fed6','53b978','438a9c','127c09','673d43','c51386','88868e','be94c2','31af9d','3c2d21','f12aac','ed7efe','6465b3','28a117','76224b','452f3a','ae9f12','77bb9f','9ed771','628b2e','37389d','57d861','2eb417','f625e1','ebbeec','b51167','d7caaa','5ae600','3341f7','5d4fc6','5f5761','08ff3e','f69133','d14ebf'].includes(canonical)&&targetGender==='male')reject(400,'COSTUME_GENDER_UNAVAILABLE','이 의상은 여성 인물만 선택할 수 있어요.');
  try{return await readFile(join(__dirname,'ai-photo-costumes',(targetGender==='male'?CHRISTMAS_MALE_ASSETS[canonical]||COSTUME_ASSETS[canonical]:COSTUME_ASSETS[canonical])+'-v2.webp'));}
  catch{reject(503,'COSTUME_REFERENCE_UNAVAILABLE','의상 사진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');}
 }

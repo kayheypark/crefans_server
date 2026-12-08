@@ -1077,6 +1077,7 @@ enum PaymentStatus {
 //
 /// Identity key is the original Cognito sub; existing business tables are untouched.
 model Member {
+ video_grant AiVideoGrant?
   dev_portrait_receipts DevPortraitReceipt[]
   id                 String   @id @db.VarChar(191)
   email              String   @unique @db.VarChar(191)
@@ -2579,6 +2580,15 @@ model AiVideoJob {
  @@index([status,next_check])
  @@map("ai_video_jobs")
 }
+
+model AiVideoGrant {
+ member_id String @id @db.VarChar(191)
+ member Member @relation(fields:[member_id],references:[id],onDelete:Cascade)
+ reason String @db.VarChar(500)
+ created_at DateTime @default(now())
+ @@map("ai_video_grants")
+}
+
 model GuestClosureOffer {
  reward_credits Int @default(3)
  guest_id String @id @db.VarChar(46)

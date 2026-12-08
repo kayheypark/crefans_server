@@ -16,14 +16,14 @@ test('video requests route by resolution and reject unsupported sizes before inf
 });
 
 test('development AI videos require verified portrait for members and guests',async t=>{
- const old=process.env.DEV_SEEDANCE_PROJECT;
- process.env.DEV_SEEDANCE_PROJECT='crefans-seedance-dev';
+ const old=process.env.SEEDANCE_PROJECT;
+ process.env.SEEDANCE_PROJECT='crefans-seedance-dev';
  try{
   const input={size:480,seconds:4,selfPhotoConfirmed:true,sourceId:'source',action:'wave'};
   for(const guest of [false,true]){
    await assert.rejects(AiPhotoService.prototype.createVideo.call({},'qa',input,guest),e=>e.getStatus()===403);
   }
- }finally{if(old===undefined)delete process.env.DEV_SEEDANCE_PROJECT;else process.env.DEV_SEEDANCE_PROJECT=old;}
+ }finally{if(old===undefined)delete process.env.SEEDANCE_PROJECT;else process.env.SEEDANCE_PROJECT=old;}
 });
 
 test('all person and camera presets reach the video request, including legacy selections',async()=>{

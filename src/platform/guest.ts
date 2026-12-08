@@ -17,7 +17,7 @@ import {reject} from './http';
 import {requestContext} from './request-context';
 import {LocalMemberService} from '../auth/local/local-member.service';
 
-import {guestBaseCredits,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHARE_REWARD,grantGuestShareReward,GUEST_SHOP_REWARD,grantGuestShopReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
+import {guestBaseCredits,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHOP_REWARD,grantGuestShopReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export * from './guest-policy';
 const COOKIE_DAYS=30;
@@ -76,20 +76,8 @@ export class GuestService{
   });
   return{granted};
  }
- // 2026-11-20 user decision: the trial reward is paid at the first share (share sheet finished or link copied), once per
- // browser, for the guest's own completed AI result. Nothing about the share is stored besides the reward bucket.
- async shareDone(req:any,mediaId:unknown){
-  const id=this.require(req);
-  if(typeof mediaId!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(mediaId))reject(400,'GUEST_SHARE_INVALID','공유할 사진을 확인해 주세요.');
-  const media=await this.service.db.media.findFirst({where:{id:mediaId as string,user_sub:id,type:'IMAGE',processing_status:'COMPLETED',is_deleted:false,metadata:{path:'$.aiGenerated',equals:true}},select:{id:true}});
-  if(!media)reject(404,'GUEST_SHARE_NOT_FOUND','공유할 결과 사진을 찾을 수 없어요.');
-  const granted=await this.service.db.$transaction(async tx=>{
-   const done=await grantGuestShareReward(tx,id);
-   if(done)await appendAudit(tx,{category:'business',action:'guest.ai_result_share_reward',entityId:id,data:{amount:GUEST_SHARE_REWARD,via:'share'}});
-   return done;
-  });
-  return{granted};
- }
+ // Older clients still report link copies here. Only a verified delivery may grant a ticket.
+ shareDone(req:any){this.require(req);return {granted:false};}
  // 2026-11-20 user request: the console trial history links to the PostHog replay of the visit. The browser reports the PostHog
  // session ID (a random UUID, no content) once per ID; the same ID is stored once (source_id), at most 50 per trial a day.
  async replaySession(req:any,sessionId:unknown,distinctId?:unknown){
@@ -131,7 +119,7 @@ export class GuestController{
  @Get('session') session(@Req() req:any){return this.guests.status(req,id=>this.photos.guestQuota(id));}
  @Post('session') start(@Req() req:any,@Res({passthrough:true}) res:any,@Body() body:any){return this.guests.start(req,res,body);}
  @Post('replay-session') replaySession(@Req() req:any,@Body() body:any){return this.guests.replaySession(req,body?.sessionId,body?.distinctId);}
- @Post('ai-photo/share-done') shareDone(@Req() req:any,@Body() body:any){return this.guests.shareDone(req,body?.mediaId);}
+ @Post('ai-photo/share-done') shareDone(@Req() req:any,@Body() body:any){return this.guests.shareDone(req);}
  @Post('ai-photo/shop-click') shopClick(@Req() req:any){return this.guests.shopClick(req);}
  // 2026-11-21: server-verified waiting game for visitors (30 hearts → 0.5 credit, 3 a day per browser and per network).
  @Post('ai-photo/hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.guestHearts(this.guests.require(req),body);}
@@ -145,8 +133,6 @@ export class GuestController{
  // 2026-11-16 user decision: the signed-out author may edit only the title and body of their own post; deleting stays unavailable.
  // Declared after content/caption so that literal route wins.
  @Post('content/:id') async editContent(@Req() req:any,@Param('id') postId:string,@Body() body:any){const id=this.guests.require(req);await this.guests.guard('edit',id);return this.studio.updateGuestText(id,postId,body);}
- @Post('ai-photo/video') createVideo(@Req() req:any,@Body() body:any){return this.photos.startPaidVideo(this.guests.require(req),body,true);}
- @Get('ai-photo/video') videoStatus(@Req() req:any,@Query('job') job:string){return this.photos.readVideo(this.guests.require(req),job,true);}
  @Get('ai-photo/edit-status') editStatus(@Req() req:any,@Query('job') job:string){return this.photos.editJobStatus(this.guests.require(req),job,true);}
  @Post('ai-photo/edit') @UseInterceptors(FileInterceptor('mask',{storage:memoryStorage(),limits:{fileSize:5*1024*1024,files:1}}))
  edit(@Req() req:any,@Body() body:any,@UploadedFile() mask:any){const owner=this.guests.require(req),guest={ipHash:this.guests.ipHash()};return body?.async==='true'?this.photos.startEditJob(owner,body,mask,guest):this.photos.edit(owner,body,mask,guest);}

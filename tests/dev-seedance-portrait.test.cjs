@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {portraitAllowed,confirmPortrait,beginPortrait,preparePortrait,verifiedPortraitUri,portraitSource}=require('../dist/src/platform/dev-portrait');
 test('development members have isolated sessions and require matching active assets',async t=>{
- Object.assign(process.env,{DEV_SEEDANCE_PROJECT:'crefans-seedance-dev',BYTEPLUS_ACCESS_KEY_ID:'mock',BYTEPLUS_SECRET_ACCESS_KEY:'mock'});
+ Object.assign(process.env,{SEEDANCE_PROJECT:'crefans-seedance-dev',BYTEPLUS_ACCESS_KEY_ID:'mock',BYTEPLUS_SECRET_ACCESS_KEY:'mock'});
  const rows=new Map();
  const db={devPortraitReceipt:{deleteMany:async()=>{},create:async({data})=>rows.set(data.token_hash,data),findUnique:async({where})=>rows.get(where.token_hash),updateMany:async({where,data})=>Object.assign(rows.get(where.token_hash),data)}};
  let issued=0;
@@ -14,10 +14,10 @@ test('development members have isolated sessions and require matching active ass
   const results={CreateVisualValidateSession:{H5Link:'https://www.byteplus.com/verify',BytedToken:'opaque'+(++issued)},GetVisualValidateResult:{GroupId:'group-mock'},CreateAsset:{Id:'asset-mock'},GetAsset:{Status:active?'Active':'Processing'}};
   return Response.json({Result:results[action]});
  });
- process.env.DEV_SEEDANCE_PROJECT='production';
+ process.env.SEEDANCE_PROJECT='production';
  assert.equal(portraitAllowed({sub:'tester'}),false);
  await assert.rejects(beginPortrait('tester',db));
- process.env.DEV_SEEDANCE_PROJECT='crefans-seedance-dev';
+ process.env.SEEDANCE_PROJECT='crefans-seedance-dev';
  await assert.rejects(beginPortrait(''));
  assert.equal(portraitAllowed({sub:'other',email:'other@example.test'}),true);
  assert.equal(portraitAllowed({sub:'tester',email:'qa@example.test'}),true);

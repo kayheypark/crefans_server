@@ -1,3 +1,12 @@
+## 2026-12-07 중국 밈 운영 배포 (사용자 명시 승인, 진행 중)
+- 범위: 중국 밈(기존 ID asia-meme), 국기 로고 최종 중간 크기, 민트 스타킹 세트(a80e17)·중국 파이리(0f9fcb) 여성 의상 카드/서버 마네킹 참조. 미승인 1차 인물 모델은 제외(approved.json 변경0), 남성 거부·미지정 인물base 폴백 유지.
+- 합격: 운영기준코드에서 관련검사/빌드, 변경파일이 이번 의상연결범위뿐인지확인, prod승격→devbox빌드→운영교체완료표지/스모크→실컨테이너참조SHA·성별거부·폴백→HTTP에셋/메뉴중국밈/카드2개선택 확인. DB스키마·환경값 변경없음. 추가유료생성없음.
+- 기준 frontprod a2627ac2/serverprod29d93ab. front feat/asia-meme는prod기준작업·dev통합검증후 release브랜치FF, server는최신prod위에이번3개커밋만cherry-pick(2ba47c9/48fe6cb/925e381). 기존운영생성/인증설정·타세션작업보존.
+- 준비검증: front관련14/14·tsc0, server관련4/4·build0. 변경파일 front7/server6(PROGRESS포함) 범위확인, approved.json/schema/runtime.env.example 차이0.
+- prod→dev 검사: 배포전원래기준선부터실패(front c973ebc5/server0d8c541 AI동영상운영제외 커밋과 이후 독립이력 충돌). 이번작업은이미dev에서선별통합검증됨. 기존운영/개발분리의도보존하며 배포래퍼 --allow-prod-only로진행. dev전체를운영에올리지않음.
+- 복구: 2026-11-21사용자규약에따라devbox전용7일보관·맥반입/이전이미지tar없음, 배포도구의완료표지·직전이미지1개보존·검증실패원본유지절차사용. DB마이그레이션없음.
+- 다음: prod푸시·API→front배포(관리자변경없음), 실제운영검증·복구post확인. 증거 serverrelease작업본 .local/china-meme-prod/, 기존생성품질/비용은 /Users/ethan/repository/crefans_server-asia-meme/.local/{asia-meme,china-fire}/.
+
 ## 2026-12-07 아시아 밈 첫 여성 의상 (진행 중)
 - 사용자 요청: 코스프레에 아시아 밈 분류 신설, 참고 사진 두 장의 동일 의상 1세트, 개발만 배포. 여성·Seedream 최대 5회(재시도 포함) 명시 승인.
 - 합격: 카테고리/카드 노출, 여성 선택과 남성 거부, 서버 참조 디코드/해시, 원본 포즈 유지 1차 여성 모델+서로 다른 가상 성인 2명 육안 검증 후 승인 등록, 컴파일 실제 선택/폴백, dev 통합·개발 배포 소스와 HTTP 응답 확인. 운영 제외.
@@ -31,6 +40,11 @@
 - 개발 카카오: devbox ~/crefans-dev/.env KAKAO_JS_KEY(테스트 앱 JS 키, 저장소 미커밋) + compose.yml frontend build args NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY. 백업 compose.yml/.env .bak-kakao-20261130. 개발 번들에 키 포함 확인. 카카오 개발자 콘솔에 www-dev.crefans.com 웹 도메인 등록은 사용자 확인 필요(미확인).
 - 검증: 서버 tests/ai-photo-timing-reward.test.cjs 13/13(원래 코드 6 실패), 프론트 tests/ai-photo-timing-attempts.test.cjs 4/4(원래 코드 3 실패), game-flow 1/1(timing-status 순서 반영), timing-game 7/7·heart-game 3/3, typecheck 0. deploy-dev server 115109·front 115215 실패0. 개발 실측(비회원 Playwright): status 5/5 → start 1~5 남은 4..0 → 6번째 TIMING_ATTEMPTS, 없는 사진 공유 TIMING_SHARE_NOT_FOUND. 실제 공유로 +3 적립은 유료 생성이 필요해 단위 테스트로만 확인. 서버 MySQL 통합 테스트(ai-photo-timing-mysql.cjs) 미실행.
 - 미확인/결정 필요: 카카오 운영정책에서 보상형 공유 허용 여부(2026-11-30 검색으로 명시 조항 확인 못함, https://developers.kakao.com/terms/ko/site-policies-20231115 직접 확인 필요). 메타 App Development Guidelines는 플랫폼에 해가 없으면 공유 보상 허용(https://developers.facebook.com/docs/development/terms-and-policies/app-dev-guidelines/). 약관·처리방침 문구 반영은 사용자 수기 개정 사안. 운영 배포 미실시.
+- 다음: dev 통합·개발 배포/응답 확인. 추가 생성은 별도 예산 필요.
+
+## 2026-11-28 전체 운영 배포·AI 동영상 편집만 제외
+- 사용자명시승인: dev변경전부(서버/프론트/콘솔)운영반영, AI동영상만제외. prod기준 release브랜치에서dev병합후createVideo/videoStatus/관련서명·브랜딩생성코드·게스트/회원API/OpenAPI제거. 사진고해상도·실사/작업복구·가입분석및기타dev변경유지. 운영환경/공급사키변경없음.
+- 합격: 빌드/사진·복구·결제/인증대역·OpenAPI기동계약, 동영상API없음, migration/운영런타임소스일치, 복구본devbox/finalize. next:검사·승격/배포. prod/dev차이는사용자가명시한AI동영상제외라배포래퍼 --allow-prod-only 사용(개발AI동영상보존).
 
 ## 2026-11-28 Seedream 공통 실사·고해상도 개발 반영
 
@@ -4016,6 +4030,8 @@ API 702bd93 / front 0805847, deploy-dev.sh server/front 종료0·스모크 실�
 사용자 상품사진3장 참고. 인물없는2번째사진만 Seedream 참조로 사용. 핑크 벨벳 하트넥 미니/흰 폼폼2개/레이스2줄/토끼귀/방울초커/핑크롱장갑을 성인 마네킹 카드로 새 제작. 여성전용·크리스마스분류·NEW/등록일/전용공유제목. 승인 최대4회=카드1+기준착용1+두얼굴2. 개발만 배포, 운영제외. 합격: 디자인시각검수·여성제한·에셋해시·등록일·관련검사/빌드·개발실화면. 기존 핫산타2종과 AI동영상 개발기능 보존. 상품 실사진 자체는 공용카드로 복사하지 않음.
 
 - Seedream4회/성공4장. 카드 디자인 검수통과. 지우 머리색이 검정으로 변하고 유상 재사용에서 원치않는 진주 어깨끈이 생겨 공용 베이스 승인 보류/approved.json 불변. 프론트 해당의상 generationDetail에 어깨끈·진주금지/폼폼2·레이스2 유지문구 보강, 해당문구 유상재생성은 한도상 미실행(바인딩검사만). 마네킹참조사용. 실회원 API E2E/실청구액 미확인. .local/pink-bunny/review.json(서버)에 영수증·판정. 다음 개발통합에서 기존 핫산타2종/여성제한Set를 보존해야 함.
+### 산타 성별 정정 개발 배포 완료 — 2026-11-28
+개발 front 0303590 / API 80bfaf3. 배포 server/front 종료0·스모크 실패0·마지막 성공SHA 일치. 프론트 관련11/11·타입 검사, 서버2/2·build, 등록기686항목 보존 확인. 실행 API에서 산타걸 female허용/male거절·산타할아버지 양쪽 참조 읽기 확인. www-dev /design-system 실제 배포 컴포넌트에서 여성6종·남성5종, 산타걸 선택→남성 전환 시 제외/해제→여성 복귀 시 미선택, 산타할아버지 여성선택→남성 전환 시 선택 유지 확인. 예시 데이터 검증이며 유료 생성/회원생성API는 미실행. 운영 미배포. 명령/시각/커밋/상태/한계는 .local/santa-gender/verification.json. 다음 필수 작업 없음, 기록 커밋은 로컬 보존.
 
 ## 2026-11-28 사진 완료 후 하트 한 판 지속
 요청: 사진 완성 시 게임 도중 화면 전환 금지. 새 클라이언트 deferGameSettlement=true만 성공 생성 정산을 finish까지 유예. 종료 상태 ended를 사진 생성 종료/클릭 가능으로 사용하되 settled는 입력 불가, 기존5분/465종/출현/중복/소유자/서버점수/상한 그대로. 실패·기존클라이언트는 자동정산 유지. 다음게임 시작 시 미정산 ended 정산 복구 유지. DB스키마 변경 없음. 합격: ended 클릭·settled/기한/중복/다른소유 거절, 기존 정산 보존, 빌드·개발 배포. 실제 이용권 지급/실공급자 호출 제외.
@@ -4153,12 +4169,32 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 검증:개발통합Nestbuild0/관련도메인29+NestHTTP2=31pass. devbox deploy-dev.sh server 종료0/실패0/로그20261129-142928. 실제API컴파일이미지에서DB/S3대역및합성임시파일로콘솔3+이력11+미디어/CDN10=24pass(삭제콘솔열람·타인차단·원본비공개·캐시재인증·부분쓰기실패정리포함). API/worker running,restarts0,이미지sha256:7355d3255969bca3d64d77a1c8dc93e81e9e55d53eab99b708133d3fe0fda65f. 실개발미인증콘솔list/file·library-file401,없는합성UUID의일반file404(실재파일의비인증차단증명은런타임대역검사와구분). 실회원사진조회/쓰기·유료AI호출0. 실제운영자로그인/실S3/실DB동시성미검증. prod e4e5b3292797c3b2c4701f6e6d7d7e660878e963불변,운영배포없음.
 근거dev worktree .local/security-release/{build.log,tests.log,http.log,deploy.log,runtime-admin.log,runtime-history.log,runtime-edge.log,runtime-state.log,live-auth.json,remote-refs.txt,verification.json}. 기존전체문서/무관콘솔전체검사미통과사항유지. 다음:개발에서실사용피드백,운영은별도요청시승격.
 
+## 2026-11-29 표준 얼굴 기능 전체 운영 배포 완료
+사용자「운영배포해」승인. tag standardface-20261129, source/prod front0368c7fdaf9a5ab9e180837aeca2395dcd18623d/API98b9fdd587903ac8e0d8d713147e56f733ca33da/admin0e43061bf1b69e177ace33088c09dc17e90aa248. 회원표준얼굴1장차감·최대5참조·변경이력선택/독립사본·회원삭제/운영자삭제이력열람·STANDARD·전체보기·최신모달내부16/24px·보안보완2건포함. AI동영상관련변경파일없음/운영API createVideo/videoStatus미존재검사PASS.
+기능source는직전prod의자손이고일반fastforward push로승격,dev통합검증완료된최종코드. prod→dev 자동merge 비교는기존AI영상의도차이+누적운영/devcherry이력·문서충돌로실패,자동통과주장안함. 실제feature diff목록에새영상파일0/ai-photo.dev→prod차이는Seedance코드제외를직접확인후의도차이로배포. dev내용전체를운영복사하지않음. 이전docs/전체콘솔검사미통과사항은유지.
+devbox기존릴리스 all.sh 병렬build/API→front→admin직렬교체 사용,각exit0/212초. API실이미지DB/S3대역·합성임시파일검사콘솔3+이력11+CDN/권한10=24/24,영상제외1/1,프론트실CSS outer0·모바일16/PC24·safearea及binding PASS,콘솔실번들표준얼굴/STD/전용경로PASS. 각교체실패시기존rollback trap내검사. 실운영비인증profile/history/library-file/adminlist/adminfile5경로401. health/feed/admin페이지200. API/worker/frontend/admin running,restarts0,이미지tag 및revision라벨위커밋일치. 실제회원사진열람/지갑차감/실S3·실Seedream품질검증아님/유료호출0.
+복구설정/태그 devbox SSD 7일보관·SHA검사/finalize3구성요소완료,맥에복구본저장없음/운영이전이미지·임시백업폴더정리완료. 스키마추가없음(95migrations적용됨),기존릴리스도구는새DB덤프생략/AWS Backup crefans-every-3h 의존이라고명시하므로새덤프를만들었다고주장하지않음. 기존릴리스알림은이번외부발송명시승인없어일시optout적용,배포/뒷정리뒤도구복원·텔레그램발송0.
+증거front source .local/standard-face-production/{release.log,api-deploy.log,front-deploy.log,admin-deploy.log,runtime.log,recovery-finalize.log,live-auth.json,verification.json,api-checks.sh,front-checks.sh,admin-checks.sh}. devbox ~/crefans-release/out/{all,api,front,admin}-standardface-20261129/{run.log,deploy.log,post.log}. 문서기록커밋은런타임과분리/추가배포없음. 다음:운영실사용피드백,실유료품질테스트는사용자별도승인범위.
+
+## 2026-11-29 가장 최근 운영 AI체험 실패 조사
+사용자최신운영체험실패조사요청/수정·배포요청아님. 합격조건:최신체험과최신실패를운영DB읽기전용으로대조,requestId로단계연결,안전차단/서버/공급사규격구분,공식계약비교. 확인2026-11-29 16:50~16:52 KST,source ef0997a1187e22b4db1b6d232ed9ba25da48bc68(clean 시작). 운영실패release standardface-20261129(운영API98b9fdd).
+최신guest동의14:54:28.576KST의마지막생성15:12:18.211실패(request07c50254-285d-42ac-bf36-e3e77eb6a5e0),duration3659ms. 동일request의원본/의상참조각moderation200·succeeded→Seedream generation791ms후HTTP400 InvalidParameter→PROVIDER_ERROR. 15:11:06,15:10:54의직전2실패도Pro/같은400코드. attempt3은입력검사2단계를포함한단계번호이며생성3회재시도로해석하지말것.
+암호화진단은프로세스내복호화후원문prompt/사진/actor/IP제외한옵션만출력:latest precise=dola-seedream-5-0-pro-260628,aspect4:5,의상참조1,입력prompt423자. 현재실배포와같은ai-photo.ts RATIO_SIZES4:5=2048x2560=5242880pixels. 공식BytePlus https://ai.byteplus.com/ark/region:ap-southeast-1/docs/image-generation-api (2026-11-29확인,Seedream5.0pro/flash画像生成절)은pixels최대4624220. 618660pixels/13.4%초과. 계약불일치는확정,해당400의가장유력한원인. 공급사원문error.message는보관안되어있으므로특정필드가반환사유라는직접증명은아님/유료재현0. 안전기준차단코드아님·우리입력moderation모두통과. Pro·Flash를5.5와공통해상도정책으로보내는것이원인후보,1:1은4194304내/고정다른비율·원본대부분5308416영향평가필요. 5.5公式上限8294400과혼동금지. 기존일괄고해상도지시를모델상한내에서구현하는후속수정권장(비율보존縮小/공급사규격검사/입력본문제외size추적). 사용자요청은조사이므로이번수정/개발·운영배포0.
+검증:운영Prisma읽기전용쿼리2회exit0,본인사진/프롬프트원문/연락처등파일저장·출력없음. local contract-check.cjs가실소스정규식으로RATIO_SIZES추출하여상한초과assert exit0. 실제공급사호출0/운영데이터쓰기0. 실패차감반환은ai-photo.ts478~481→finishPhotoUsage(...false,charged)경로존재만확인,해당실지갑반환DB검증은아님/환급완료주장금지. 증거.local/latest-trial-investigation/{query.cjs,latest.json,detail-query.cjs,detail.json,contract-check.cjs,contract-check.json,verification.json}. 다음:Pro/Flash모델별해상도상한보정·회귀검사(사용자후속요청시),실공급사재현은별도승인범위.
+
 ## 2026-11-29 Pro/Flash 해상도 계약 오류 수정·실공급사 비교·운영 배포
 사용자「테스트후 수정배포해」승인. 합격:최신Pro4:5의기존400직접재현/상한내수정200,모든모델·비율및원본경계준수/5.5기존해상도유지,실생성요청body에도적용,dev→prod·영상제외검증. source/prod2d445b88e785dce9f46dd387461975b3f2532c73 / dev3c4821f. providerImageSize를기존body빌더에연결,Pro/Flash는4624220픽셀상한을비례축소·floor로준수(4:5 2048x2560→1923x2404=4622892pixels),5.5는기존sizeFor/RATIO_SIZES그대로. 모델선택·0.5/1/2장정책·안전검사·저장·워터마크·API계약변경없음. 5.5이외허용모델은기존resolve/config가Pro/Flash만허용.
 공식근거2026-11-29 https://ai.byteplus.com/ark/region:ap-southeast-1/docs/image-generation-api Seedream5.0Pro/Flash生成max4624220/min921600/aspect1/16~16,5.5max8294400. 실공급사계약비교는로컬sharp단색합성이미지/일반제품프롬프트·같은Pro요청에서size만변경,최대2회제한/실제2회. before2048x2560→400 InvalidParameter/size area must be at most4624220 명시,after1923x2404→200·PNG디코딩1923x2404/82666ms·SHA기록. 공급사원인size필드로직접확정(직전조사의가장유력추정에서갱신). 실제운영timeout120000ms보다짧게완료. 회원사진/원문프롬프트사용0,서비스회원지갑/운영DB쓰기0;공급사직접계약검증이며실회원전체생성E2E/실지갑차감검증은아님. 실패400호출의실청구여부미확인/2건모두청구됐다고추정안함.
 검증:Nestbuild0,CREFANS_E2E=true node --test tests/ai-photo-model-size.test.cjs tests/platform-ai-photo-realism.test.cjs tests/ai-photo-face-pipeline.test.cjs tests/ai-photo-standard-face.test.cjs 18/18. 모델3×고정5/원본×7경계126조합·최신실패대조·5.5보존·실performEdit의Pro/Flash송신size검사포함. 상한우회return size주입컴파일코드에서새검사exit1음성대조/복원후18pass. dev통합build/tests18pass,정식서버배포20261129-165658종료0/실패0,실dev이미지사이즈2+파이프라인1=3pass후prod일반push. AI영상dev/prod의도차이유지·이번runtime파일ai-photo.ts만변경(테스트2파일별도).
 운영tag modelsize-20261129 devbox api.sh종료0/107초,2251소스/컴파일/prisma manifest일치·변경4개산출물. API/worker실배포revision2d445b8/running/restarts0,다른컨테이너불변. rollback범위내실이미지사이즈2+파이프라인1=3pass(외부공급사/DB대역)·영상createVideo미존재PASS. health200/회원profile미인증401. 새마이그레이션없음/기존95개적용,DB덤프는기존릴리스도구가생략하고AWSBackup의존(신규덤프생성주장안함). 복구설정devboxSSD7일·SHA/수거/finalize완료/맥복구본없음,이번알림임시optout후도구복원/메시지0.
 증거source .local/model-size-fix/{build.log,tests-final.log,pipeline.log,negative.log,provider-compare.cjs,provider.log,provider-results.json,provider-fixed.png,production-timeout.json,dev-runtime-size.log,dev-runtime-pipeline.log,prod-checks.sh,prod-release.log,prod-deploy.log,prod-finalize.log,prod-runtime.log,live-health.json,verification.json};dev .local/security-release/model-size-{build.log,tests.log,dev-deploy.log}. devbox ~/crefans-release/out/api-modelsize-20261129/{run.log,deploy.log,post.log}. 기존문서전체/무관전체검사실패해소주장없음. 다음:실사용생성상태관찰,추가유료재현없음. 문서후속커밋별도/추가배포안함.
+
+## 2026-11-29 18:17~18:20 최신 운영 서버 로그 분석
+사용자최신서버로그분석요청/수정배포요청아님. 합격:실API/worker로그1시간·운영감사DB·최신AI단계/요청ID대조,이전해상도오류재발과새오류구분. source b1d8092/runtimeAPI modelsize-20261129(2d445b8),API/worker running/restarts0/OOMfalse,기동16:59:37/36KST.
+읽기전용확인:18:17:17KST기준최근1시간에http.error500 2행이나동일request a3d157fa-d297-448d-ad4e-e4c4f6589e1c/동일fingerprint,실패요청은1건. 18:08:14.665 POST /api/v1/media/guest 업로드9697ms후http.completed499/outcomeaborted→同.669/.691에unknownError500. frames multer/lib/make-middleware.js242:28→_http_incoming221. 실제운영Nodev22.23.4/Multer2.5.0의해당line은req.on(aborted)→Error(Request aborted). 업로드연결중단이원인이며AI공급사단계/해상도오류아님. 일반예외필터http.ts가알수없는Error를500으로분류하여중단이서버오류로그로도집계됨. 이미닫힌연결이라실클라이언트가500본문을받았다고추정불가. 앱전환/사용자취소/네트워크/프록시중단중정확계기는서버로그만으로미확정. 플랫폼fetch에10초고정timeout없음(source frontlib/api/platform.ts gitshow확인),9.7초라는숫자만으로앱timeout단정금지.
+해상도배포후AI:17:00:27.938started→17:00:56.041succeeded(실사용Seedream5.5/28104ms/1이미지),.069운영알림success중복으로success2행/실생성1건. 이후AI실패없음/가장최근실패는배포전15:12:18 Pro400. 최근1시간AI요청0/지연pendingjob0,배포후운영Pro실사용추가요청없으므로Pro실사용성공까지확인됐다고주장안함(직전별도실공급사Pro테스트성공증거유지).
+Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한미도달)개인정보필드제외현장집계:APIhttp.completed132/landing6/authorization.denied2/http.error2,workerprovider.attempt240/result240/worker.run120,workererror0/uncaught/OOM/DB연결오류패턴0. workerprovider건수는공급사유료거래횟수로해석하지않음. health200. API/worker로그·Prisma쿼리exit0,서비스코드변경·운영쓰기·유료호출0. 추천후속:불완전업로드/클라이언트중단을일반500대신전용499/취소코드로분류하고프론트재시도안내,실제예외500숨기지않는대조검사. 이번은분석만완료.
+공식근거확인2026-11-29 NodeHTTP https://nodejs.org/api/http.html IncomingMessage aborted/complete 의미,실제배포Multer소스line242를직접대조. 보안취약점여부일괄단정/새패키지업데이트없음. 증거.local/latest-server-log/{query.cjs,audit.json,detail-query.cjs,details.json,docker-summary.py,docker-summary.json,health.json,verification.json};원문사진/프롬프트·IP·토큰파일저장/출력없음. 다음:사용자후속수정요청시업로드중단분류/안내범위검증·개발통합.
 
 ## 2026-11-29 업로드 연결 중단 분류·재시도 안내 개발/운영 배포
 사용자「철야고정 배포해」를직전분석의업로드중단처리수정·배포로해석하고시작시명시. 목표:실제끊긴미완료업로드만500오분류/운영오류알림제외,진짜서버예외500유지,닫힌응답쓰기금지,수동재시도안내/자동중복업로드금지. API src/platform/http.ts isAbortedUpload는POST /api/v1/media(/guest),req.aborted=true/complete=false+알려진Request aborted/closed 또는ECONNRESET에한정. 운영기존request미들웨어499warning기록유지/예외필터중복500/오류알림호출생략,열린응답이면499 UPLOAD_INTERRUPTED 안내. 원본문구/키/파일로그추가없음. client lib/api/platform.ts는해당FormData업로드전송실패때전용코드/네트워크확인·다시업로드안내,일반요청NETWORK_ERROR/진짜500기존유지. 과거감사500레코드는변조하지않음/연결중단자체나통신재개기능을만든것은아님.
@@ -4176,11 +4212,20 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 운영tag single-reward-20261129/API 1a206aca670bf2f2cc1926fd2c4026a6b6a682c8/front53a5b04bb0f40613759c64e06a206b8567be8e83,각api.sh149초/front.sh205초·exit0. rollback범위실API이미지보상/기존3장/약관3pass·실front문구PASS. 실제공개common termsVersion2026-11-29.guest-reward.1/notice3→1·기존분보존,guest/session postReward1/base3확인(HTTP200). API/worker/frontend running/restarts0/기타컨테이너불변,createVideo미존재/영상제외유지. 검증은합성게스트/대역SQL·독립함수이며실회원사진조회/게시/공유보상·유료공급사호출0. 기존실지급버킷을고쳐쓰거나지급취소하지않음.
 복구설정devboxSSD7일보관·수거/finalize완료/맥복구본없음,새스키마없어도구신규DB덤프생략·AWSBackup의존. 7일초과보관후보3개는추가삭제하지않음. 이번릴리스알림외부발송승인없어임시optout후도구복원/메시지0.
 증거server source .local/single-reward/{build.log,tests.log,legal.log,negative-legacy.log,openapi.log,openapi-baseline.cjs,openapi-baseline.log,openapi-scoped.log,runtime-tests.cjs,dev-runtime.log,dev-public.json,prod-checks.sh,prod-release.log,prod-deploy.log,production-public.json,runtime.log,finalize.log,no-video.log,verification.json};front source同폴더{tests.log,typecheck.log,docs.log,ticket.webp,image-check.cjs,dev-image.log,prod-checks.sh,prod-release.log,prod-deploy.log}. devserver.local/security-release/single-reward-{build.log,tests.log,dev.log};devfront.local/face-profile-release/single-reward-{tests-final.log,dev.log,dev-final.log}. devbox out/{api,front}-single-reward-20261129/{run.log,deploy.log,post.log}. 다음:실사용보상상태관찰/원가추정식고해상도문제는별도미수정사항유지. 문서후속커밋은runtime과분리/추가배포없음.
+## 2026-11-29 운영 이용권 원가·마진 조사
+사용자「원가대비이용권가장비싼거마진/얼마팔면얼마남나」조회요청,가격/정책/코드변경승인아님. 합격:현재운영visible/on_sale/미삭제상품실DB·장수·생성모드차감·공급사현행단가대조,가정과확정구분/비용누락공개. 운영Prisma읽기전용2026-11-29 19:31KST6상품확인(exit0):구독프로33000/300,100횟수19800/100,구독스탠다드14300/100,50횟수10450/50,구독라이트8800/50,10횟수2200/10. 최고총판매금액=프로구독33000/300,횟수형최고19800/100,최고장당단가2200/10=220. on_sale등록확인이며실PG결제키/결제가능성검증아님.
+공식BytePlus価格(更新2026-11-28/확인11-29) https://ai.byteplus.com/ark/region:ap-southeast-1/docs/model-pricing:5.5입력장당$0.008/출력P≤2601123.84 $0.020,≤4624220.16 $0.035,그이상≤8294400 $0.079. Pro단일이미지>2.61MP $0.09/첫입력무료+둘째부터0.003,Flash입력무료+출력0.018. 현재기본고해상도원본대부분/4:5/3:4/9:16/16:9는5.5최상위출력단가에해당(고정1:1=4194304는중간단가,극단원본비율더낮을수있음). 모델차감0.5/1/2장유지. OpenAI moderation공식 https://developers.openai.com/api/docs/guides/moderation free확인.
+계산가정:USD1350KRW(현재현물환율/실카드환율이아닌시나리오값),각생성원본+의상참조2입력/출력1,할인없는공식종량단가/전액유료권전량사용. VAT포함가격을일반10%과세가정으로amount/1.1공급가액화(실납부세액이나사업자과세유형확정아님;현행부가세법29/30·국세청일반10%확인). 실제PG계약요율미확인,PG/서버·스토리지·트래픽/광고/해외카드수수료·환전스프레드/무료권·게임보상/후처리실패로환급된생성/기타운영비제외. 따라서순이익아닌PG등차감전공헌이익시나리오.
+33000판매/300장/VAT제외매출30000:fast600사진×24.3원=AI14580→잔액15420(매출33000대비46.7%);standard고해상도300사진×128.25원=38475→-8475(-25.7%);precise150사진×125.55원=18832.5→11167.5(33.8%). PG3.3%는실계약아닌별도예시일뿐,각잔액에서1089추가차감. 19800/100횟수형고해상도표준전량시VAT제외18000-AI12825=5175(26.1%,PG등전). 2200/10장동일조건net2000-AI1282.5=717.5(32.6%,PG등전). 1:1지정표준/원본1장만/참조추가/부분사용/환율변동에는결과달라짐.
+중요발견:현서버ai-photo-cost.ts估算는5.5출력0.020고정/Pro0.045고정이라현고해상도단가를낮게계산. 입력2장일때estimate標準0.036 vs공식실시나리오0.095,Pro0.048 vs0.093. ai-shop.ts최저단가guard98원도고해상도원가에맞는지재검토필요. 가격변경·모델/해상도변경·과금코드수정은이번조회범위아니므로실행0. 실제공급사청구서/약정할인/PG정산서없어실순이익확정불가,실제상품기반가정계산만완료.
+검증:calculate.py Decimal계산·33000최고상품/AI38475/손익-8475assert exit0,비밀값·회원정보출력0/사업DB쓰기0/공급사호출0. 증거.local/ticket-margin/{products.cjs,products.json,calculate.py,calculation.json,verification.json}. 근거코드ai-photo.ts RATIO_SIZES/sizeFor/providerImageSize,ai-photo-cost.ts PHOTO_METHODS/estimateMilliUsd,ai-shop.ts AI_SHOP_MIN_UNIT_KRW. 다음:사용자후속승인시공급사예산추정수정·가격/장수/해상도손익정책선택,현재판매조건임의변경금지.
 
 ## 2026-11-29 체험 관리 샘플 사진 구분·기본 숨김
 요청:체험상세에서샘플남녀구분,샘플원본은사진보기클릭때만표시. 합격조건:여성/남성샘플정확파일명분류·일반업로드불변·샘플초기img없음·기존인증viewer로열기·삭제사진보기불가. 원인:서버기존여성샘플명만검사하여남성샘플직접업로드로오분류. 서버양쪽파일명count/상세sampleGender추가,콘솔남성/여성라벨및사진보기버튼(초기이미지요청없음). 권한/열람감사경로변경없음. 검증:서버Nestbuild exit0·샘플분류/목록계약2tests pass,콘솔tsc exit0·viewer/라벨/숨김/일반/삭제6tests pass,gitdiffcheck0. 증거각.local/trial-samples/{build또는typecheck.log,tests.log}. 실제운영회원사진조회/유료호출0. 다음dev통합·배포검증.
 
 2026-11-29 샘플 표시 수정 개발·운영 배포 완료. source/prod API78d9ad087ac5ef4e5d5b23a5a326dcf2c986f409/admin3ded953(dev server3211b10/admin84270ec+test3e91020). 콘솔7tests/tsc·서버2tests/Nestbuild·실detail함수DB대역(여성/남성/일반/감사/권한거절)PASS. dev정식빌드/스모크admin20261129-213931,server20261129-214034 exit0/실패0;실dev번들·API함수검사PASS. 운영tag trial-samples-20261129,API122초/admin20초 exit0,실운영이미지샘플함수/metadata·콘솔숨김버튼·라벨PASS,AI영상미포함검사PASS,health/feed/admin200. 실회원사진조회·실DB쓰기·유료공급사호출0;실운영자로그인UI/물리iPhone미실행(컴포넌트렌더/실번들검사와구분). 복구본devboxSSD7일·finalize양쪽완료,맥복구본없음/기한초과후보4개승인없는삭제없음. 알림일시optout뒤복원/외부발송0. 증거source각.local/trial-samples/{tests.log,typecheck또는build.log,dev-runtime.log,dev-admin또는dev-api.log,prod-release.log,prod-deploy.log,verification.json};server detail-runtime.cjs/log,runtime.log. 문서후속커밋은런타임배포와분리. 다음운영콘솔새로고침후체험상세에서샘플사진보기확인.
+### 2026-11-29 정밀 생성의 얼굴·몸통 비율
+운영 소스 78d9ad0 기반 fix/precision-photo-proportions. 원본 입력 리사이즈 fit:inside 및 출력 종횡비 비례 축소 확인. 원본·결과 실측은 미수행이므로 사례의 원인 미확정. Seedream Pro 요청에서 머리 폭 대 어깨 폭, 목·몸통 크기, 원본 촬영 거리·보이는 신체 범위를 기준으로 삼고 메이크업·의상 디테일 때문에 확대하지 않도록 명시. 사용자의 명시적 구도 변경은 허용. 2026-11-29 KST 로컬 nest build 성공. node --test tests/platform-ai-photo-realism.test.cjs 수정 전 신규 테스트 실패, 수정 후 5/5 통과, git diff --check 성공. 공급사 호출 및 배포 미실행. 다음 검증은 가상 성인 원본과 동일 프리셋으로 결과 비율 비교.
 
 ## 의상 카테고리별 계약 상태
 
@@ -4223,6 +4268,34 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 - 운영 후보 1207cd2의 이미지 처리·Nest 자산 설정·관련 단위 테스트를 개발 d2e2c7e에서 동기화했다. 변경 13개 파일의 stable patch-id는 양쪽 모두 3c4ce9dad546c3cde986270ff80b0b57ebf18ab1. 운영 영상 설정 등 기존 브랜치 차이는 유지했다.
 - 원본 얼굴 한 개가 충분히 크게 잡힌 의상 단독 사진의 구도를 측정하며, 매핑 자산과 공용 요청이 확인된 카리나 산타걸은 상단 의상 참조를 사용한다. 보정 가능한 범위로 결과가 멀어졌을 때만 얼굴 크기와 위치를 기준으로 프레임을 복원한다.
 - 2026-12-03 14:10 KST 맥 격리 작업본에서 npm run build, 프레이밍/의상 참조/결과 복원/실사 테스트 4개 파일 16/16, 배포 스모크의 동일 Node 본문 및 git diff --cached --check 모두 종료 0. 확인한 것은 개발 소스 및 로컬 산출물이고 별도 공급사 유료 생성은 하지 않았다.
+2026-12-01 운영 AI 영상 단일 회원 파일럿. ai_video_grants 회원 PK를 얼굴 인증·외부 사진 전달·생성·조회에서 검사. 게스트 라우트 제외. 운영 프로젝트·복귀 도메인 분리. 480p/720p 한정. 허용 목록은 운영 데이터로 관리.
+2026-12-01 20:20 KST API 29f8425 운영 배포. 누적 이미지 첫 여유공간 검사 중단 후 devbox에서 동일 루트 파일을 단일 레이어로 묶어 Linux 실행 설정·전체 manifest SHA 검사, 기존 저장공간 검사 통과. 정식 DB 백업·migration·교체 종료 0. 운영 API에서 /tmp/cf-live-video-pilot.cjs 실행: 허용 행 1건, 대상 회원 available true·구매 잔액 0, 실제 미등록 회원 false 및 5개 서비스 진입 403. 외부 비로그인 조회 401. 회원 얼굴 촬영·유료 생성 미실행.
+2026-12-01 운영자 공용 이용권 지급 API. 결제액 0의 운영 지급분을 사진·영상 공용 사용 원장에 기록하고 회원별 잠금·요청키·감사 기록·잔액 집계를 같은 트랜잭션에서 처리. devbox 개발 DB 롤백 검사 /tmp/shared-credit-rollback.cjs: 5장 지급, 중복, 다른 입력 충돌, 권한·수량 거절, 예약·실패 복구 통과. Nest 빌드 성공.
+
+2026-12-02 핑크 바니 산타 운영 등록. 여성 전용 b36814, 개발 검증 마네킹 사용(1차 모델 승인 보류), 추가 유료 호출 없음. 프론트 크리스마스·핑크 바니 5/5, API 참조·남성 거부 1/1, NEW 의상·카테고리·7일 만료 검사 통과. 배포 태그 pink-bunny-prod-1202.
+
+2026-12-02 핑크 바니 산타 b36814·여성·원본 포즈 1차 모델. Seedream 5.5 신규 3회(베이스 1, 지우·모카 2) 성공, 호출 추가 없음. 이전의 흑발·진주끈 문제 해결. 원본 숲길·흰 배경, 이목구비·머리색·상반신 구도 확인. 치마·장갑은 베이스에서 확인. 공급사 실청구액 미확인. .local/pink-bunny-dec02의 review.json, 영수증 및 비교 사진. 등록기·프리셋 테스트 9/9; 여성 해시 선택, 남성·미지정·별도 포즈 null 확인. 운영 배포 태그 bunny-face-1202.
+
+2026-12-02 운영 회원 목록 PC·모바일, 잔액·지급 버튼·모달·성공 안내 용어를 AI 이용권으로 통일. 지급·차감 및 영상 접근 권한 유지. admin typecheck 및 이용권 테스트 3/3, git diff --check 확인. 릴리스 ai-ticket-label-1202.
+
+2026-12-02 카리나 산타걸 개발 검증분(a4c6e2) 운영 승격. 여성 크리스마스 의상, 어깨끈 없는 V자 허리 전신 마네킹. 1차 모델 미승인으로 마네킹 참조. 크리스마스·일반은 운영 API에서 이미 허용 확인.
+2026-12-03 모바일 회원 카드용으로 권한이 있는 기존 adminMembers 목록 projection에 member.picture 및 creator.avatar 포함. 해당 작업본 Prisma generate 후 tsc --noEmit --incremental false 및 git diff --check 통과. 운영 DB 조회와 배포 미실행.
+2026-12-03 10:02 KST 회원 프로필 카드 운영 배포 member-profile-1203. API 0f11730 및 admin e9236db 릴리스 exit 0, 운영 콘솔 CSS 새 카드 열·아바타 토큰 확인, 회원 목록 비인증 HTTP 401. 실회원 사진 열람 미실행.
+2026-12-03 GET /admin/daily-signups, overview.view. members.created_at 기준 KST로 그룹 집계, 가입 후 탈퇴 포함·새 계정 재가입 별도, 일자 0 채움. 테이블 추가 없음. tsc --noEmit --incremental false, /tmp/cf-signup-query-verify.cjs 개발 DB 읽기전용 7·30·90일 행별 Prisma count 대조, 윤일·빈 기간·무효 기간 및 미래 거절 통과(exit 0). 운영 배포 전.
+2026-12-03 KST 운영 daily-signups-r3-1203. API d234607, admin cdfb7a8 배포 exit 0. 초기 OpenAPI 계약 누락으로 일시 502·롤백 후 수정, 배포 이미지에서 buildPlatformOpenApi 검사 통과. 최종 운영 DB 7/30/90일 총합과 오늘 count 독립 대조 통과. 비인증 HTTP 401, 운영 대시보드 CSS 확인. 로그인된 운영자 화면 육안검사는 미실행.
+2026-12-03 텔레그램 기존 이벤트 제목에서 가입 🎉 및 결제 💳 표시. 기존 멤버십·콩·무통장 및 결제 예외 알림 라벨만 변경. tsc --noEmit --incremental false, 실제 operationsAlertText 6종 비교(일반 공유 대조 포함), git diff --check 종료 0. 실발송·운영 배포 전.
+2026-12-03 AI 이용권 결제 알림. 결제·지급 트랜잭션 내 shop.order_paid(카드/입금 확인), ai_subscription.paid(회차별) 이벤트 생성. 주문 ID 중복 방지, 상품명과 금액, 접속 IP 미전송. devbox 격리 MySQL 8 + 결제 대역, 상점 및 구독 16/16, 무통장 8/8 통과. 운영 배포 대기.
+2026-12-03 운영 ticket-alert-1203 API·워커 ab805ad 배포 exit 0. 운영 워커 operationsAlertText 제목 5종/금액·상품명/구매 즉시발송 분류 검사, 공개 health ready 확인. 테스트 실결제·텔레그램 발송 미실행.
+
+## 2026-12-03 근접 셀카의 의상 교체 구도 보존
+
+- 12:17 KST 운영 게스트 사진 생성 한 건을 확인했다. 5.5 표준, 여성, 카리나 산타걸 의상 단독, 의상 참조 1장, 원본 비율. 별도 포즈나 구도 요청 없음. 원본 1080×2520 → 결과 1508×3520. 원본은 가슴 위에서 끝나지만 결과는 치맛단과 허벅지까지 보였다. 얼굴 감지 상자의 가로 점유율은 약 67.9% → 64.3%. 규격 변환에서 세로가 눌린 것이 아니라 생성된 내용의 프레이밍이 달라졌다. 게스트 식별자·사진·프롬프트 원문은 기록하지 않는다.
+- src/platform/ai-photo.ts의 의상 지시를 수정. 빠르게·표준·정밀 모두 원본 인물의 프레임 경계와 비율을 기준으로 의상을 바꾸며, 잘린 신체 부위와 소품은 프레임 밖에 둔다. 포즈 단독 변경과 명시적 전신 구도 변경을 구별하고, 전신 구도를 요청하면 카메라를 물려 몸 전체의 비율을 유지한다. 정밀 모드의 다른 편집 및 표준 얼굴 생성은 기존 경로 유지.
+- 합격 기준은 카리나 산타걸·표준·원본 비율의 게스트 경로와 참조/마스크/베이스 및 다른 화질에서 수정된 지시 사용, 명시적 전신 구도 보존, 운영 API·워커 버전 및 공개 상태 확인이다.
+- 검증/배포: 코드 e07f675, 개발 브랜치 d2e2c7e. devbox에서 운영 후보 Nest 빌드와 node --test tests/platform-ai-photo-realism.test.cjs tests/platform-ai-photo-edit-scope.test.cjs 9/9 통과. 네트워크가 없는 일회용 MySQL/공급사 대역으로 실제 게스트 edit 경로 1/1 통과(1080×2520 입력, 크기 요청 1508×3520, 여성 의상 참조 순서·원본 경계 지시·이미지 저장). 이전 운영 이미지에서는 새 프레이밍 검사가 실패, 수정 후보 및 교체한 운영 컨테이너에서는 통과했다. 14:02 KST 운영 selfie-framing-1203 API·워커 모두 e07f675로 running, GET /api/v1/health=ready. 배포/복구본 수거/finalize 종료 0. 기존 dev–prod 이력 차이를 확인하고 이번 변경 소스 패치 및 두 테스트의 개발 동기화 대조 후 공식 릴리스 도구의 --allow-prod-only 사용.
+- 1차 운영 실생성은 가상 성인 공용 샘플과 같은 의상으로 승인된 Seedream 표준 1회만 사용했다. 원본은 가슴 위 근접 셀카였으나 결과에 치맛단·허벅지가 보였고 얼굴 폭은 Apple Vision 기준 85.6%에서 33.9%로 감소했다. 프롬프트 단독 수정의 품질 검증은 실패했다. 공급사 처리 38.356초.
+- 2차 수정은 원본 비율·의상 단독·기본 프리셋 문구·1인 근접 셀카에서 원본 인물 구도를 기준으로 동작한다. 실제 신고 원본이 정규화 후 single/close로 분류되는 것을 로컬 계산으로 확인했다. 카리나 산타걸은 등록된 전신 마네킹과 기본 의상 문구를 정확히 식별했을 때 352×433 상체·머리장식 참조로 바꾸고 상체 묘사를 전달한다. 유료 공급사 결과의 안전 검사가 끝난 뒤에만, 양쪽 얼굴이 확실하고 얼굴 크기가 두 축에서 모두 크게 줄었으면 원본 얼굴 크기와 중심을 기준으로 화면을 복원한다. 직접 요청한 전신 구도, 여러 사람, 작은 변화는 자동으로 확대하지 않는다. 얼굴 위치는 메모리에서만 사용한다. 사용한 로컬 검출기의 버전·SHA·MIT 출처는 src/platform/face-detector/NOTICE에 기록했다.
+- 후보 npm run build 종료 0, 관련 node --test 5개 파일 18/18 통과. 동일한 실생성 결과를 재사용한 오프라인 검증에서 얼굴 가로 점유율이 pico 기준 92.0% → 40.7% → 89.8%, Apple Vision 기준 85.6% → 33.9% → 76.7%였고 가슴 위 구도와 출력 해상도가 복원됐다. 최신 수정으로 공급사에 새 이미지를 요청하지 않았다. 원 신고처럼 얼굴 크기 자체가 비슷한 결과에는 이미지 후처리의 효과를 보장할 수 없고, 이 경우에는 입력 의상 이미지·문구 제한이 적용된다.
 
 ## 2026-12-03 상점 월 구독 이용권의 사용 기간
 
@@ -4282,6 +4355,28 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 ## 2026-12-04 비회원 기본 이용권과 마감 가입 보상
 - 전체 생성 한도 옆에 개인 기본 지급 장수 설정 추가. 기본 3장. 서버는 저장된 설정을 개인 잔여량과 신규 마감 제안에 적용하고 제안 금액을 DB에 보존해 가입 지급·알림·편집 재개 문구와 일치시킨다. 0이면 신규 보상 없음. 기존 제안은 3장으로 호환. 운영 미배포. API 배포 시 guest_closure_reward_amount 마이그레이션 선행.
 - Node 22.23.4 tsc --noEmit --incremental false 3개 저장소 exit 0. devbox 격리 MySQL에 마이그레이션 적용 후 기본값 3, 잘못된 값·무권한 거절, 7장 지급 설정 및 잔여량, 0으로 변경한 뒤 기존 7장 유지·신규 제안 없음, 동시 가입 청구 1회 지급과 알림 1건 확인(exit 0). 프론트 마감 보상·편집 재개 회귀 2건 통과. 전체 check:docs는 기존 인벤토리와 분리 작업본의 교차 링크 오류로 실패.
+- 2026-12-04 12:09 KST 운영 배포 완료. API/worker guest-credit-delta-1204(전체 DB 덤프·마이그레이션 포함), front/admin guest-credit-n-1204, 각 배포 exit 0. 실운영 GET /api/v1/guest/session 기본 3장 확인. 운영 콘솔 모바일 UI와 모의 관리자 API로 3→7 저장, 전체 한도 200 유지 확인. 운영 지급 설정 변경 없음.
+
+2026-12-04 회원 관리 이용권 출처 집계. origin/prod ef72d46 기반. 현재 페이지의 유효 공용 주문을 일괄 집계해 상점·운영 지급 잔액 제공. 캐시 합계와 다르면 미집계. prisma generate, tsc, node --test tests/platform-member-credit-breakdown.test.cjs(원장 대역, 정상·불일치·미집계), git diff --check 종료 0. 운영 DB 조회·배포 전.
+
+2026-12-04 회원별 AI 이용권 구매 이력 조회 추가. shop.view, no-store, 해당 회원 결제 승인 건만 조회하며 운영 지급 제외. tsc 통과. dist에 기존 approved.json 포함 후 node --test tests/platform-member-{purchase-history,credit-breakdown}.test.cjs 2/2 종료 0 (DB 대역), git diff --check 종료 0. 운영 배포 전.
+
+2026-12-04 14:26 KST member-credits-1204 운영 배포. API 02aae41, 콘솔 58e189c, 배포 로그 exit=0 및 devbox 복구본 finalize 완료. 운영 회원 원장 읽기 전용 대조(소유자·공용세부·사진총량), 비로그인 HTTP 401 확인. 운영 웹 390px + 회원 데이터 대역으로 회원 상세→구매 이력·금액·닫기·권한 없는 버튼 숨김 PASS. 개발 브랜치 반영 별도.
+
+2026-12-04 14:38 KST 회원 카드 운영 배포 member-card-1204. API 835d94c / admin 8a46a1d. 양쪽 배포 exit 0, devbox 복구본 수거 및 finalize 완료. python3 /tmp/member-card-db.py 운영 조회 20행 합계 검사 exit 0. node /tmp/member-card-mobile-verify.cjs 운영 웹 390px 샘플 API 응답으로 기본 잔여·로그인 횟수·보관함/AI 사진 이용 기록 모달과 회원별 요청 검사 exit 0. 상세 데이터 조회 성공 여부는 해당 화면 검사 범위 밖.
+
+## 2026-12-04 크리에이터 전용 공지
+- creator_notice 종류를 분리해 운영콘솔 위치 선택, 활성 크리에이터 대상 일반 홈·스튜디오 띠배너와 전용 목록을 연결. 기존 공지 보존. 운영 릴리스 태그 creator-notice-1204.
+- 15:48 KST 운영 API 7f350c5, 웹 0dbe13e, 콘솔 bdf605f 교체 및 finalize 성공. 운영 common 트랜잭션 검증(/tmp/creatorstrip-db.cjs, 전체 롤백), 실제 익명 HTTP, 390px 운영 번들 예시 데이터 링크→상세(/tmp/creatorstrip-browser.cjs), 콘솔 위치 선택(/tmp/creatorstrip-admin.cjs), 프론트 common 회귀 9/9. 실공지 발행 없음.
+
+### 2026-12-04 이벤트 공개 관리
+설정 권한으로 이벤트별 공개 상태를 변경하고 감사 기록을 보관한다. 100콩 신규 지급과 배지 신규 발급에 공개 상태를 적용한다.
+
+### 2026-12-04 AI 사진 워터마크 핸들 조사 (운영 읽기 전용)
+운영 코드 b8870d2. 최근 공개 게시글 3건의 원본 watermarkHandle, 파생 메타데이터와 완료 작업 handle이 당시 기본 핸들로 일치했다. 최신 건 KST 16:27:01 생성 → 16:28:40 발행 → 16:35:31 종전 핸들 은퇴. 현재 회원·크리에이터 핸들은 일치. ai-photo.ts save에서 생성 시 핸들을 기록하고 media-watermark.ts에서 이를 발행본에 인쇄한다. 기존 발행본은 핸들 변경 시 재생성되지 않는다. Prisma 운영 SELECT와 공개 파일 HTTP 200 확인. 회원/미디어 데이터 변경 없음.
+
+### 2026-12-04 비회원 체험 서비스 공유
+사진 없이 서명된 service-invite 발행. 기존 KakaoAK 검증 및 DirectChat 웹훅만 하루 1장 지급. 결과 공유와 동일 일일 버킷·트랜잭션 사용. 직접 share-done 호출은 지급하지 않는다. 공식 채팅 유형 https://developers.kakao.com/docs/ko/kakaotalk-share/callback .
 
 ### 2026-12-04 개발 전용 짐웨어 93df04
 - 여성·원본 포즈. 화이트 롱슬리브 레깅스 세트, 기본 그룹. 2명 모두 헤어 색상·얼굴 보존 미흡, 1차 모델 승인 보류. 서버는 마네킹을 사용. 다리·양말은 착용 검증 원본 구도 밖.
@@ -4290,6 +4385,7 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 - base 021796394412643ec39001cad8ae999c8f17eed1b37944e60119e SHA256 1f61ba62cc09ca90a0b507d1366aa1169a7706913a3a261079d378b5b4b3faf8
 - jiwoo 02179639445169199f4740eadd3360aa6250e68d85f7ec7506f77 SHA256 b6157efec305ee5abc4f0fc158823241e1d817b855face209d6aff233a527b28
 - moka 02179639445170096d528c8df2143421f3e331d7739c2b1c52338 SHA256 80a606b0133a6c11dd00ca66112ab579ef6ab06c9f062a6120f950a05dfea4b4
+- 운영 승격: 마네킹 폴백 및 여성 전용, 릴리스 gymwear-1204.
 
 ### 2026-12-05 남성 짐웨어 차콜 트레이닝 세트 (개발)
 - d8c347 / male / 원본 포즈. 차콜 반팔·검정 쇼츠·흰 크루삭스. 결과 쿠팡 일반 검색은 남성 짐웨어 반팔 반바지 세트.
@@ -4331,3 +4427,22 @@ OpenAPI전체17검사11pass/6fail:변경전bbeb3ac컴파일대조에서도동일
 - 2026-12-06 명조 개발용 마네킹 58벌. 장리 승인본 동일 바이트 재사용, 57개 캐릭터별 원화로 ImageGen 개별 제작. ~/Pictures/crefans-costume-drafts/wuwa-full/imagegen-mannequins/ 의 build-sheets.cjs 실행 결과 58 unique decoded PNGs, roster slug 전수 일치. manifest.json에 PNG별 치수·SHA-256, compare-1~6.jpg 육안 대조. 참조 미노출 하의/신발은 추정, 연무 모자 등 누락 가능. 모델 매핑 및 배포 범위 밖. Seedream 추가 호출 0.
 - 2026-12-06 foreverhan 명조 블로그 6속성 목록과 2212 전체 가이드 조사. 매핑 58종 중 개별 글 37, 122개 이미지 후보 및 마네킹 37종 육안 검토. 단독 전신 9·장면/부분 28·글 미확인 21. 비교표 및 전체 판정 ~/Pictures/crefans-costume-drafts/wuwa-full/blog-audit/검수결과.md, full-nine.jpg. 재생성·배포 없음.
 - 2026-12-06 명조 58벌 개발 배포 대상. ImageGen 승인 장리 및 신규 57개 마네킹으로 카드·서버 WebP 일치. verify-dev-mannequins.cjs 58/58, 프런트 카탈로그 테스트 2/2, 서버 빌드 및 라이선스 테스트 1/1. 구 마네킹 기반의 미배포 착용 모델은 제외. 작품 라이선스 확인 중. 원화 차이는 blog-audit/검수결과.md 참조.
+- 운영 승격: 남성 짐웨어 d8c347 마네킹 참조. 의상 검색 링크 테스트 2건 통과.
+
+- 2026-12-05 개발: 은색·금색 피부 프리셋은 일반 보존 지시 뒤에 얼굴과 노출 피부 전체를 불투명하게 칠하도록 명시. 기존 은색 요청과 호환. 성인 샘플 2건 검증 예정.
+2026-12-05 운영 릴리스 metal-paint-1205. 개발 표준 생성 은색·금색 각 1건에서 얼굴과 노출 피부 적용을 확인한 변경분을 선별 반영.
+
+
+### 2026-12-05 루돌프 비키니 출시 검증 보류
+- 여성 전용 크리스마스 의상 88da10. 카드와 서버 마네킹을 준비했고 카탈로그 검사와 API 빌드가 통과했다.
+- 승인된 추가 Seedream 호출 3회 중 여성 원본 포즈 베이스 1회 사용. 결과 SHA-256 09be62c80cca20e5e7b524471230c0fbd56158be3584d8ef1bb0b78d55f70b66. 뿔·상의는 재현했으나 점무늬 브리프가 버클 벨트 반바지로 바뀌어 육안 검증 실패.
+- 두 얼굴 검증 미실행, 베이스 미승인, 운영 미배포. 다음 단계는 하의 절개·점무늬를 명시한 베이스 재제작과 착용 검증 두 건. 원본/영수증은 ~/Pictures/crefans-costume-drafts/rudolph-bikini/.
+
+### 2026-12-05 벨트형 비키니 수정 및 착용 대조
+- 여성 원본 포즈 베이스 belt.png는 아이보리 벨트, 곡선 브리프, 흰 반점 확인. SHA-256 883f5990555944e31c727ddde890f2d4b453116dfef5448b845ae83a6587fbda.
+- jiwoo.png 착용 결과는 얼굴과 숲 배경을 유지했으나 흰 상의가 남고 뿔이 보이지 않아 실패. 얼굴 위 크롭으로 하의 검증 불가. SHA-256 c8aa501f571cc6c6c3bde048b594e9918bb574e42355684dad589953d6160fe0. 기존 한도 3/3 소진. 두 번째 모델 미실행, 미승인·미배포. 다음 작업은 의상 교체 규칙 재검토와 두 모델 재검증. API npm run build, 웹 카탈로그 node 테스트 통과.
+
+### 2026-12-05 루돌프 비키니 여성 원본 포즈 출시 검증
+- 기존 상의·소매 교체와 뿔을 명시해 지우·모카 가상 모델 모두 육안 통과(상반신 범위). 하의 벨트와 곡선 브리프는 belt.png에서 확인. 추가 2회 사용. 검토 영수증 및 SHA-256은 /Users/ethan/Pictures/crefans-costume-drafts/rudolph-bikini/review.json; 승인 베이스 69427897805c5c88556afffb6528635fc654bc719f73b28cb97eb5b494f1a05d.
+- 등록 스크립트 --approve, npm run build, 프런트 카탈로그 테스트와 728개 등록 누락 검사 통과.
+- 2026-12-06 hair-palette-1206 운영 릴리스. 헤어 단독·복합 생성, 프리셋 권한·통계에 hair 추가. 빌드 및 컴파일된 프롬프트 검사 통과. DB 변경 없음.
