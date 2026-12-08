@@ -17,8 +17,8 @@ before(async()=>{
  for(const id of ids){await db.member.create({data:{id,email:`${id}@example.invalid`,name:'가입 유도',nickname:'가입 유도',preferred_username:`gate-${id}`,password_hash:hash,email_verified:true,status:'CONFIRMED'}});const login=await request('/auth/login',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:`${id}@example.invalid`,password:'Gate-test-123!'})});assert.equal(login.status,201);cookies[id]=login.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}
  for(const id of [owner,official])await db.creator.create({data:{user_id:id,display_name:'가입 유도'}});
  const png=await sharp({create:{width:900,height:1200,channels:3,background:'#e0a040'}}).png().toBuffer();
- for(const key of ['member','official','guest']){const body=new FormData();body.append('file',new Blob([png],{type:'image/png'}),key+'.png');const r=await(await request('/media',key==='official'?official:owner,{method:'POST',body})).json();assert.equal(r.success,true);media[key]=r.data.id;}
- for(const [key,author] of [['member',owner],['official',official],['guest',guest]])posts[key]=(await db.posting.create({data:{user_sub:author,title:'가입 유도 '+key,content:'본문 '+key,status:'PUBLISHED',is_public:true,published_at:new Date(),medias:{create:[{media_id:media[key],sort_order:0}]}}})).id;
+ for(const key of ['member','official','guest','newer']){const body=new FormData();body.append('file',new Blob([png],{type:'image/png'}),key+'.png');const r=await(await request('/media',key==='official'?official:owner,{method:'POST',body})).json();assert.equal(r.success,true);media[key]=r.data.id;}
+ for(const [key,author,ago] of [['member',owner,60000],['official',official,0],['guest',guest,0],['newer',owner,0]])posts[key]=(await db.posting.create({data:{user_sub:author,title:'가입 유도 '+key,content:'본문 '+key,status:'PUBLISHED',is_public:true,published_at:new Date(Date.now()-ago),medias:{create:[{media_id:media[key],sort_order:0}]}}})).id;
 });
 after(async()=>{
  await db.postingMedia.deleteMany({where:{posting_id:{in:Object.values(posts)}}});await db.posting.deleteMany({where:{id:{in:Object.values(posts)}}});
@@ -42,6 +42,20 @@ test('signed in, guest-trial post and official account keep the original file; t
  assert.equal((await request(`/media/${media.member}/file`,viewer)).status,200);
  for(const key of ['guest','official']){const p=(await json(`/posts/${posts[key]}`)).data.post;assert.equal(p.signupGate,undefined,key);assert.equal(p.media[0].url,`/api/v1/media/${media[key]}/file`,key);const r=await request(`/media/${media[key]}/file`);assert.equal(r.status,200,key);await r.arrayBuffer();}
  const share=await request(`/media/posts/${posts.member}/share-image`);assert.equal(share.status,200);assert.equal(share.headers.get('content-type'),'image/jpeg');
+});
+// 2026-12-08 user decision ("프로필에서는 비회원은 하나만, 게시물이 하나면 가리지마"): the newest media post opens on the profile only.
+test('profile: the newest media post is open (its file too), older ones stay blurred; the post page and feed keep the blur',async()=>{
+ const profile=async()=>(await json(`/posts?creatorId=${owner}`)).data.posts;
+ let rows=await profile();const newer=rows.find(p=>p.id===posts.newer),older=rows.find(p=>p.id===posts.member);
+ assert.equal(newer.signupGate,undefined);assert.equal(newer.media[0].url,`/api/v1/media/${media.newer}/file`);
+ assert.equal(older.signupGate,true);assert.equal(older.media[0].url,`/api/v1/media/${media.member}/signup-preview`);
+ const open=await request(`/media/${media.newer}/file`);assert.equal(open.status,200);await open.arrayBuffer();
+ assert.equal((await json(`/media/${media.member}/file`)).errorCode,'SIGNUP_REQUIRED');
+ assert.equal((await json(`/posts/${posts.newer}`)).data.post.signupGate,true,'the post page keeps the blur');
+ const signed=(await json(`/posts?creatorId=${owner}`,viewer)).data.posts;assert.ok(signed.every(p=>p.signupGate===undefined),'signed-in members see everything');
+ await db.posting.update({where:{id:posts.newer},data:{is_deleted:true}});
+ try{rows=await profile();assert.equal(rows.length,1);assert.equal(rows[0].signupGate,undefined,'a single post is not blurred');const r=await request(`/media/${media.member}/file`);assert.equal(r.status,200);await r.arrayBuffer();}
+ finally{await db.posting.update({where:{id:posts.newer},data:{is_deleted:false}});}
 });
 test('preview never exposes membership-only or unlinked media',async()=>{
  await db.posting.update({where:{id:posts.member},data:{is_membership:true,membership_level:1}});

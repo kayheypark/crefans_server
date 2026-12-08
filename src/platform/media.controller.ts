@@ -27,7 +27,7 @@ import {reject} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {GuestRegionGuard} from './guest-region';
 import {adminPhotoThumbnail,renderThumbnail} from './admin-photo-thumbnail';
-import {signupGated,SIGNUP_PREVIEW_BLUR,SIGNUP_PREVIEW_BRIGHTNESS} from './signup-gate';
+import {profileOpenPost,signupGated,SIGNUP_PREVIEW_BLUR,SIGNUP_PREVIEW_BRIGHTNESS} from './signup-gate';
 import {officialAccountId} from './official-trial-comments';
 import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} from './video-transcode';
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
@@ -108,7 +108,7 @@ export class PlatformMediaController {
    const restricted=links.filter(link=>link.posting.is_membership||link.posting.is_sensitive||!link.posting.is_public||link.posting.hidden_at||link.posting.review_hours_hidden);
    // 2026-12-08: a signed-out visitor gets only the blurred signup preview of a member's post media, never the original.
    const official=officialAccountId(this.config);let gated=false;
-   if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(signupGate&&signupGated(link.posting.user_sub,req.user?.sub,official)){gated=true;continue;}if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
+   if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(signupGate&&signupGated(link.posting.user_sub,req.user?.sub,official)&&link.posting_id!==await profileOpenPost(this.service.db,link.posting.user_sub)){gated=true;continue;}if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
    // Membership versions preserve image references; only images used by publicly active plans are public.
    if(!allowed&&!postScope&&m.type==='IMAGE'){allowed=!!await this.service.db.membershipItem.findFirst({where:{creator_id:m.user_sub,image:m.original_url,is_active:true,is_deleted:false}})||await profilePhotoInUse(this.service.db,m);}
    if(!allowed&&gated)reject(403,'SIGNUP_REQUIRED','회원가입 후 확인할 수 있습니다.');

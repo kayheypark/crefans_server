@@ -25,7 +25,7 @@ import {PrismaService} from '../prisma/prisma.service';
 import {assertNewPassword,digest,hashPassword,matchesPassword} from '../auth/local/credentials';
 import {reject,text,dateOnly} from './http';
 import {officialAccountId} from './official-trial-comments';
-import {signupGated} from './signup-gate';
+import {profileOpenPost,signupGated} from './signup-gate';
 import {reviewHoursHidden,reviewHoursNotice} from './review-hours';
 import {memberNoticeLabels,notifyMember} from './member-notices';
 const preferences=(p:any)=>({contentAlert:p?.content_alert??true,messageAlert:p?.message_alert??true,marketingAlert:p?.marketing_alert??false,showActivity:p?.show_activity??true,allowSearch:p?.allow_search??true,showFollowers:p?.show_followers??true,showFollowing:p?.show_following??true});
@@ -78,12 +78,12 @@ export class PlatformService {
    return true;
   });
  }
- async post(p:any,viewer?:string,expose=true){const allowed=expose?await this.consumeContent(p,viewer):(!p.is_membership&&await this.access(p,viewer)),c=await this.db.creator.findUnique({where:{user_id:p.user_sub}});// A converting iPhone video stays in place as `processing` so viewers see an "optimizing" notice instead of a gap (2026-11-01).
+ async post(p:any,viewer?:string,expose=true,signupOpen=false){const allowed=expose?await this.consumeContent(p,viewer):(!p.is_membership&&await this.access(p,viewer)),c=await this.db.creator.findUnique({where:{user_id:p.user_sub}});// A converting iPhone video stays in place as `processing` so viewers see an "optimizing" notice instead of a gap (2026-11-01).
    // 2026-11-13: a photo still being watermarked is listed with processing:true like a video, so the post shows a processing
    // placeholder instead of silently dropping the photo; the file URL is only fetched once processing ends.
    // 2026-12-08 user decision (회원 게시물 가입 유도): a signed-out visitor (guest trial included) gets only a server-blurred preview of a
    // member's photos/videos; guest-trial posts and the official account stay open. The original file is refused too (media.controller).
-   const signupGate=signupGated(p.user_sub,viewer,officialAccountId(this.config));
+   const signupGate=!signupOpen&&signupGated(p.user_sub,viewer,officialAccountId(this.config));
    const media=allowed?p.medias.filter((x:any)=>!x.is_deleted&&!x.media.is_deleted&&['COMPLETED','PROCESSING'].includes(x.media.processing_status)).map((x:any)=>({type:x.media.type==='VIDEO'?'video':'image',url:`/api/v1/media/${x.media.id}/${signupGate?'signup-preview':'file'}`,...(x.media.metadata?.sensitivePhoto===true?{sensitivePhoto:true}:{}),...(x.media.processing_status==='PROCESSING'?{processing:true}:{}),...((x.media.metadata as any)?.aiGenerated===true?{aiGenerated:true}:{}),...(x.media.metadata?.christmasCostume===true?{christmasCostume:true}:{}),...(isFranchiseMedia(x.media.metadata)?{franchiseCostume:true}:{}) })):[];
    // 2026-11-18: a post with a game/anime costume photo takes no post tips (tipsEnabled false) and says why (commercialRestricted).
    const guestAuthor=isGuestId(p.user_sub),pref=guestAuthor?null:await this.db.accountPreference.findUnique({where:{member_id:p.user_sub},select:{allow_search:true}});
@@ -293,7 +293,7 @@ export class PlatformService {
     medias:{some:{is_deleted:false,media:{is_deleted:false,type:'IMAGE',processing_status:'COMPLETED',metadata:{path:'$.sensitivePhoto',equals:true}}}},
     ...(!viewer?{is_membership:false,access_plan_id:null,is_sensitive:false}:{})
    }:filtered?{category:{name:category}}:{};
-   const rows=await this.db.posting.findMany({where:{user_sub:authorFilter,...galleryFilter,...(!creatorId&&!sensitiveRoom?await generalFeedFilter(this.db):{}),status:'PUBLISHED',is_deleted:false,hidden_at:null,is_public:true,OR:[{publish_start_at:null},{publish_start_at:{lte:new Date()}}],AND:[{OR:[{publish_end_at:null},{publish_end_at:{gt:new Date()}}]},{OR:[{NOT:{user_sub:{startsWith:GUEST_PREFIX}}},{guest_ongoing_public:true},{published_at:{gt:guestCutoff()}}]}]},...(cursor?{cursor:{id:cursor},skip:1}:{}),include:{category:{select:{name:true}},medias:{include:{media:true},orderBy:{sort_order:'asc'}}},orderBy:[{published_at:'desc'},{id:'desc'}],take:21});const more=rows.length>20;if(more)rows.pop();const cursorId=more?rows[rows.length-1].id:null;const shown=rows.filter(p=>!this.reviewHidden(p,viewer));const authors=await Promise.all([...new Set(shown.map(p=>p.user_sub))].map(id=>this.publicProfile(id,viewer)));return{posts:await Promise.all(shown.map(p=>this.post(p,viewer))),creators:authors,nextCursor:cursorId};}
+   const rows=await this.db.posting.findMany({where:{user_sub:authorFilter,...galleryFilter,...(!creatorId&&!sensitiveRoom?await generalFeedFilter(this.db):{}),status:'PUBLISHED',is_deleted:false,hidden_at:null,is_public:true,OR:[{publish_start_at:null},{publish_start_at:{lte:new Date()}}],AND:[{OR:[{publish_end_at:null},{publish_end_at:{gt:new Date()}}]},{OR:[{NOT:{user_sub:{startsWith:GUEST_PREFIX}}},{guest_ongoing_public:true},{published_at:{gt:guestCutoff()}}]}]},...(cursor?{cursor:{id:cursor},skip:1}:{}),include:{category:{select:{name:true}},medias:{include:{media:true},orderBy:{sort_order:'asc'}}},orderBy:[{published_at:'desc'},{id:'desc'}],take:21});const more=rows.length>20;if(more)rows.pop();const cursorId=more?rows[rows.length-1].id:null;const shown=rows.filter(p=>!this.reviewHidden(p,viewer));const authors=await Promise.all([...new Set(shown.map(p=>p.user_sub))].map(id=>this.publicProfile(id,viewer)));const open=resolved&&!viewer?await profileOpenPost(this.db,resolved):null;return{posts:await Promise.all(shown.map(p=>this.post(p,viewer,true,p.id===open))),creators:authors,nextCursor:cursorId};}
  // Post search (2026-11-08 user decision): same visibility as the feed plus the creator search opt-out; the body is
  // searched only for posts anyone may read (not membership, not plan-only, not sensitive), so paid text never matches.
  async postSearch(viewer:string|undefined,query:unknown,cursor?:string){
