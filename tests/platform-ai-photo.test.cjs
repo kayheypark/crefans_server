@@ -844,6 +844,7 @@ test('console saves the guest hourly cap with the daily cap and reports this hou
   await assert.rejects(saveGuestDailyCap(db,viewer,{limit:200,hourlyLimit:9}));
   assert.deepEqual(await saveGuestDailyCap(db,admin,{limit:200,hourlyLimit:9}),{limit:200,hourlyLimit:9});
   assert.equal((await guestAiQuotaStatus(db,admin)).hourlyLimit,9);
+  const audit=await db.platformAuditLog.findFirst({where:{action:'admin.guest_daily_cap',actor_id:null},orderBy:{occurred_at:'desc'}});assert.deepEqual(audit?.metadata?.after,{limit:200,hourlyLimit:9},'the audit keeps the saved values');
   await saveGuestDailyCap(db,admin,{limit:150});assert.equal((await guestAiQuotaStatus(db,admin)).hourlyLimit,9,'saving without hourlyLimit keeps it');
  }finally{await db.platformSetting.deleteMany({where:{key:{in:[GUEST_CAP_KEY,GUEST_HOURLY_KEY]}}});for(const row of prior)await db.platformSetting.create({data:{key:row.key,value:row.value,updated_by:row.updated_by}});}
 });

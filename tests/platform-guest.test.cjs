@@ -244,7 +244,7 @@ test('2026-12-08: the all-guest hourly cap closes this hour with the signup bonu
   for(let n=0;n<2;n++)await assert.rejects(photos.edit(g.id,edit(photo),undefined,ip),e=>{const r=e.getResponse();return r.code==='GUEST_HOURLY_SIGNUP_BONUS'&&/^기본 10장 \+ 가입보상 \d+장$/.test(r.message);});
   assert.equal(await photos.guestRemaining(g.id),before,'the visitor keeps the refused try');
   const alerts=await db.platformOperationalEvent.findMany({where:{dedupe_key:'guest-ai-hour-closed:'+hour}});
-  assert.equal(alerts.length,1,'one Telegram alert per closed hour');assert.equal(alerts[0].type,'guest.ai_hour_closed');assert.equal(alerts[0].data.limit,7);
+  assert.equal(alerts.length,1,'one Telegram alert per closed hour');assert.equal(alerts[0].type,'guest.ai_hour_closed');assert.equal(alerts[0].data.limit,7);assert.match(alerts[0].data['마감 시간대(KST)'],/^\d\d:00~\d\d:00$/);
   // Without a bonus left (claimed), the plain hourly refusal names the next opening hour.
   await db.$executeRaw`UPDATE guest_closure_offers SET claimed_by='claimed-elsewhere' WHERE guest_id=${g.id}`;
   await assert.rejects(photos.edit(g.id,edit(photo),undefined,ip),e=>code('GUEST_HOURLY_CLOSED')(e)&&e.getResponse().message.includes(String((hour+1+9)%24).padStart(2,'0')+':00에 다시 열려요'));

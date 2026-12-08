@@ -187,7 +187,7 @@ export class AiPhotoService{
  }catch{this.logger.warn({event:'ai-photo.success_alert_failed',requestId:trace.requestId});}}
  // Telegram: every 50 guest generations a day and when the daily cap closes (operations alert queue, one message per milestone).
  // 2026-12-08 user decision: one Telegram alert each time an hourly window closes.
- private async guestHourAlert(){try{const limit=await guestHourlyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total-hour',HOUR),hour=Math.floor(Date.now()/3600000);await this.operations.record('guest.ai_hour_closed',{used,limit,'시각(KST)':String((hour+9)%24).padStart(2,'0')+':00'},`guest-ai-hour-closed:${hour}`);}catch{}}
+ private async guestHourAlert(){try{const limit=await guestHourlyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total-hour',HOUR),hour=Math.floor(Date.now()/3600000);await this.operations.record('guest.ai_hour_closed',{used,limit,'마감 시간대(KST)':`${String((hour+9)%24).padStart(2,'0')}:00~${String((hour+10)%24).padStart(2,'0')}:00`},`guest-ai-hour-closed:${hour}`);}catch{}}
  private async guestUsageAlert(closed=false){try{const limit=await guestDailyCap(this.service.db),used=await this.usedIn('ai-photo:guest-total',DAY);if(closed)await this.operations.record('guest.ai_closed',{used,limit},`guest-ai-closed:${this.window()}`);else if(used>0&&(used%50===0||used===limit))await this.operations.record('guest.ai_usage',{used,limit},`guest-ai:${this.window()}:${used}`);}catch{}}
  costDay(){return kstDay();}
  /** 2026-11-18 user decision: counts every Seedream request against the KST-day cap (900) and estimated spend; alerts once per day. */
