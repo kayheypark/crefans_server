@@ -26,3 +26,18 @@ test('횟수형 이용권 사전등록, 서버 조회, 금액·채널 불일치 
  assert.equal(calls.at(-2).body.currentCancellableAmount,10450);
  assert.equal(calls.at(-2).body.amount,5225);
 });
+
+test('개발서버(APP_ENV=devbox)는 테스트 채널(INIpayTest, TEST)만 쓰고 운영 키·채널은 쓰지 않음',async t=>{
+ const keep={...process.env};t.after(()=>{for(const k of ['APP_ENV','PORTONE_API_SECRET','PORTONE_DEV_API_SECRET','PORTONE_DEV_SHOP_CHANNEL_KEY'])keep[k]===undefined?delete process.env[k]:process.env[k]=keep[k];});
+ process.env.APP_ENV='devbox';process.env.PORTONE_API_SECRET='live-fixture';delete process.env.PORTONE_DEV_API_SECRET;delete process.env.PORTONE_DEV_SHOP_CHANNEL_KEY;
+ assert.equal(portOneShopProduct({kind:'pack'}),false,'개발서버는 운영 키가 있어도 테스트 채널 없이 카드 안 염');
+ process.env.PORTONE_DEV_API_SECRET='dev-fixture';process.env.PORTONE_DEV_SHOP_CHANNEL_KEY='channel-key-dev-test';
+ assert.equal(portOneShopProduct({kind:'pack'}),true);
+ const order={id:'dev-order',name:'첫구매',amount:2200,refund_amount:1540},auth=[];let reply={};
+ t.mock.method(global,'fetch',async(url,options)=>{auth.push(options.headers.Authorization);return Response.json(reply);});
+ const w=await portOneWindow(order);assert.equal(w.channelKey,'channel-key-dev-test');assert.equal(auth[0],'PortOne dev-fixture');
+ reply={id:order.id,storeId:w.storeId,channel:{key:w.channelKey,type:'TEST',pgProvider:'INICIS_V2',pgMerchantId:'INIpayTest'},method:{type:'PaymentMethodCard'},currency:'KRW',amount:{total:2200,cancelled:0},status:'PAID'};
+ assert.equal((await portOneLookup(order)).status,'DONE');
+ reply.channel.type='LIVE';await assert.rejects(portOneLookup(order),'개발서버는 실연동 채널 결제를 인정하지 않음');
+ reply.channel={key:'channel-key-f8aa24a4-473f-410e-ae42-4a6d88690759',type:'LIVE',pgProvider:'INICIS_V2',pgMerchantId:'MOI9447864'};await assert.rejects(portOneLookup(order));
+});
