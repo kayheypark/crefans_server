@@ -5,6 +5,7 @@
 - 알려진 한계: 체험 게시물이 가입으로 회원 게시물이 되면 블러 대상, 검색 로봇도 미리보기만 봄, 미리보기 캐시 public 10분.
 - 추가(사용자 요청 "유입경로 집계되는지 운영콘솔에서 볼 수 있어야함"): 콘솔 메뉴 "크리에이터 가입 유도"(members.view) — 서버 `GET admin/signup-attribution`(`admin-signup-attribution.ts`)이 게시물 작성자별·게시물별 가입 수, 합계, 마지막 가입 시각. 보상 기준은 미정. 검증: member-entry-source 3/3(대조: 게시물 집계 증가 제거 시 실패), admin 전체 81/88(실패 7건 기준과 동일), signup-attribution 대조 실패 확인.
 - 운영 배포(사용자 "운영 배포", 2026-12-08): prod server 0cc9747 · front 7f56a144 · admin 1479c63, 태그 signup-gate-1208b(api→front→admin). 마이그레이션 member_signup_post 적용(배포 전 DB 덤프 72s). 1차 시도(signup-gate-1208)는 운영 docker 여유 부족으로 사전검사 중단(운영 무영향) → 사용자 결정으로 사전검사를 "운영 이미지와 공유하지 않는 층"만 계산하도록 수정(.local/release-tools/devbox/lib/common.sh·registry.py, bak-newlayers-20261208, 운영 이미지 ID=레지스트리 최상위 digest 일치 시에만 적용). 운영 확인: 비로그인 피드 회원 게시물 9건 signupGate·미리보기 200 jpeg·원본 403 SIGNUP_REQUIRED, 집계 경로 401(로그인 필요), 컬럼 존재·집계 0건. 콘솔 화면은 운영자 로그인이 필요해 미확인.
+- 크리에이터 공지 등록(사용자 "크리에이터 공지 올려줘", 2026-12-08): 운영 service_documents creator_notice df540976 "[시범 운영] 비회원 게시물 열람 제한 안내"(게시·홈 배너, 고정 아님). 콘솔 로그인 불가로 운영 api 컨테이너에서 콘솔 저장과 같은 방식(create + admin.document_saved 감사 이벤트, 행위자=유일한 SUPER_ADMIN, via claude-code)으로 등록. 확인: 크리에이터 홈 배너가 새 공지로 바뀜(기존 멤버십 공지는 목록에 유지), 감사 이벤트 생성. 문구는 "보상을 드릴 예정"(보상 기준 미정).
 
 ## 2026-12-08 운영·개발 소스 통일(prod=dev) 운영 배포 (사용자 "배포해")
 - 결정(사용자 선택): 첫구매 특가는 코드만 운영 반영(상품 미생성, 약관 13조 개정 뒤 콘솔에서 생성), 산타 핫걸·핫라버지 운영 추가, 가입 이탈 이벤트·코디 썸네일·카리나 산타걸 v2 반영, 영상 설정 통일·개발 카드 테스트 채널 코드 반영(운영 동작 불변).
