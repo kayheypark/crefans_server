@@ -4477,3 +4477,8 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 기존 상의·소매 교체와 뿔을 명시해 지우·모카 가상 모델 모두 육안 통과(상반신 범위). 하의 벨트와 곡선 브리프는 belt.png에서 확인. 추가 2회 사용. 검토 영수증 및 SHA-256은 /Users/ethan/Pictures/crefans-costume-drafts/rudolph-bikini/review.json; 승인 베이스 69427897805c5c88556afffb6528635fc654bc719f73b28cb97eb5b494f1a05d.
 - 등록 스크립트 --approve, npm run build, 프런트 카탈로그 테스트와 728개 등록 누락 검사 통과.
 - 2026-12-06 hair-palette-1206 운영 릴리스. 헤어 단독·복합 생성, 프리셋 권한·통계에 hair 추가. 빌드 및 컴파일된 프롬프트 검사 통과. DB 변경 없음.
+
+## 2026-12-08 공개 익명 채팅방 전환 (개발 배포 요청)
+- 합의: 크리에이터 1명·여러 익명 참여자, 모든 새 메시지 즉시 공개. 익명 닉네임은 의미 있는 한글 5글자_00, 방별·브라우저 세션 쿠키 동안 유지. 기존 비공개 질문은 변환하거나 공개하지 않고 별도 보존.
+- 새 creator_chat_aliases: 방별 토큰 HMAC와 고유 별칭만 저장(원문 쿠키·회원 ID·IP 미저장). creator_chat_messages: 닉네임·본문·서버판정 크리에이터 여부. 공개 /creators/:id/chat GET/POST, 본인 /studio/chat GET/DELETE. 별칭·역할은 클라이언트가 지정할 수 없음. IP 해시 10초 5건/하루 300건. 같은 방 커서만 허용. 보안 근거 2026-12-08 OWASP Session Management Cheat Sheet(https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html): CSPRNG 32바이트 쿠키, HttpOnly·SameSite=Lax·운영 Secure, no-store, 방별 서버비밀 HMAC. 약관·처리방침은 직접 변경하지 않음.
+- 로컬 Nest 빌드 통과, tests/creator-chat.test.cjs 실제 격리 e2e MySQL 4/4: 별칭 형식·유지·고유성, 미답변 새 메시지 공개·과거 비공개 유지, 본인 방 삭제 권한·타방 커서 거절, 50건 페이지 순서. 개발 HTTP·화면 확인은 배포 후 기록.

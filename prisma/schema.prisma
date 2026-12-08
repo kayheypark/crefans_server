@@ -2637,3 +2637,25 @@ model CreatorQuestion {
   @@index([creator_id, is_deleted, answered_at])
   @@map("creator_questions")
 }
+
+// Public anonymous creator rooms. No raw visitor token, member id or IP is stored in aliases/messages.
+model CreatorChatAlias {
+ id String @id @default(uuid()) @db.VarChar(36)
+ creator_id String @db.VarChar(191)
+ token_hash String @db.VarChar(64)
+ nickname String @db.VarChar(32)
+ @@unique([creator_id,token_hash])
+ @@unique([creator_id,nickname])
+ @@map("creator_chat_aliases")
+}
+model CreatorChatMessage {
+ id String @id @default(uuid()) @db.VarChar(36)
+ creator_id String @db.VarChar(191)
+ nickname String @db.VarChar(32)
+ is_creator Boolean @default(false)
+ body String @db.VarChar(300)
+ created_at DateTime @default(now()) @db.DateTime(3)
+ is_deleted Boolean @default(false)
+ @@index([creator_id,is_deleted,created_at,id])
+ @@map("creator_chat_messages")
+}

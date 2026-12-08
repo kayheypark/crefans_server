@@ -487,3 +487,9 @@ add('post','studio/ai-photo/video/portrait/start','AI 사진','개발 테스터 
 add('post','studio/ai-photo/video/portrait/confirm','AI 사진','공급사 얼굴 인증 결과 저장',{body:object({token:str()},['token']),response:object({verified:bool})});
 add('post','studio/ai-photo/video/portrait/prepare','AI 사진','본인 인증 결과와 소유 사진 등록 상태 확인',{body:object({sourceId:str()},['sourceId']),response:object({ready:bool})});
 add('get','dev-portrait/source/{grant}','미디어','개발 얼굴 대조용 한시적 이미지',{description:'발급된 사진 읽기 권한이 유효한 동안 JPEG 파일을 제공한다.'});
+
+// Public creator chat does not expose legacy unanswered creator_questions.
+add('get','creators/{creatorId}/chat','크리에이터','공개 익명 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json,description:'방문자 익명 닉네임은 한글 5글자_두 자리 숫자. 방별 해시로 유지, 원문 토큰 미저장. 공개 대화이며 이름·isOwner는 서버가 판정. cf_creator_chat HttpOnly cookie, private/no-store.'});
+add('post','creators/{creatorId}/chat','크리에이터','공개 채팅 메시지 전송',{body:object({body:maxString(300)},['body']),response:json,description:'누구나 전송. 크리에이터 표시는 로그인한 방 주인만 가능. 별칭·역할 입력은 수용하지 않음. IP 해시 10초 5건·일 300건.'});
+add('get','studio/chat','스튜디오','본인 공개 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json});
+add('delete','studio/chat/{id}','스튜디오','본인 방 메시지 삭제',{response:json,description:'방 주인만 가능, 소프트 삭제.'});
