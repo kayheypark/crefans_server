@@ -2122,6 +2122,9 @@ model AiShopProduct {
  description String @db.Text
  amount Int
  quantity Int
+ // 2026-12-08 첫구매 특가: bonus credits granted with the paid quantity; once_per_member limits it to one purchase per member.
+ bonus_quantity Int @default(0)
+ once_per_member Boolean @default(false)
  validity_days Int
  visible Boolean @default(false)
  on_sale Boolean @default(false)
@@ -2139,6 +2142,7 @@ model AiShopOrder {
  name String @db.VarChar(100)
  amount Int
  quantity Int
+ bonus_quantity Int @default(0)
  validity_days Int
  terms String @db.Text
  environment String @db.VarChar(10)
