@@ -1,3 +1,14 @@
+## 2026-12-08 익명 질문함 (사용자 요청 "업계표준으로 심플하게… 개발 배포", 개발 반영·운영 미배포)
+- 업계 기준(NGL·Peing 방식): 누구나(비회원 포함) 익명 질문 → 크리에이터만 받은 질문을 봄 → 답한 질문만 프로필에 공개. 삭제 가능.
+- 서버 `src/platform/creator-questions.ts`, 테이블 `creator_questions`(마이그레이션 20261208220000). 질문자 회원 ID·IP는 저장하지 않음. 속도 제한은 auth_rate_buckets 해시 키만 사용: IP 해시당 10분 5건·하루 30건, 크리에이터당 하루 300건. 질문 300자, 답변 1000자, 본인 질문 400.
+- API: POST/GET `creators/{creatorId}/questions`(공개 GET은 답변한 질문만), GET `studio/questions?status=pending|answered`, POST `studio/questions/{id}/answer`, DELETE `studio/questions/{id}`(소프트 삭제). OpenAPI 등록.
+- 검증(로컬 3307 DB·작업본 서버, 2026-12-08): platform-creator-questions.integration 4/4. 대조: 공개 목록의 '답변한 것만' 조건을 dist에서 빼면 2건 실패 확인 후 재빌드. platform-openapi 14 통과/7 실패(기존 기준선과 같은 수, 질문 경로 관련 실패 없음).
+- 미구현(단순화): 신고·차단, 자동 금칙어 필터, 크리에이터 질문함 끄기, 새 질문 알림. 질문자 정보를 저장하지 않아 특정 질문자 차단은 불가(IP 해시 제한만).
+- 개인정보: 질문 본문만 저장(작성자 미식별). 처리방침 반영 필요 여부는 사용자 판단(직접 수정하지 않음).
+- 커밋 server 725d9af · front 232e342e, origin/dev 푸시.
+- 개발 배포(2026-12-08 22:15~22:19, deploy-dev.sh server/front 종료 0, 실패 0건): 마이그레이션 creator_questions 적용. www-dev에서 비로그인 질문 201·빈 질문 400·답변 전 공개 목록 빈 배열·스튜디오 비로그인 401, 저장 열은 id,creator_id,body,answer,answered_at,is_deleted,created_at뿐. 프로필 '질문' 탭에서 화면 전송·답변 표시 확인(답변은 로그인 불가로 DB에서 설정). 개발 DB에 크리에이터가 없어 임시 테스트 크리에이터를 만들고 확인 후 삭제(질문 0건).
+- 미검증: 스튜디오 질문함 화면(로그인 필요), 운영.
+
 ## 2026-12-08 비로그인 회원 게시물 블러·가입 유도 + 유입 게시물 기록 (사용자 요청, 개발 반영·운영 미배포)
 - 결정(사용자 선택): 블러 B(20px 상당, 서버 sharp blur 19·밝기 0.6·360px JPEG), 비로그인 전체(체험 방문자 포함), 공식 계정·체험 게시물 제외, 사진·영상만(제목·본문 노출). 문구 "'{작성자}'님의 게시글" + 버튼 "회원가입하고 보기".
 - 서버: `signup-gate.ts`, 게시물 응답 `signupGate`·미디어 url `/media/{id}/signup-preview`, 원본 `/file`은 비로그인+회원 게시물이면 403 SIGNUP_REQUIRED, 공유 카드(share-image)는 그대로. `member_entry_sources.signup_post_id`(마이그레이션 20261208190000) + 콘솔 `entry.signupPost`.
