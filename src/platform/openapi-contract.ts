@@ -497,3 +497,5 @@ add('delete','studio/chat/{id}','스튜디오','본인 방 메시지 삭제',{re
 add('put','studio/chat/settings','스튜디오','본인 익명 채팅 사용 여부',{body:object({enabled:bool},['enabled']),response:object({enabled:bool}),description:'로그인한 방 주인만 변경. 기본true, false이면 소유자 포함 새 메시지 전송403 CHAT_DISABLED. 기존 대화/닉네임 보존, GET은 enabled 포함. 전송과 설정변경은 방별 직렬화.'});
 add('put','creators/{creatorId}/chat/{id}','크리에이터','본인 채팅 메시지 수정',{body:object({body:maxString(300)},['body']),response:json,description:'작성자만 수정. 크리에이터는 로그인 주인·is_creator, 익명은 방별 HttpOnly 쿠키 별칭으로 판정. 다른 작성자/방/삭제된 메시지는404. 생성시각·별칭 유지.'});
 add('delete','creators/{creatorId}/chat/{id}','크리에이터','채팅 메시지 삭제',{response:json,description:'익명은 본인 쿠키 별칭 메시지만, 로그인 방 주인은 관리 삭제 가능. 소프트 삭제.'});
+
+add('put','studio/chat/{id}/visibility','스튜디오','메시지 나만 보기 변경',{body:object({isPrivate:bool},['isPrivate']),response:json,description:'로그인 방 주인만 변경. true이면 작성자 포함 공개 목록/커서/수정/삭제 API에서 제외, 주인 목록에서만 조회. false로 다시 공개. 기존 내용 보존.'});

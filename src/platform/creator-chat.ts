@@ -12,7 +12,7 @@ export const CHAT_NAMES=['노래하는별','춤추는여우','웃고있는달','
 const COOKIE='cf_creator_chat',PAGE=50;
 export const chatSettingKey=(room:string)=>'creator_chat:'+createHash('sha256').update(room).digest('hex').slice(0,40);
 async function chatEnabled(db:Pick<PrismaService,'platformSetting'>,room:string){const row=await db.platformSetting.findUnique({where:{key:chatSettingKey(room)}});const value=row?.value as {enabled?:unknown}|null;return typeof value?.enabled==='boolean'?value.enabled:true;}
-export const chatItem=(m:any)=>({id:m.id,body:m.body,nickname:m.nickname,isCreator:m.is_creator,createdAt:m.created_at});
+export const chatItem=(m:any)=>({id:m.id,body:m.body,nickname:m.nickname,isCreator:m.is_creator,createdAt:m.created_at,isPrivate:m.is_private===true});
 async function creator(db:PrismaService,id:string){
  const c=await db.creator.findUnique({where:{user_id:String(id)},select:{display_name:true}});
  const m=c?await db.member.findFirst({where:{id:String(id),enabled:true},select:{id:true}}):null;
@@ -35,10 +35,11 @@ async function identity(db:PrismaService,config:ConfigService,room:string,req:an
  }
  reject(503,'CHAT_UNAVAILABLE','잠시 후 다시 참여해 주세요.');
 }
-async function list(db:PrismaService,room:string,before?:string){
+async function list(db:PrismaService,room:string,before?:string,isOwner=false){
+ const visible=isOwner?{}:{is_private:false};
  let cursor;
- if(before){cursor=await db.creatorChatMessage.findFirst({where:{id:before,creator_id:room,is_deleted:false},select:{id:true}});if(!cursor)reject(400,'CHAT_CURSOR','대화 위치를 확인해 주세요.');}
- const rows=await db.creatorChatMessage.findMany({where:{creator_id:room,is_deleted:false},orderBy:[{created_at:'desc'},{id:'desc'}],take:PAGE+1,...(cursor?{cursor:{id:cursor.id},skip:1}:{})});
+ if(before){cursor=await db.creatorChatMessage.findFirst({where:{id:before,creator_id:room,is_deleted:false,...visible},select:{id:true}});if(!cursor)reject(400,'CHAT_CURSOR','대화 위치를 확인해 주세요.');}
+ const rows=await db.creatorChatMessage.findMany({where:{creator_id:room,is_deleted:false,...visible},orderBy:[{created_at:'desc'},{id:'desc'}],take:PAGE+1,...(cursor?{cursor:{id:cursor.id},skip:1}:{})});
  return{items:rows.slice(0,PAGE).reverse().map(chatItem),nextCursor:rows.length>PAGE?rows[PAGE-1].id:null};
 }
 @Controller('creators/:creatorId/chat')
@@ -48,12 +49,12 @@ export class CreatorChatController{
  async read(@Param('creatorId') room:string,@Query('before') before:string,@Req() req:any,@Res({passthrough:true}) res:any){
   const c=await creator(this.db,room),isOwner=req.user?.sub===room;
   const nickname=isOwner?c.display_name:await identity(this.db,this.config,room,req,res);
-  return{...await list(this.db,room,before),name:c.display_name,isOwner,nickname,enabled:await chatEnabled(this.db,room)};
+  return{...await list(this.db,room,before,isOwner),name:c.display_name,isOwner,nickname,enabled:await chatEnabled(this.db,room)};
  }
  @Put(':id') @UseGuards(PlatformOptionalAuthGuard)
  async edit(@Param('creatorId') room:string,@Param('id') id:string,@Body('body') raw:unknown,@Req() req:any,@Res({passthrough:true}) res:any){
   const body=text(raw,300);await creator(this.db,room);
-  const own=req.user?.sub===room?{is_creator:true}:{is_creator:false,nickname:await identity(this.db,this.config,room,req,res)};
+  const own=req.user?.sub===room?{is_creator:true}:{is_creator:false,is_private:false,nickname:await identity(this.db,this.config,room,req,res)};
   const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:room,is_deleted:false,...own},data:{body}});
   if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');
   return chatItem(await this.db.creatorChatMessage.findUnique({where:{id}}));
@@ -61,7 +62,7 @@ export class CreatorChatController{
  @Delete(':id') @UseGuards(PlatformOptionalAuthGuard)
  async remove(@Param('creatorId') room:string,@Param('id') id:string,@Req() req:any,@Res({passthrough:true}) res:any){
   await creator(this.db,room);
-  const own=req.user?.sub===room?{}:{is_creator:false,nickname:await identity(this.db,this.config,room,req,res)};
+  const own=req.user?.sub===room?{}:{is_creator:false,is_private:false,nickname:await identity(this.db,this.config,room,req,res)};
   const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:room,is_deleted:false,...own},data:{is_deleted:true}});
   if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');return{ok:true};
  }
@@ -85,7 +86,13 @@ export class CreatorChatController{
 export class StudioChatController{
  constructor(private db:PrismaService){}
  @Get() @Header('Cache-Control','private, no-store')
- async read(@Req() req:any,@Query('before') before:string){const c=await creator(this.db,req.user.sub);return{...await list(this.db,req.user.sub,before),name:c.display_name,isOwner:true,nickname:c.display_name,creatorId:req.user.sub,enabled:await chatEnabled(this.db,req.user.sub)};}
+ async read(@Req() req:any,@Query('before') before:string){const c=await creator(this.db,req.user.sub);return{...await list(this.db,req.user.sub,before,true),name:c.display_name,isOwner:true,nickname:c.display_name,creatorId:req.user.sub,enabled:await chatEnabled(this.db,req.user.sub)};}
+ @Put(':id/visibility') async visibility(@Req() req:any,@Param('id') id:string,@Body('isPrivate') value:unknown){
+  if(typeof value!=='boolean')reject(400,'INVALID_CHAT_VISIBILITY','공개 여부를 확인해 주세요.');
+  await creator(this.db,req.user.sub);
+  const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:req.user.sub,is_deleted:false},data:{is_private:value as boolean}});
+  if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');return{isPrivate:value};
+ }
  @Put('settings') async settings(@Req() req:any,@Body('enabled') value:unknown){
   if(typeof value!=='boolean')reject(400,'INVALID_CHAT_SETTING','사용 여부를 확인해 주세요.');
   await creator(this.db,req.user.sub);
