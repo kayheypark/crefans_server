@@ -39,3 +39,19 @@ test('disable wins over a send which passed the initial enabled check',async()=>
  assert.equal(await db.creatorChatMessage.count({where:{creator_id:room,body:'경합 중인 메시지'}}),0);
  await studio.settings({user:{sub:room}},true);
 });
+
+test('only the author edits; anonymous ownership is bound to cookie and room',async()=>{
+ const a=visitor(),b=visitor(),m=await api.send(room,'수정 전',a.req,a.response),owner=await api.send(room,'주인 원문',{user:{sub:room}},{});
+ await assert.rejects(api.edit(room,m.id,'다른 사람',b.req,b.response),e=>e.getStatus()===404);
+ await assert.rejects(api.edit(room,m.id,'주인도 수정 금지',{user:{sub:room}},{}),e=>e.getStatus()===404);
+ await assert.rejects(api.edit(other,m.id,'다른 방',a.req,a.response),e=>e.getStatus()===404);
+ await assert.rejects(api.edit(room,owner.id,'위조',a.req,a.response),e=>e.getStatus()===404);
+ await assert.rejects(api.edit(room,m.id,' ',a.req,a.response),e=>e.getStatus()===400);
+ await assert.rejects(api.edit(room,m.id,'가'.repeat(301),a.req,a.response),e=>e.getStatus()===400);
+ const edited=await api.edit(room,m.id,'수정 후',a.req,a.response);assert.equal(edited.body,'수정 후');assert.equal(edited.id,m.id);assert.equal(new Date(edited.createdAt).toISOString(),new Date(m.createdAt).toISOString());
+ assert.equal((await api.read(room,undefined,b.req,b.response)).items.find(x=>x.id===m.id).body,'수정 후');
+ assert.equal((await api.edit(room,owner.id,'주인 수정',{user:{sub:room}},{})).body,'주인 수정');
+ await assert.rejects(api.remove(room,m.id,b.req,b.response),e=>e.getStatus()===404);
+ await api.remove(room,m.id,a.req,a.response);
+ await assert.rejects(api.edit(room,m.id,'삭제 후 수정',a.req,a.response),e=>e.getStatus()===404);
+});

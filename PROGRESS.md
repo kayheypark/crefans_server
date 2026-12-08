@@ -4488,3 +4488,7 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 스튜디오 방 주인만 PUT studio/chat/settings {enabled:boolean}로 본인 방 변경. 기존 platform_settings에 방별 SHA256 키(53자)로 저장, 기존 방 기본 사용(true). 새 마이그레이션 없음. 공개·스튜디오 GET에 enabled 반환.
 - 미사용 시 기존 대화/닉네임은 보존·조회 가능, 모든 신규 전송은 서버403 CHAT_DISABLED. 스위치 변경과 전송의 마지막 검사는 같은 creators 행 잠금으로 직렬화해 꺼짐 커밋 뒤 뒤늦게 메시지가 삽입되지 않게 함. 클라이언트 입력만 끄는 방식이 아님.
 - 로컬 실DB 검사6/6(기존4+스위치·경합2), 대조·개발 실측 후 추가 기록.
+- 개발 배포 완료(server92d0cb8/front4a2a417a, 2026-12-09 00:21~00:24, deploy-dev.sh all 종료0·실패0·빌드/타입검사 통과). 새 마이그레이션 없음. 실제 www-dev HTTP: 비로그인 설정변경401, 크리에이터 아닌 회원이 creatorId를 위조해도404, 문자열false입력400. 주인 스위치 OFF→새로고침 유지, 방문자·주인 강제전송 모두403 CHAT_DISABLED, 기존 대화 보존, ON→전송 재개. 로컬6/6·마지막 트랜잭션 검사를 제거한 경합 대조1실패→복원6/6. QA 2계정·세션·방 메시지/별칭·설정·임시스크립트/인증정보 정리, health200. 증거 .local/qa-chat-switch 및 front .local/qa-chat-switch-width. 운영 미배포.
+
+## 2026-12-09 익명 채팅 본인 메시지 수정·더보기
+- 본인 메시지 더보기에 수정/삭제, 다른 익명 메시지는 주인 관리 삭제만 유지. 인라인 수정 저장/취소, 300자/빈값 검사. 서버는 로그인 주인+is_creator 또는 방별 HttpOnly 쿠키 별칭으로 작성자 판정, 방/삭제상태를 같은 UPDATE 조건에 포함. OWASP API1:2023 객체별 권한 검사 기준 확인(2026-12-09): https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ . 익명 수정 권한은 기존 브라우저 쿠키를 보유한 기간에 한함. 로컬 서버 build 종료0·실DB7/7, 화면7/7. 다른작성자/다른방/삭제후 수정 거절 검사 포함. 개발 배포·실화면 검증 예정.

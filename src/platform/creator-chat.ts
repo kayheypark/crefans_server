@@ -50,6 +50,21 @@ export class CreatorChatController{
   const nickname=isOwner?c.display_name:await identity(this.db,this.config,room,req,res);
   return{...await list(this.db,room,before),name:c.display_name,isOwner,nickname,enabled:await chatEnabled(this.db,room)};
  }
+ @Put(':id') @UseGuards(PlatformOptionalAuthGuard)
+ async edit(@Param('creatorId') room:string,@Param('id') id:string,@Body('body') raw:unknown,@Req() req:any,@Res({passthrough:true}) res:any){
+  const body=text(raw,300);await creator(this.db,room);
+  const own=req.user?.sub===room?{is_creator:true}:{is_creator:false,nickname:await identity(this.db,this.config,room,req,res)};
+  const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:room,is_deleted:false,...own},data:{body}});
+  if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');
+  return chatItem(await this.db.creatorChatMessage.findUnique({where:{id}}));
+ }
+ @Delete(':id') @UseGuards(PlatformOptionalAuthGuard)
+ async remove(@Param('creatorId') room:string,@Param('id') id:string,@Req() req:any,@Res({passthrough:true}) res:any){
+  await creator(this.db,room);
+  const own=req.user?.sub===room?{}:{is_creator:false,nickname:await identity(this.db,this.config,room,req,res)};
+  const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:room,is_deleted:false,...own},data:{is_deleted:true}});
+  if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');return{ok:true};
+ }
  @Post() @UseGuards(PlatformOptionalAuthGuard)
  async send(@Param('creatorId') room:string,@Body('body') raw:unknown,@Req() req:any,@Res({passthrough:true}) res:any){
   const body=text(raw,300),c=await creator(this.db,room),isCreator=req.user?.sub===room;
