@@ -28,11 +28,11 @@ after(async()=>{await db.memberEntrySource.deleteMany({where:{member_id:{in:memb
 test('validation keeps utm_* (ASCII, 1-40), a plain path and a recent time; drops everything else one by one',()=>{
  const now=new Date('2026-11-23T03:00:00Z');
  assert.deepEqual(memberEntrySource({utmSource:'instagram',utmMedium:'paid_social',utmCampaign:'ai_photo_growth_carousel',utmContent:'boost_v4',landingPath:'/service/landing-ai-image-generation',firstSeenAt:'2026-11-23T02:50:00.000Z'},now),
-  {utm_source:'instagram',utm_medium:'paid_social',utm_campaign:'ai_photo_growth_carousel',utm_content:'boost_v4',landing_path:'/service/landing-ai-image-generation',first_seen_at:new Date('2026-11-23T02:50:00.000Z')});
+  {utm_source:'instagram',utm_medium:'paid_social',utm_campaign:'ai_photo_growth_carousel',utm_content:'boost_v4',landing_path:'/service/landing-ai-image-generation',signup_post_id:'',first_seen_at:new Date('2026-11-23T02:50:00.000Z')});
  // Control: each invalid value is dropped — email (@), spaces, Korean text, over 40 characters, phone numbers, path with query or upper case.
  const dropped=memberEntrySource({utmSource:'a@b.com',utmMedium:'c pc',utmCampaign:'캠페인',utmContent:'x'.repeat(41),landingPath:'/service/try?email=a@b.c',firstSeenAt:'2026-11-23T03:10:00Z'},now);
  assert.equal(dropped,null,'nothing valid → no row');
- assert.deepEqual(memberEntrySource({utmSource:'01012345678',utmCampaign:'call_010-1234-5678',utmContent:'ad_01098765432_x',landingPath:'/service/u/01012345678',utmMedium:'cpc'},now),{utm_source:'',utm_medium:'cpc',utm_campaign:'',utm_content:'',landing_path:'',first_seen_at:null},'mobile numbers (bare or with - / .) are dropped');
+ assert.deepEqual(memberEntrySource({utmSource:'01012345678',utmCampaign:'call_010-1234-5678',utmContent:'ad_01098765432_x',landingPath:'/service/u/01012345678',utmMedium:'cpc'},now),{utm_source:'',utm_medium:'cpc',utm_campaign:'',utm_content:'',landing_path:'',signup_post_id:'',first_seen_at:null},'mobile numbers (bare or with - / .) are dropped');
  assert.equal(memberEntrySource({utmCampaign:'ad_120212345678901'},now).utm_campaign,'ad_120212345678901','a long numeric ad id that is not a mobile number stays');
  assert.equal(memberEntrySource({utmSource:'x',landingPath:'/Service/Try'},now).landing_path,'');
  for(const firstSeenAt of ['2026-10-23T02:59:00Z','2026-11-23T03:06:00Z','not a date',1700000000000,'2026-11-23T02:00:00Z'+' '.repeat(40)])assert.equal(memberEntrySource({utmSource:'x',firstSeenAt},now).first_seen_at,null,String(firstSeenAt));
@@ -45,7 +45,7 @@ test('signup stores the first visit; invalid source never blocks the signup; con
  const seen=new Date(Date.now()-60000).toISOString();
  const ad=await signup({utmSource:tag,utmMedium:'paid_social',utmCampaign:tag+'_c1',utmContent:'boost_v4',landingPath:'/service/landing-ai-image-generation',firstSeenAt:seen,referrerHost:'l.instagram.com',email:'leak@example.invalid'});
  const row=await db.memberEntrySource.findUniqueOrThrow({where:{member_id:ad.id}});
- assert.deepEqual({...row,created_at:undefined},{member_id:ad.id,utm_source:tag,utm_medium:'paid_social',utm_campaign:tag+'_c1',utm_content:'boost_v4',landing_path:'/service/landing-ai-image-generation',first_seen_at:new Date(seen),created_at:undefined});
+ assert.deepEqual({...row,created_at:undefined},{member_id:ad.id,utm_source:tag,utm_medium:'paid_social',utm_campaign:tag+'_c1',utm_content:'boost_v4',landing_path:'/service/landing-ai-image-generation',first_seen_at:new Date(seen),signup_post_id:'',created_at:undefined});
  const other=await signup({utmSource:tag,utmCampaign:tag+'_c2'});
  const garbage=await signup({utmSource:'bad value',landingPath:'https://evil.example/x',firstSeenAt:'tomorrow'});
  const none=await signup();
@@ -56,10 +56,28 @@ test('signup stores the first visit; invalid source never blocks the signup; con
  assert.deepEqual(await ids({utmCampaign:tag+'_c1'}),[ad.id]);
  assert.deepEqual(await ids({utmSource:tag.toUpperCase()}),[],'exact, case-sensitive match');
  const listed=(await adminMembers(db,{utmSource:tag,utmCampaign:tag+'_c1'})).items[0];
- assert.deepEqual(listed.entry,{utmSource:tag,utmMedium:'paid_social',utmCampaign:tag+'_c1',utmContent:'boost_v4',landingPath:'/service/landing-ai-image-generation',firstSeenAt:new Date(seen)});
+ assert.deepEqual(listed.entry,{utmSource:tag,utmMedium:'paid_social',utmCampaign:tag+'_c1',utmContent:'boost_v4',landingPath:'/service/landing-ai-image-generation',firstSeenAt:new Date(seen),signupPost:null});
  assert.equal((await adminMembers(db,{search:none.id})).items[0].entry,null);
  await assert.rejects(adminMembers(db,{utmSource:'a b'}),code('INVALID_QUERY'));
  await db.$transaction(tx=>purgeMember(tx,ad.id,ad.email));
  assert.equal(await db.memberEntrySource.count({where:{member_id:ad.id}}),0,'purge deletes the entry source');
  assert.equal(await db.memberEntrySource.count({where:{member_id:other.id}}),1,'other members keep theirs');
+});
+
+// 2026-12-08 user decision (회원 게시물 가입 유도): the member post whose "회원가입하고 보기" was pressed last is kept with the signup
+// and shown in the console; a malformed or unknown post id is dropped without failing the signup.
+test('signup keeps the member post that led to it; bad or unknown post ids are dropped; console shows the post title',async()=>{
+ const now=new Date('2026-12-08T10:00:00Z'),id='0b9c3f8e-1d2a-4c5b-9e7f-112233445566';
+ assert.equal(memberEntrySource({signupPostId:id},now).signup_post_id,id,'a post id alone makes a row');
+ for(const bad of ['0B9C3F8E-1D2A-4C5B-9E7F-112233445566','../x','x'.repeat(36),12])assert.equal(memberEntrySource({signupPostId:bad},now),null,String(bad));
+ const author=(await db.member.findFirstOrThrow({select:{id:true}})).id;
+ const post=await db.posting.create({data:{user_sub:author,title:tag+' 유입 게시물',content:'',status:'PUBLISHED',is_public:true,published_at:new Date()}});
+ try{
+  const led=await signup({signupPostId:post.id,landingPath:'/service/feed'});
+  const unknown=await signup({signupPostId:randomUUID()});
+  assert.equal((await db.memberEntrySource.findUniqueOrThrow({where:{member_id:led.id}})).signup_post_id,post.id);
+  assert.equal(await db.memberEntrySource.count({where:{member_id:unknown.id}}),0,'an unknown post id alone leaves no row; the signup still succeeds');
+  const listed=(await adminMembers(db,{search:led.id})).items[0];
+  assert.deepEqual(listed.entry.signupPost,{id:post.id,title:tag+' 유입 게시물',authorId:author});
+ }finally{await db.posting.delete({where:{id:post.id}});}
 });

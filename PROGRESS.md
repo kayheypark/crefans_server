@@ -1,3 +1,9 @@
+## 2026-12-08 비로그인 회원 게시물 블러·가입 유도 + 유입 게시물 기록 (사용자 요청, 개발 반영·운영 미배포)
+- 결정(사용자 선택): 블러 B(20px 상당, 서버 sharp blur 19·밝기 0.6·360px JPEG), 비로그인 전체(체험 방문자 포함), 공식 계정·체험 게시물 제외, 사진·영상만(제목·본문 노출). 문구 "'{작성자}'님의 게시글" + 버튼 "회원가입하고 보기".
+- 서버: `signup-gate.ts`, 게시물 응답 `signupGate`·미디어 url `/media/{id}/signup-preview`, 원본 `/file`은 비로그인+회원 게시물이면 403 SIGNUP_REQUIRED, 공유 카드(share-image)는 그대로. `member_entry_sources.signup_post_id`(마이그레이션 20261208190000) + 콘솔 `entry.signupPost`.
+- 검증(로컬 DB·작업본 서버): platform-signup-gate.integration 4/4, 대조(공식 계정 ID 틀림)에서 1건 실패 확인. platform-member-entry-source 3/3. platform-openapi 7건·platform-share 1건 실패는 기준 커밋과 동일(경로 392→393은 이번 +1). platform-access.integration은 로컬 영상 업로드 INVALID_VIDEO로 준비 단계 실패(업로드 코드 미변경).
+- 알려진 한계: 체험 게시물이 가입으로 회원 게시물이 되면 블러 대상, 검색 로봇도 미리보기만 봄, 미리보기 캐시 public 10분.
+
 ## 2026-12-08 운영·개발 소스 통일(prod=dev) 운영 배포 (사용자 "배포해")
 - 결정(사용자 선택): 첫구매 특가는 코드만 운영 반영(상품 미생성, 약관 13조 개정 뒤 콘솔에서 생성), 산타 핫걸·핫라버지 운영 추가, 가입 이탈 이벤트·코디 썸네일·카리나 산타걸 v2 반영, 영상 설정 통일·개발 카드 테스트 채널 코드 반영(운영 동작 불변).
 - 동영상 편집은 서버 종류가 아니라 DB `ai_video_grants`로만 제어. Seedance 프로젝트는 `SEEDANCE_PROJECT`(prod/dev 값만 허용). 운영 권한 1건 그대로, 개발은 0건(테스터에게 필요하면 DB로 부여).

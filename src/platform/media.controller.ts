@@ -26,7 +26,9 @@ import {PlatformAuthGuard,PlatformOptionalAuthGuard,PlatformMediaEdgeGuard} from
 import {reject} from './http';
 import {PlatformMediaStorage,managedMediaKey} from './media-storage';
 import {GuestRegionGuard} from './guest-region';
-import {renderThumbnail} from './admin-photo-thumbnail';
+import {adminPhotoThumbnail,renderThumbnail} from './admin-photo-thumbnail';
+import {signupGated,SIGNUP_PREVIEW_BLUR,SIGNUP_PREVIEW_BRIGHTNESS} from './signup-gate';
+import {officialAccountId} from './official-trial-comments';
 import {MAX_VIDEO_SECONDS,MAX_VIDEO_SIDE,QUICKTIME_MIME,sourcePath,videoTools} from './video-transcode';
 import {WATERMARK_VERSION,watermarkText} from './media-watermark-render';
 import {profilePhotoInUse} from './profile-photos';
@@ -40,6 +42,7 @@ export const IMAGE_UPLOAD_MAX_BYTES=50*1024*1024;
 @Controller('media')
 export class PlatformMediaController {
  private readonly shareImages=new ShareImageRenderer();
+ private readonly signupPreviews=new Map<string,Buffer>();
  private readonly logger=new Logger(PlatformMediaController.name);
  constructor(private service:PlatformService,private config:ConfigService,private storage:PlatformMediaStorage,private guests:GuestService){}
  @Post() @UseGuards(PlatformAuthGuard) @UseInterceptors(FileInterceptor('file',{storage:diskStorage({destination:(_req,_file,done)=>{const directory=join(resolve(process.env.MEDIA_ROOT||'.local/media'),'.uploads');mkdirSync(directory,{recursive:true});done(null,directory);},filename:(_req,_file,done)=>done(null,randomUUID())}),limits:{fileSize:300*1024*1024}}))
@@ -92,7 +95,7 @@ export class PlatformMediaController {
     throw error;
    }finally{for(const path of[file.path,...(!saved||this.storage.enabled?[destination]:[]),...(source&&!tracked?[source]:[])]){try{await unlink(path);}catch(e:any){if(e.code!=='ENOENT')throw e;}}}
  }
- private async authorize(id:string,req:any){const m=await this.service.db.media.findUnique({where:{id},include:{postings:{include:{posting:true}}}});if(!m||m.is_deleted||m.processing_status!=='COMPLETED')reject(404,'MEDIA_NOT_FOUND','파일을 찾을 수 없습니다.');
+ private async authorize(id:string,req:any,signupGate=true){const m=await this.service.db.media.findUnique({where:{id},include:{postings:{include:{posting:true}}}});if(!m||m.is_deleted||m.processing_status!=='COMPLETED')reject(404,'MEDIA_NOT_FOUND','파일을 찾을 수 없습니다.');
    // A guest (signed-out trial) sees its own uploads and AI results through its cookie (2026-11-15).
    const guest=req.user?.sub?undefined:guestFromRequest(req);let allowed=req.user?.sub===m.user_sub||(!!guest&&guest===m.user_sub);
    if(isLibraryOriginal(m.metadata)){
@@ -103,9 +106,12 @@ export class PlatformMediaController {
    const links=m.postings.filter(link=>!link.is_deleted&&!link.posting.is_deleted&&(!postScope||link.posting_id===postScope));
    // Public references must never weaken a shared file's paid, private or adult restrictions.
    const restricted=links.filter(link=>link.posting.is_membership||link.posting.is_sensitive||!link.posting.is_public||link.posting.hidden_at||link.posting.review_hours_hidden);
-   if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
+   // 2026-12-08: a signed-out visitor gets only the blurred signup preview of a member's post media, never the original.
+   const official=officialAccountId(this.config);let gated=false;
+   if(!allowed){for(const link of restricted){if(!await this.service.access(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}for(const link of links){if(signupGate&&signupGated(link.posting.user_sub,req.user?.sub,official)){gated=true;continue;}if(await this.service.access(link.posting,req.user?.sub)){allowed=true;break;}}}
    // Membership versions preserve image references; only images used by publicly active plans are public.
    if(!allowed&&!postScope&&m.type==='IMAGE'){allowed=!!await this.service.db.membershipItem.findFirst({where:{creator_id:m.user_sub,image:m.original_url,is_active:true,is_deleted:false}})||await profilePhotoInUse(this.service.db,m);}
+   if(!allowed&&gated)reject(403,'SIGNUP_REQUIRED','회원가입 후 확인할 수 있습니다.');
    if(!allowed)reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');
    for(const link of restricted){if(!await this.service.consumeContent(link.posting,req.user?.sub))reject(403,'MEDIA_ACCESS_DENIED','파일 이용 권한이 없습니다.');}
    return m;
@@ -271,7 +277,7 @@ export class PlatformMediaController {
    const post=await this.service.db.posting.findFirst({where:{id,is_deleted:false,hidden_at:null,status:'PUBLISHED'},include:{medias:{where:{is_deleted:false},include:{media:true},orderBy:{sort_order:'asc'}}}});
    if(!post||post.is_membership||post.is_sensitive||!post.is_public||!await this.service.access(post))return null;
    const first=post.medias[0]?.media;if(!first||(first.metadata as any)?.sensitivePhoto===true||first.is_deleted||first.processing_status!=='COMPLETED')return null;
-   try{return await this.authorize(first.id,{});}catch(error:any){if([403,404].includes(error.getStatus?.()))return null;throw error;}
+   try{return await this.authorize(first.id,{},false);}catch(error:any){if([403,404].includes(error.getStatus?.()))return null;throw error;}
   };
   const media=await select();if(!media)return fallback();
   let bytes:Buffer;try{bytes=await this.shareImages.render(media,this.config.get('MEDIA_ROOT')||'.local/media',this.storage);}catch{res.setHeader('Retry-After','30');return fallback();}
@@ -300,6 +306,23 @@ export class PlatformMediaController {
    const range=req.headers?.range;
    if(range){const match=/^bytes=(\d{1,16})?-(\d{0,16})$/.exec(range),size=Number(m.file_size);if(!match||(!match[1]&&!match[2])||(match[1]?(Number(match[1])>=size||(match[2]&&Number(match[2])<Number(match[1]))):Number(match[2])===0))reject(416,'INVALID_RANGE','미디어 범위를 확인해주세요.');}
    return{delivery:'s3',key:m.s3_upload_key};
+ }
+ /** 2026-12-08: the blurred preview a signed-out visitor sees on a member's post (360px, blur and dimmed); only for media a
+  *  signed-out visitor may otherwise see, and only when it belongs to a post. Not a substitute for the original. */
+ @Get(':id/signup-preview') @UseGuards(PlatformOptionalAuthGuard)
+ async signupPreview(@Param('id') id:string,@Res() res:any){
+  if(!/^[0-9a-f-]{36}$/i.test(id))reject(404,'MEDIA_NOT_FOUND','파일을 찾을 수 없습니다.');
+  const m=await this.authorize(id,{},false);
+  if(!m.postings.some((link:any)=>!link.is_deleted&&!link.posting.is_deleted))reject(404,'MEDIA_NOT_FOUND','파일을 찾을 수 없습니다.');
+  const key=`${m.id}:${m.updated_at.getTime()}`;let bytes=this.signupPreviews.get(key);
+  if(!bytes){
+   const root=resolve(this.config.get('MEDIA_ROOT')||'.local/media');
+   const source=m.type==='VIDEO'?await videoThumbnail(m as any,this.storage,root):await adminPhotoThumbnail(m,this.storage,root);
+   bytes=await sharp(source).resize(360,360,{fit:'inside',withoutEnlargement:true}).blur(SIGNUP_PREVIEW_BLUR).modulate({brightness:SIGNUP_PREVIEW_BRIGHTNESS}).jpeg({quality:70}).toBuffer();
+   if(this.signupPreviews.size>=64)this.signupPreviews.delete(this.signupPreviews.keys().next().value!);this.signupPreviews.set(key,bytes);
+  }
+  res.set({'Cache-Control':'public, max-age=600','Content-Type':'image/jpeg','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'});
+  return res.send(bytes);
  }
  @Get(':id/origin-file') @UseGuards(PlatformOptionalAuthGuard)
  async originDownload(@Param('id') id:string,@Req() req:any,@Res() res:any){return this.download(id,req,res);}

@@ -2380,8 +2380,11 @@ model MemberEntrySource {
   utm_content   String    @default("") @db.VarChar(40)
   landing_path  String    @default("") @db.VarChar(121)
   first_seen_at DateTime?
+  /// 2026-12-08: 비로그인 방문자가 '회원가입하고 보기'를 누른 회원 게시물(가입 직전 마지막 클릭)
+  signup_post_id String   @default("") @db.VarChar(36)
   created_at    DateTime  @default(now())
   @@index([utm_source, utm_campaign])
+  @@index([signup_post_id])
   @@map("member_entry_sources")
 }
 
