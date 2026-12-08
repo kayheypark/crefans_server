@@ -4483,3 +4483,8 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 새 creator_chat_aliases: 방별 토큰 HMAC와 고유 별칭만 저장(원문 쿠키·회원 ID·IP 미저장). creator_chat_messages: 닉네임·본문·서버판정 크리에이터 여부. 공개 /creators/:id/chat GET/POST, 본인 /studio/chat GET/DELETE. 별칭·역할은 클라이언트가 지정할 수 없음. IP 해시 10초 5건/하루 300건. 같은 방 커서만 허용. 보안 근거 2026-12-08 OWASP Session Management Cheat Sheet(https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html): CSPRNG 32바이트 쿠키, HttpOnly·SameSite=Lax·운영 Secure, no-store, 방별 서버비밀 HMAC. 약관·처리방침은 직접 변경하지 않음.
 - 로컬 Nest 빌드 통과, tests/creator-chat.test.cjs 실제 격리 e2e MySQL 4/4: 별칭 형식·유지·고유성, 미답변 새 메시지 공개·과거 비공개 유지, 본인 방 삭제 권한·타방 커서 거절, 50건 페이지 순서. 개발 HTTP·화면 확인은 배포 후 기록.
 - 개발 배포·실측 완료(2026-12-08 23:38~23:42 KST): dev server 3398989, migration 20261208233000_creator_chat 적용, deploy-dev.sh all 실패 0건. 실제 HTTPS API+Mac Chrome 2익명·로그인 주인 3세션: 닉네임 5글자_00 유지·고유, isCreator=true/nickname='밍손' 입력해도 익명으로 저장, 주인 인증 후에만 크리에이터 메시지. 비로그인 삭제401·주인 삭제200, 타 화면에서 폴링 삭제 반영 확인. 임시 QA 계정/세션·메시지5·별칭2·스크립트·인증정보 정리 완료, health200. 운영 미배포. 실행/화면 증거 front .local/qa-creator-chat-20261208/.
+
+## 2026-12-09 익명 채팅 사용 스위치 (개발 배포 요청)
+- 스튜디오 방 주인만 PUT studio/chat/settings {enabled:boolean}로 본인 방 변경. 기존 platform_settings에 방별 SHA256 키(53자)로 저장, 기존 방 기본 사용(true). 새 마이그레이션 없음. 공개·스튜디오 GET에 enabled 반환.
+- 미사용 시 기존 대화/닉네임은 보존·조회 가능, 모든 신규 전송은 서버403 CHAT_DISABLED. 스위치 변경과 전송의 마지막 검사는 같은 creators 행 잠금으로 직렬화해 꺼짐 커밋 뒤 뒤늦게 메시지가 삽입되지 않게 함. 클라이언트 입력만 끄는 방식이 아님.
+- 로컬 실DB 검사6/6(기존4+스위치·경합2), 대조·개발 실측 후 추가 기록.

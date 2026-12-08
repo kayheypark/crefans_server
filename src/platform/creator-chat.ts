@@ -1,7 +1,7 @@
 // Public room messages are separate from legacy private creator_questions.
-import {Body,Controller,Delete,Get,Header,Param,Post,Query,Req,Res,UseGuards} from '@nestjs/common';
+import {Body,Controller,Delete,Get,Header,Param,Post,Put,Query,Req,Res,UseGuards} from '@nestjs/common';
 import {ConfigService} from '@nestjs/config';
-import {createHmac,randomBytes,randomInt} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomInt} from 'node:crypto';
 import {PrismaService} from '../prisma/prisma.service';
 import {LocalMemberService} from '../auth/local/local-member.service';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard} from './platform-auth.guard';
@@ -10,6 +10,8 @@ import {requestContext} from './request-context';
 import {reject,text} from './http';
 export const CHAT_NAMES=['노래하는별','춤추는여우','웃고있는달','꿈꾸는나무','반짝이는숲','산책하는곰','여행하는새','미소짓는꽃','수줍은토끼','용감한사슴','다정한구름','포근한바람','행복한하늘','씩씩한고래','느긋한수달','졸고있는곰','책읽는여우','별보는토끼','햇살든정원','바다빛하늘'];
 const COOKIE='cf_creator_chat',PAGE=50;
+export const chatSettingKey=(room:string)=>'creator_chat:'+createHash('sha256').update(room).digest('hex').slice(0,40);
+async function chatEnabled(db:Pick<PrismaService,'platformSetting'>,room:string){const row=await db.platformSetting.findUnique({where:{key:chatSettingKey(room)}});const value=row?.value as {enabled?:unknown}|null;return typeof value?.enabled==='boolean'?value.enabled:true;}
 export const chatItem=(m:any)=>({id:m.id,body:m.body,nickname:m.nickname,isCreator:m.is_creator,createdAt:m.created_at});
 async function creator(db:PrismaService,id:string){
  const c=await db.creator.findUnique({where:{user_id:String(id)},select:{display_name:true}});
@@ -46,23 +48,39 @@ export class CreatorChatController{
  async read(@Param('creatorId') room:string,@Query('before') before:string,@Req() req:any,@Res({passthrough:true}) res:any){
   const c=await creator(this.db,room),isOwner=req.user?.sub===room;
   const nickname=isOwner?c.display_name:await identity(this.db,this.config,room,req,res);
-  return{...await list(this.db,room,before),name:c.display_name,isOwner,nickname};
+  return{...await list(this.db,room,before),name:c.display_name,isOwner,nickname,enabled:await chatEnabled(this.db,room)};
  }
  @Post() @UseGuards(PlatformOptionalAuthGuard)
  async send(@Param('creatorId') room:string,@Body('body') raw:unknown,@Req() req:any,@Res({passthrough:true}) res:any){
   const body=text(raw,300),c=await creator(this.db,room),isCreator=req.user?.sub===room;
+  if(!await chatEnabled(this.db,room))reject(403,'CHAT_DISABLED','익명 채팅이 꺼져 있어요.');
   const ip=guestIpHash(this.config,requestContext.getStore()?.ip);
   await this.limiter.limit('creator-chat-ip:'+ip,5,10);
   await this.limiter.limit('creator-chat-ip-day:'+ip,300,86400);
   const nickname=isCreator?'':await identity(this.db,this.config,room,req,res);
-  return chatItem(await this.db.creatorChatMessage.create({data:{creator_id:room,body,nickname,is_creator:isCreator}}));
+  return this.db.$transaction(async tx=>{
+   // Serialize sends with the owner switch so nothing is inserted after disabling commits.
+   await tx.$queryRaw`SELECT user_id FROM creators WHERE user_id=${room} FOR UPDATE`;
+   if(!await chatEnabled(tx,room))reject(403,'CHAT_DISABLED','익명 채팅이 꺼져 있어요.');
+   return chatItem(await tx.creatorChatMessage.create({data:{creator_id:room,body,nickname,is_creator:isCreator}}));
+  });
  }
 }
 @Controller('studio/chat') @UseGuards(PlatformAuthGuard)
 export class StudioChatController{
  constructor(private db:PrismaService){}
  @Get() @Header('Cache-Control','private, no-store')
- async read(@Req() req:any,@Query('before') before:string){const c=await creator(this.db,req.user.sub);return{...await list(this.db,req.user.sub,before),name:c.display_name,isOwner:true,nickname:c.display_name,creatorId:req.user.sub};}
+ async read(@Req() req:any,@Query('before') before:string){const c=await creator(this.db,req.user.sub);return{...await list(this.db,req.user.sub,before),name:c.display_name,isOwner:true,nickname:c.display_name,creatorId:req.user.sub,enabled:await chatEnabled(this.db,req.user.sub)};}
+ @Put('settings') async settings(@Req() req:any,@Body('enabled') value:unknown){
+  if(typeof value!=='boolean')reject(400,'INVALID_CHAT_SETTING','사용 여부를 확인해 주세요.');
+  await creator(this.db,req.user.sub);
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT user_id FROM creators WHERE user_id=${req.user.sub} FOR UPDATE`;
+   const key=chatSettingKey(req.user.sub),data={value:{enabled:value as boolean},updated_by:req.user.sub};
+   await tx.platformSetting.upsert({where:{key},create:{key,...data},update:data});
+   return{enabled:value};
+  });
+ }
  @Delete(':id') async remove(@Req() req:any,@Param('id') id:string){
   const result=await this.db.creatorChatMessage.updateMany({where:{id,creator_id:req.user.sub,is_deleted:false},data:{is_deleted:true}});
   if(!result.count)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없어요.');return{ok:true};

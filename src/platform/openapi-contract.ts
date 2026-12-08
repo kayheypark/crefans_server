@@ -493,3 +493,5 @@ add('get','creators/{creatorId}/chat','크리에이터','공개 익명 채팅방
 add('post','creators/{creatorId}/chat','크리에이터','공개 채팅 메시지 전송',{body:object({body:maxString(300)},['body']),response:json,description:'누구나 전송. 크리에이터 표시는 로그인한 방 주인만 가능. 별칭·역할 입력은 수용하지 않음. IP 해시 10초 5건·일 300건.'});
 add('get','studio/chat','스튜디오','본인 공개 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json});
 add('delete','studio/chat/{id}','스튜디오','본인 방 메시지 삭제',{response:json,description:'방 주인만 가능, 소프트 삭제.'});
+
+add('put','studio/chat/settings','스튜디오','본인 익명 채팅 사용 여부',{body:object({enabled:bool},['enabled']),response:object({enabled:bool}),description:'로그인한 방 주인만 변경. 기본true, false이면 소유자 포함 새 메시지 전송403 CHAT_DISABLED. 기존 대화/닉네임 보존, GET은 enabled 포함. 전송과 설정변경은 방별 직렬화.'});
