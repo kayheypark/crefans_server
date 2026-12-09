@@ -4542,3 +4542,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - dev: server 4ac530b, admin 7f7ba7b·828142e. 개발 API 컨테이너에서 임시 신고(qa-report-1210)로 실제 DB 호출 확인 후 삭제. 콘솔 로그인 화면 클릭 확인은 비밀번호 입력 불가로 안 함.
 - 운영: prod server be7872b / admin c710e62(--no-ff, 트리=dev). 첫 시도는 devbox docker 디스크 여유 부족(12.8GB)으로 시작 전 중단 → 사용자 승인으로 빌드 캐시 6.8GB·crefans-qa:framing-* 2개 삭제(여유 25GB) → devbox-release.sh api/admin report-post-1210 둘 다 exit 0, health 200.
 - 운영 읽기 전용 확인: api·worker·admin 이미지 report-post-1210, 미처리 신고 5건(POSTING) 모두 post·작성자 첨부.
+
+## 2026-12-10 작성자가 삭제한 게시물도 운영 콘솔에서 열람 (dev 반영, 운영 미배포)
+- 사용자 지시 "삭제 해도 운영콘솔에서는 볼 수 있어야지". 작성자 삭제는 posting.is_deleted만 켜고 본문·첨부 링크(posting_medias)는 그대로라 데이터는 남아 있음. 회원 파기·10년 보관 만료는 첨부 링크를 끊어 사진이 정리되므로 그 경우 사진은 안 보임(정상).
+- 서버 AdminPostPhotosController: photos()/file()의 posting.is_deleted:false 조건 제거(민감 사진 변경 PUT은 기존대로 삭제 글 불가). tests/platform-admin-post-photos.test.cjs 갱신 4/4, 변경 전 코드 대조 실패.
+- 콘솔: 신고 목록 게시물 제목은 콘솔 미리보기로 열림, 살아 있는 글은 "웹에서 열기" 링크 추가, 삭제 글은 "(작성자 삭제)". 게시물 목록의 삭제 글 제목도 미리보기로 열림. 삭제 글 미리보기는 읽기 전용(canEdit=false). tests/report-post-link.test.cjs 2/2(대조 실패 확인), 전체 85/92 중 기존 실패 7건 동일.
+- dev: server 7caa991, admin e543ac2, deploy-dev 실패 0. 개발 API 컨테이너에서 게시물 1건을 잠시 삭제 상태로 바꿔 photos() 호출 → 본문 동일·사진 1장, 즉시 복구 확인.
+- 남은 일: 운영 배포는 사용자 지시 대기.
