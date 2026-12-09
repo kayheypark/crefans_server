@@ -4528,3 +4528,9 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 프론트: useServiceModel toggle 이 비로그인일 때 /like 만 서버로 보냄.
 - 검증: 서버 tests/guest-like.test.cjs(격리 e2e DB) 3/3, 게시물별 네트워크 제한 제거·bootstrap 비회원 조회 제거 대조 각각 1건 실패. 프론트 tests/guest-like.test.cjs 1/1, toggle 변경 되돌리면 실패. my-profile-posts 3건 실패는 dev 에서도 동일(funnel window 목 누락). 개발 배포 all 실패 0. 개발 API(Origin www-dev) 임시 글: 비로그인 PUT like 200·cf_visitor httpOnly Lax 발급·like_count 1, 같은 쿠키 bootstrap liked 포함·다른 브라우저 미포함, 취소 후 0, 비로그인 저장 401(임시 데이터 삭제). 실제 화면 클릭 미확인, 운영 미배포.
 - 사용자 확인 필요: 처리방침에 비회원 좋아요용 쿠키(cf_visitor)·IP 해시 이용 반영 여부(현재 17항은 AI 체험 기준). 직접 수정하지 않음.
+
+### 2026-12-09 운영 배포 guest-open-like-1209 (비회원 공개·비회원 좋아요·채팅 설정 안내)
+- 사용자 지시 "다되면 모두 운영 배포". dev→prod --no-ff 병합(트리=dev): server 0fd4950, front 3225e4c9, admin 42b52f2(문서만, 재배포 안 함). 승격 전 check 3개 통과, prod 에 이번 세션 외 변경 없음.
+- devbox-release.sh api/front guest-open-like-1209 둘 다 exit 0. 새 마이그레이션 1개(posting_guest_visible) 적용 전 DB 전체 덤프.
+- 운영 확인(읽기 전용): 마이그레이션 finished·실패 0, guest_visible 켠 글 0(기본 꺼짐). api/worker/front 새 이미지, api healthy, health 200. 비로그인 PUT 없는 글 like → 403 POST_ACCESS_DENIED(= 비로그인 좋아요 경로가 열림, 인증 401 아님), 비로그인 save 401 유지. 운영 번들에 "비회원에게도 공개"·"여기서 사용설정을 켜세요" 포함.
+- 미확인: 운영 화면 클릭, 실제 게시물 비회원 좋아요(운영 데이터 변경이라 하지 않음). 처리방침의 cf_visitor·IP 해시 반영은 사용자 결정 대기.
