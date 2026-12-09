@@ -1,3 +1,20 @@
+## 2026-12-09 익명 채팅 운영 보완: 기본 꺼짐·신고·차단·운영자 삭제 (개발 반영·운영 미배포)
+- 결정(2026-12-09 사용자 "네, 만들어"): 운영 출시 전 보완 4가지 — ① 익명 채팅 기본 꺼짐(설정 행 없는 크리에이터는 enabled/active false, 기존 설정 행은 그대로) ② 누구나 메시지 신고(기존 user_reports, target_type CHAT_MESSAGE, 익명 신고자는 `chat-alias:<별칭 id>`, 대기 중 중복 무시, IP 해시 시간당 10건) ③ 크리에이터가 익명 작성자(방별 별칭) 차단·해제(`creator_chat_aliases.blocked_at`) ④ 관리자 신고 처리 시 메시지 삭제, 콘텐츠 화면 '익명 채팅' 조회·삭제(사유 필수, moderation_actions `chat.removed`·감사 로그).
+- 한계: 차단은 쿠키 별칭 기준이라 쿠키를 지우면 새 별칭으로 우회 가능. 메시지에 IP·회원 ID는 저장하지 않음. 약관(삭제·임시조치 절차)·처리방침(채팅 쿠키 식별자) 반영 여부는 사용자 확인 사항(직접 수정하지 않음). 운영 미배포.
+- 코드: `src/platform/creator-chat.ts`, `src/platform/moderation.ts`(adminChatMessages/removeChatMessage), `src/platform/admin.controller.ts`(신고 목록 chatMessage, 익명 신고자 알림 생략), `openapi-contract.ts`, 마이그레이션 `20261209120000_creator_chat_moderation`.
+- 검증: `CREFANS_E2E=true node --test tests/creator-chat.test.cjs` 13/13(신규 4). 대조: 기본 꺼짐 줄·차단 검사 제거 시 2건 실패 후 원복. openapi 테스트 실패 7건은 기존과 동일(채팅 관련 없음), moderation 테스트 8/8. 개발 배포 f15ed55(마이그레이션 적용, 실패 0). 개발 API 실호출(임시 크리에이터): 기본 설정 false/false, 꺼진 방 전송 403 CHAT_DISABLED, 켠 뒤 201, 잘못된 사유 400, 신고 201·행 1건, 차단 후 전송 403 CHAT_BLOCKED·read.blocked=true, 관리자/스튜디오 차단 목록 무인증 401. 임시 데이터 전부 삭제. 로그인한 주인 차단 HTTP·관리자 화면은 단위 테스트로만 확인.
+
+## 2026-12-08 익명 질문함 (사용자 요청 "업계표준으로 심플하게… 개발 배포", 개발 반영·운영 미배포)
+- 업계 기준(NGL·Peing 방식): 누구나(비회원 포함) 익명 질문 → 크리에이터만 받은 질문을 봄 → 답한 질문만 프로필에 공개. 삭제 가능.
+- 서버 `src/platform/creator-questions.ts`, 테이블 `creator_questions`(마이그레이션 20261208220000). 질문자 회원 ID·IP는 저장하지 않음. 속도 제한은 auth_rate_buckets 해시 키만 사용: IP 해시당 10분 5건·하루 30건, 크리에이터당 하루 300건. 질문 300자, 답변 1000자, 본인 질문 400.
+- API: POST/GET `creators/{creatorId}/questions`(공개 GET은 답변한 질문만), GET `studio/questions?status=pending|answered`, POST `studio/questions/{id}/answer`, DELETE `studio/questions/{id}`(소프트 삭제). OpenAPI 등록.
+- 검증(로컬 3307 DB·작업본 서버, 2026-12-08): platform-creator-questions.integration 4/4. 대조: 공개 목록의 '답변한 것만' 조건을 dist에서 빼면 2건 실패 확인 후 재빌드. platform-openapi 14 통과/7 실패(기존 기준선과 같은 수, 질문 경로 관련 실패 없음).
+- 미구현(단순화): 신고·차단, 자동 금칙어 필터, 크리에이터 질문함 끄기, 새 질문 알림. 질문자 정보를 저장하지 않아 특정 질문자 차단은 불가(IP 해시 제한만).
+- 개인정보: 질문 본문만 저장(작성자 미식별). 처리방침 반영 필요 여부는 사용자 판단(직접 수정하지 않음).
+- 커밋 server 725d9af · front 232e342e, origin/dev 푸시.
+- 개발 배포(2026-12-08 22:15~22:19, deploy-dev.sh server/front 종료 0, 실패 0건): 마이그레이션 creator_questions 적용. www-dev에서 비로그인 질문 201·빈 질문 400·답변 전 공개 목록 빈 배열·스튜디오 비로그인 401, 저장 열은 id,creator_id,body,answer,answered_at,is_deleted,created_at뿐. 프로필 '질문' 탭에서 화면 전송·답변 표시 확인(답변은 로그인 불가로 DB에서 설정). 개발 DB에 크리에이터가 없어 임시 테스트 크리에이터를 만들고 확인 후 삭제(질문 0건).
+- 미검증: 스튜디오 질문함 화면(로그인 필요), 운영.
+
 ## 2026-12-08 비로그인 회원 게시물 블러·가입 유도 + 유입 게시물 기록 (사용자 요청, 개발 반영·운영 미배포)
 - 결정(사용자 선택): 블러 B(20px 상당, 서버 sharp blur 19·밝기 0.6·360px JPEG), 비로그인 전체(체험 방문자 포함), 공식 계정·체험 게시물 제외, 사진·영상만(제목·본문 노출). 문구 "'{작성자}'님의 게시글" + 버튼 "회원가입하고 보기".
 - 서버: `signup-gate.ts`, 게시물 응답 `signupGate`·미디어 url `/media/{id}/signup-preview`, 원본 `/file`은 비로그인+회원 게시물이면 403 SIGNUP_REQUIRED, 공유 카드(share-image)는 그대로. `member_entry_sources.signup_post_id`(마이그레이션 20261208190000) + 콘솔 `entry.signupPost`.
@@ -7,6 +24,7 @@
 - 운영 배포(사용자 "운영 배포", 2026-12-08): prod server 0cc9747 · front 7f56a144 · admin 1479c63, 태그 signup-gate-1208b(api→front→admin). 마이그레이션 member_signup_post 적용(배포 전 DB 덤프 72s). 1차 시도(signup-gate-1208)는 운영 docker 여유 부족으로 사전검사 중단(운영 무영향) → 사용자 결정으로 사전검사를 "운영 이미지와 공유하지 않는 층"만 계산하도록 수정(.local/release-tools/devbox/lib/common.sh·registry.py, bak-newlayers-20261208, 운영 이미지 ID=레지스트리 최상위 digest 일치 시에만 적용). 운영 확인: 비로그인 피드 회원 게시물 9건 signupGate·미리보기 200 jpeg·원본 403 SIGNUP_REQUIRED, 집계 경로 401(로그인 필요), 컬럼 존재·집계 0건. 콘솔 화면은 운영자 로그인이 필요해 미확인.
 - 크리에이터 공지 등록(사용자 "크리에이터 공지 올려줘", 2026-12-08): 운영 service_documents creator_notice df540976 "[시범 운영] 비회원 게시물 열람 제한 안내"(게시·홈 배너, 고정 아님). 콘솔 로그인 불가로 운영 api 컨테이너에서 콘솔 저장과 같은 방식(create + admin.document_saved 감사 이벤트, 행위자=유일한 SUPER_ADMIN, via claude-code)으로 등록. 확인: 크리에이터 홈 배너가 새 공지로 바뀜(기존 멤버십 공지는 목록에 유지), 감사 이벤트 생성. 문구는 사용자 수정대로 "추후 집계하여 이용권이나 신규 서비스 미리 체험 등의 적절한 보상을 드릴 예정"으로 같은 날 변경(감사 이벤트 포함, 보상 기준·규모는 미정).
 - 프로필 예외(사용자 "프로필에서는 비회원은 하나만…게시물이 하나인 경우에는 가리지마"): `profileOpenPost`(signup-gate.ts) = 작성자의 최신 공개·비멤버십·비민감 사진/영상 게시물 1건. 비로그인 프로필 목록(`/posts?creatorId=`)에서 그 1건만 블러 없이 원본 url, 원본 파일도 허용(media.controller). 피드·게시물 상세는 그 게시물도 계속 블러("하나"=최신으로 정함). 검증: platform-signup-gate.integration 5/5, 대조(profileOpenPost 끈 서버)에서 해당 테스트만 실패.
+- 운영 배포 2차(사용자 "배포", 2026-12-08): 태그 signup-gate-1208c — api c7b29ce(프로필 최신 1건 공개), front 02d965fa(블러창 디자인·빛줄기·직각 모서리·전체 화면 덮개). admin은 문서 변경뿐이라 제외(prod 브랜치만 469a64b로 이동). 사전검사 새 층 계산으로 api 253MB·front 236MB. 운영 확인(비로그인): 밍손 프로필 14건 중 맨 위 1건 공개·원본 200, 나머지 블러, 미디어 탭 1장 공개·13장 블러, 블러 타일→상세에 실제 프로필 사진 아바타와 덮개, 피드 블러 8/20.
 
 ## 2026-12-08 운영·개발 소스 통일(prod=dev) 운영 배포 (사용자 "배포해")
 - 결정(사용자 선택): 첫구매 특가는 코드만 운영 반영(상품 미생성, 약관 13조 개정 뒤 콘솔에서 생성), 산타 핫걸·핫라버지 운영 추가, 가입 이탈 이벤트·코디 썸네일·카리나 산타걸 v2 반영, 영상 설정 통일·개발 카드 테스트 채널 코드 반영(운영 동작 불변).
@@ -4465,3 +4483,28 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 기존 상의·소매 교체와 뿔을 명시해 지우·모카 가상 모델 모두 육안 통과(상반신 범위). 하의 벨트와 곡선 브리프는 belt.png에서 확인. 추가 2회 사용. 검토 영수증 및 SHA-256은 /Users/ethan/Pictures/crefans-costume-drafts/rudolph-bikini/review.json; 승인 베이스 69427897805c5c88556afffb6528635fc654bc719f73b28cb97eb5b494f1a05d.
 - 등록 스크립트 --approve, npm run build, 프런트 카탈로그 테스트와 728개 등록 누락 검사 통과.
 - 2026-12-06 hair-palette-1206 운영 릴리스. 헤어 단독·복합 생성, 프리셋 권한·통계에 hair 추가. 빌드 및 컴파일된 프롬프트 검사 통과. DB 변경 없음.
+
+## 2026-12-08 공개 익명 채팅방 전환 (개발 배포 요청)
+- 합의: 크리에이터 1명·여러 익명 참여자, 모든 새 메시지 즉시 공개. 익명 닉네임은 의미 있는 한글 5글자_00, 방별·브라우저 세션 쿠키 동안 유지. 기존 비공개 질문은 변환하거나 공개하지 않고 별도 보존.
+- 새 creator_chat_aliases: 방별 토큰 HMAC와 고유 별칭만 저장(원문 쿠키·회원 ID·IP 미저장). creator_chat_messages: 닉네임·본문·서버판정 크리에이터 여부. 공개 /creators/:id/chat GET/POST, 본인 /studio/chat GET/DELETE. 별칭·역할은 클라이언트가 지정할 수 없음. IP 해시 10초 5건/하루 300건. 같은 방 커서만 허용. 보안 근거 2026-12-08 OWASP Session Management Cheat Sheet(https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html): CSPRNG 32바이트 쿠키, HttpOnly·SameSite=Lax·운영 Secure, no-store, 방별 서버비밀 HMAC. 약관·처리방침은 직접 변경하지 않음.
+- 로컬 Nest 빌드 통과, tests/creator-chat.test.cjs 실제 격리 e2e MySQL 4/4: 별칭 형식·유지·고유성, 미답변 새 메시지 공개·과거 비공개 유지, 본인 방 삭제 권한·타방 커서 거절, 50건 페이지 순서. 개발 HTTP·화면 확인은 배포 후 기록.
+- 개발 배포·실측 완료(2026-12-08 23:38~23:42 KST): dev server 3398989, migration 20261208233000_creator_chat 적용, deploy-dev.sh all 실패 0건. 실제 HTTPS API+Mac Chrome 2익명·로그인 주인 3세션: 닉네임 5글자_00 유지·고유, isCreator=true/nickname='밍손' 입력해도 익명으로 저장, 주인 인증 후에만 크리에이터 메시지. 비로그인 삭제401·주인 삭제200, 타 화면에서 폴링 삭제 반영 확인. 임시 QA 계정/세션·메시지5·별칭2·스크립트·인증정보 정리 완료, health200. 운영 미배포. 실행/화면 증거 front .local/qa-creator-chat-20261208/.
+
+## 2026-12-09 익명 채팅 사용 스위치 (개발 배포 요청)
+- 스튜디오 방 주인만 PUT studio/chat/settings {enabled:boolean}로 본인 방 변경. 기존 platform_settings에 방별 SHA256 키(53자)로 저장, 기존 방 기본 사용(true). 새 마이그레이션 없음. 공개·스튜디오 GET에 enabled 반환.
+- 미사용 시 기존 대화/닉네임은 보존·조회 가능, 모든 신규 전송은 서버403 CHAT_DISABLED. 스위치 변경과 전송의 마지막 검사는 같은 creators 행 잠금으로 직렬화해 꺼짐 커밋 뒤 뒤늦게 메시지가 삽입되지 않게 함. 클라이언트 입력만 끄는 방식이 아님.
+- 로컬 실DB 검사6/6(기존4+스위치·경합2), 대조·개발 실측 후 추가 기록.
+- 개발 배포 완료(server92d0cb8/front4a2a417a, 2026-12-09 00:21~00:24, deploy-dev.sh all 종료0·실패0·빌드/타입검사 통과). 새 마이그레이션 없음. 실제 www-dev HTTP: 비로그인 설정변경401, 크리에이터 아닌 회원이 creatorId를 위조해도404, 문자열false입력400. 주인 스위치 OFF→새로고침 유지, 방문자·주인 강제전송 모두403 CHAT_DISABLED, 기존 대화 보존, ON→전송 재개. 로컬6/6·마지막 트랜잭션 검사를 제거한 경합 대조1실패→복원6/6. QA 2계정·세션·방 메시지/별칭·설정·임시스크립트/인증정보 정리, health200. 증거 .local/qa-chat-switch 및 front .local/qa-chat-switch-width. 운영 미배포.
+
+## 2026-12-09 익명 채팅 본인 메시지 수정·더보기
+- 본인 메시지 더보기에 수정/삭제, 다른 익명 메시지는 주인 관리 삭제만 유지. 인라인 수정 저장/취소, 300자/빈값 검사. 서버는 로그인 주인+is_creator 또는 방별 HttpOnly 쿠키 별칭으로 작성자 판정, 방/삭제상태를 같은 UPDATE 조건에 포함. OWASP API1:2023 객체별 권한 검사 기준 확인(2026-12-09): https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ . 익명 수정 권한은 기존 브라우저 쿠키를 보유한 기간에 한함. 로컬 서버 build 종료0·실DB7/7, 화면7/7. 다른작성자/다른방/삭제후 수정 거절 검사 포함. 개발 배포·실화면 검증 예정.
+- 개발 배포 server21b0296/frontda5a9ec9, deploy-dev.sh all 종료0·실패0·빌드/타입검사 통과(2026-12-09). 실제 Mac Chrome390px: 주인/익명 본인 수정·취소·저장, 더보기 메뉴, 익명 본인 삭제, 타인 수정404·주인의 익명글 수정404·삭제후 수정404·5초폴링 수정반영 확인. 서버7/7·화면7/7, 작성자 조건 제거 대조 종료1→복원7/7. 초기 QA의 본문변경 후 locator와 채팅 탭 role 선택 오류를 수정하고 재실행 통과(제품 추가 변경없음). 가상 QA계정/메시지/별칭/설정/세션/인증정보 정리. 증거 .local/qa-chat-edit 및 /Users/ethan/output/chat-edit/verification.json·스크린샷. 운영 미배포.
+
+## 2026-12-09 메시지별 나만 보기 (사용자 확정)
+- 크리에이터 더보기에서 나만 보기/다시 공개. is_private 컬럼 추가(기존 false), 원문 보존. 공개 조회·커서·익명 작성자의 수정/삭제에서 비공개 제외, 로그인 방 주인만 전체 조회/공개변경. 주인은 숨긴 메시지에 나만 보기 라벨 표시. 클라이언트 폴링은 로드한 페이지들을 다시 조회해 이전 페이지 캐시에 숨긴 글이 남지 않게 함. 이미 공개되어 전달된 내용의 회수는 보장하지 않음.
+- OWASP API1:2023 객체별 권한 확인 기준을 적용, 2026-12-09 공식문서 확인 https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ . 서버 build 종료0·실DB8/8, 공개필터 제거 대조 종료1→복원8/8, 화면/이전페이지갱신9/9. 로컬 tsc 기존 posthog/portone 누락6건만 남음. 개발 배포/실화면 검증 예정, 운영 배포 범위 아님.
+- 개발 배포 완료 server98ab1cb/front71b1104e(2026-12-09 00:48~00:51 KST), deploy-dev.sh all 종료0·실패0·마이그레이션/빌드/타입검사 통과. 실제 Mac Chrome390px 가상 대화56건: 주인만 공개변경(비로그인401/타회원404/문자열400), 이전페이지 메시지 나만보기→작성자 화면의 캐시에서도 폴링 후 제거, 공개 전페이지/커서/작성자수정·삭제 경로 제외, 주인원문/설정 새로고침유지, 다시공개/작성자수정 복원 확인. 서버8/8·필터제거 대조실패→복원8/8, 화면/이전페이지갱신9/9. 가상 QA계정/대화/별칭/설정/세션/인증정보/임시스크립트 정리. 증거 .local/qa-chat-private 및 /Users/ethan/output/chat-private/verification.json. 운영 미배포.
+
+## 2026-12-09 익명 채팅 사용/활성화 분리
+- 사용자 확정: 사용=팬 UI노출, 활성화=사용 중 설정 가능한 메시지 전송 여부. 스튜디오 설정은 항상 유지. 사용false이면 activefalse·팬 채팅탭/공개본문숨김, 사용true·activefalse이면 읽기만 허용, 둘다true 전송허용. 다시 사용true만으로 전송 재개하지 않음. 기존 enabled단독값은 사용true/활성화=기존값으로 호환해 기존 일시정지 보존. JSON설정 재사용·마이그레이션없음.
+- GET creators/:id/chat/settings는 본문 없는 공개상태. 프로필에서5초/복귀 조회로 탭노출 갱신, 사용중단시 피드로 전환·기존채팅캐시제거. 공개 GET은 사용false일 때 빈목록, 스튜디오는 기록보존. 서버 전송의 초기/트랜잭션 재검사에 두 상태 모두 적용. 설정2줄·라벨13/설명12·모바일여백16. 서버build0·실DB9/9·활성화검사제거 대조실패→복원9/9, 화면10/10. 로컬tsc 기존posthog/portone누락6건, 변경오류0. 개발 배포·실화면 검증 예정, 운영미배포.

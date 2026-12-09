@@ -221,6 +221,11 @@ add('post','media','미디어','이미지·영상 업로드',{contentType:'multi
 add('get','media/posts/{id}/share-image','미디어','공개 게시물 공유 이미지',{description:'쿠키와 무관하게 공개 권한을 재검사합니다. 첫 사진 또는 영상 첫 프레임을 1200×630 JPEG로 반환합니다. 제한 게시물·미디어 없음·처리 중은 기본 이미지로302 이동합니다. 원본 공개나 서명 URL을 발급하지 않습니다.'});
 for(const path of ['media/{id}/file','media/{id}/origin-file'])add('get',path,'미디어','권한 검사 후 미디어 전송',{description:'JSON 공통 응답의 예외: 파일 바이트. GET/HEAD/단일 Range 지원. 소유자 또는 현재 게시물·멤버십 권한 필요. CDN 캐시 적중에도 현재 세션을 검사하며 유료 파일 접근은 이용 기록에 반영됩니다.'});
 add('get','admin/signup-attribution','관리자','크리에이터별 가입 유도 집계',{description:'members.view. "회원가입하고 보기"를 누른 뒤 가입한 회원 수를 게시물 작성자별·게시물별로 셉니다. 정리된(탈퇴 후 삭제) 회원은 빠집니다.'});
+add('post','creators/{creatorId}/questions','익명 질문','크리에이터에게 익명 질문',{body:object({body:maxString(300)},['body']),description:'로그인 선택. body 1~300자. 질문자 회원 ID·IP는 저장하지 않습니다. IP 해시 기준 10분 5건·하루 30건, 크리에이터당 하루 300건 초과 시 429. 본인 질문함은 400 SELF_QUESTION.'});
+add('get','creators/{creatorId}/questions','익명 질문','답변한 익명 질문 목록',{query:[query('cursor')],description:'공개. 답변한 질문만 최신 답변순 20건씩(cursor). 답하지 않은 질문은 크리에이터만 봅니다.'});
+add('get','studio/questions','익명 질문','내 질문함',{query:[query('status',enumeration('pending','answered')),query('cursor')],description:'status=answered면 답변한 질문, 아니면 답하지 않은 질문. pending은 답하지 않은 질문 수.'});
+add('post','studio/questions/{id}/answer','익명 질문','질문에 답변·답변 수정',{body:object({answer:maxString(1000)},['answer']),description:'answer 1~1000자. 답변하면 프로필에 공개됩니다.'});
+add('delete','studio/questions/{id}','익명 질문','질문 삭제',{description:'답변 여부와 관계없이 숨김 처리(소프트 삭제).'});
 add('get','media/{id}/signup-preview','미디어','비로그인 회원 게시물 블러 미리보기',{description:'공개 게시물에 연결된 사진·영상만. 360px 이하로 줄여 블러(시그마 19)·밝기 0.6을 적용한 JPEG를 반환합니다. 원본(/file)은 비로그인 방문자에게 회원 작성 게시물이면 403 SIGNUP_REQUIRED. 체험 게시물·공식 계정은 블러 없이 원본 경로를 받습니다.'});
 add('get','media/{id}/library-file','미디어','내 보관함 파일 전송',{description:'로그인한 소유자의 유지 중인 보관함 파일만. GET/HEAD/단일 Range, private no-store. 공개된 게시물과 연결돼도 이 링크는 소유자 전용. 운영자는 별도 콘솔 세션 및 회원 조회 권한이 필요합니다.'});
 add('get','media/{id}/thumbnail','미디어','본인 동영상 썸네일',{description:'로그인한 영상 소유자만. 완료한 동영상의 JPEG 바이트. 미완료·권한 없음·추출 불가 404.'});
@@ -482,3 +487,23 @@ add('post','studio/ai-photo/video/portrait/start','AI 사진','개발 테스터 
 add('post','studio/ai-photo/video/portrait/confirm','AI 사진','공급사 얼굴 인증 결과 저장',{body:object({token:str()},['token']),response:object({verified:bool})});
 add('post','studio/ai-photo/video/portrait/prepare','AI 사진','본인 인증 결과와 소유 사진 등록 상태 확인',{body:object({sourceId:str()},['sourceId']),response:object({ready:bool})});
 add('get','dev-portrait/source/{grant}','미디어','개발 얼굴 대조용 한시적 이미지',{description:'발급된 사진 읽기 권한이 유효한 동안 JPEG 파일을 제공한다.'});
+
+// Public creator chat does not expose legacy unanswered creator_questions.
+add('get','creators/{creatorId}/chat','크리에이터','공개 익명 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json,description:'방문자 익명 닉네임은 한글 5글자_두 자리 숫자. 방별 해시로 유지, 원문 토큰 미저장. 공개 대화이며 이름·isOwner는 서버가 판정. cf_creator_chat HttpOnly cookie, private/no-store.'});
+add('post','creators/{creatorId}/chat','크리에이터','공개 채팅 메시지 전송',{body:object({body:maxString(300)},['body']),response:json,description:'누구나 전송. 크리에이터 표시는 로그인한 방 주인만 가능. 별칭·역할 입력은 수용하지 않음. IP 해시 10초 5건·일 300건.'});
+add('get','studio/chat','스튜디오','본인 공개 채팅방',{query:[query('before',str('같은 방의 메시지 ID'))],response:json});
+add('delete','studio/chat/{id}','스튜디오','본인 방 메시지 삭제',{response:json,description:'방 주인만 가능, 소프트 삭제.'});
+
+add('put','studio/chat/settings','스튜디오','본인 익명 채팅 사용 여부',{body:object({enabled:bool,active:bool}),response:object({enabled:bool,active:bool}),description:'로그인 방 주인만 변경. enabled는 팬 UI 노출, active는 전송 가능 여부. 사용false이면 activefalse, 사용false 상태 activetrue 거절. 사용true·activefalse이면 대화 조회 가능/전송403 CHAT_DISABLED. 기존 enabled단독 저장값은 사용true·active=기존값으로 해석. 전송/설정 방별 직렬화.'});
+add('put','creators/{creatorId}/chat/{id}','크리에이터','본인 채팅 메시지 수정',{body:object({body:maxString(300)},['body']),response:json,description:'작성자만 수정. 크리에이터는 로그인 주인·is_creator, 익명은 방별 HttpOnly 쿠키 별칭으로 판정. 다른 작성자/방/삭제된 메시지는404. 생성시각·별칭 유지.'});
+add('delete','creators/{creatorId}/chat/{id}','크리에이터','채팅 메시지 삭제',{response:json,description:'익명은 본인 쿠키 별칭 메시지만, 로그인 방 주인은 관리 삭제 가능. 소프트 삭제.'});
+
+add('put','studio/chat/{id}/visibility','스튜디오','메시지 나만 보기 변경',{body:object({isPrivate:bool},['isPrivate']),response:json,description:'로그인 방 주인만 변경. true이면 작성자 포함 공개 목록/커서/수정/삭제 API에서 제외, 주인 목록에서만 조회. false로 다시 공개. 기존 내용 보존.'});
+
+add('post','creators/{creatorId}/chat/{id}/report','크리에이터','채팅 메시지 신고',{body:object({reason:enumeration('INAPPROPRIATE','COPYRIGHT','SPAM','HARASSMENT','PRIVACY','OTHER')},['reason']),response:json,description:'2026-12-09. 누구나 신고. 로그인 회원은 회원 ID, 익명은 방별 별칭으로 접수(같은 신고자·메시지 대기 중 중복 무시). IP 해시 시간당 10건. 관리자 신고 목록(CHAT_MESSAGE)에서 처리.'});
+add('get','studio/chat/blocks','스튜디오','익명 채팅 차단 목록',{response:json});
+add('post','studio/chat/{id}/block','스튜디오','메시지 작성자 차단',{response:json,description:'2026-12-09. 방 주인이 익명 작성자(방별 별칭)의 전송을 막음. 쿠키를 지우면 새 별칭이 되므로 우회 가능.'});
+add('delete','studio/chat/blocks/{aliasId}','스튜디오','익명 채팅 차단 해제',{response:json});
+add('get','admin/chat-messages','관리자','익명 채팅 메시지 조회',{query:[query('creatorId',str()),query('nickname',str()),query('search',str())],response:json,description:'content.view. 최근 200건, 삭제·나만 보기 포함.'});
+add('post','admin/chat-messages/{id}/remove','관리자','익명 채팅 메시지 삭제',{body:object({reason:maxString(500)},['reason']),response:json,description:'content.update. 사유 필수, 소프트 삭제, moderation_actions·감사 로그 기록.'});
+add('get','creators/{creatorId}/chat/settings','크리에이터','익명 채팅 노출 상태',{response:object({enabled:bool,active:bool}),description:'본문 없는 공개 노출 상태, private/no-store. 사용false이면 공개 대화 GET은 빈 목록, 스튜디오에서 기존 대화 보존.'});
