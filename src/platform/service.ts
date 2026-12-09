@@ -83,7 +83,7 @@ export class PlatformService {
    // placeholder instead of silently dropping the photo; the file URL is only fetched once processing ends.
    // 2026-12-08 user decision (회원 게시물 가입 유도): a signed-out visitor (guest trial included) gets only a server-blurred preview of a
    // member's photos/videos; guest-trial posts and the official account stay open. The original file is refused too (media.controller).
-   const signupGate=!signupOpen&&signupGated(p.user_sub,viewer,officialAccountId(this.config));
+   const signupGate=!signupOpen&&!p.guest_visible&&signupGated(p.user_sub,viewer,officialAccountId(this.config));
    const media=allowed?p.medias.filter((x:any)=>!x.is_deleted&&!x.media.is_deleted&&['COMPLETED','PROCESSING'].includes(x.media.processing_status)).map((x:any)=>({type:x.media.type==='VIDEO'?'video':'image',url:`/api/v1/media/${x.media.id}/${signupGate?'signup-preview':'file'}`,...(x.media.metadata?.sensitivePhoto===true?{sensitivePhoto:true}:{}),...(x.media.processing_status==='PROCESSING'?{processing:true}:{}),...((x.media.metadata as any)?.aiGenerated===true?{aiGenerated:true}:{}),...(x.media.metadata?.christmasCostume===true?{christmasCostume:true}:{}),...(isFranchiseMedia(x.media.metadata)?{franchiseCostume:true}:{}) })):[];
    // 2026-11-18: a post with a game/anime costume photo takes no post tips (tipsEnabled false) and says why (commercialRestricted).
    const guestAuthor=isGuestId(p.user_sub),pref=guestAuthor?null:await this.db.accountPreference.findUnique({where:{member_id:p.user_sub},select:{allow_search:true}});
