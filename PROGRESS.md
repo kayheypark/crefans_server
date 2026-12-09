@@ -4515,3 +4515,9 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 배포: devbox-release.sh all anon-chat-1209 → api=0 front=0 admin=0(410s). 새 마이그레이션 4개(creator_questions, creator_chat, creator_chat_private, creator_chat_moderation) 적용 전 DB 전체 덤프.
 - 운영 확인(읽기 전용): 4개 마이그레이션 finished, 실패/롤백 0. user_reports.target_type 에 CHAT_MESSAGE, blocked_at·is_private 컬럼 존재. creator_chat 설정 행 0개(= 모든 크리에이터 기본 꺼짐), 메시지·별칭 0. 컨테이너 api/worker/front/admin 모두 anon-chat-1209, api healthy. 비로그인 admin/chat-messages·studio/chat·studio/chat/blocks 401, 없는 크리에이터 채팅 404. 운영 번들에 NEW 배지·CHAT_BLOCKED·알림 활동명, 관리자 번들에 "메시지 삭제하고 처리 완료" 포함.
 - 미확인: 로그인한 운영 화면 클릭, 실제 크리에이터가 켠 상태의 송수신(운영 데이터 변경이라 하지 않음). 약관 삭제·임시조치 절차, 처리방침 채팅 쿠키 반영은 사용자 결정 대기.
+
+### 2026-12-09 게시물 설정 "비회원에게도 공개"
+- 사용자 요청: 크리에이터 글은 비회원에게 흐림(가입 유도) 처리되므로, 게시물 설정에 비회원도 보이게 하는 체크박스를 기존 톤으로.
+- 서버: postings.guest_visible(기본 false, 마이그레이션 20261209180000). 저장은 크리에이터 + 전체 공개(플랜·레벨 없음)일 때만 유지, 생략 시 기존 값 유지, 비불리언 400. service.post·media.controller 의 가입 유도 블러를 이 글만 건너뜀. OpenAPI StudioContent·studio/content 에 guestVisible.
+- 프론트: 편집기 "이 게시물에서 후원 받기" 아래 같은 Checkbox·commentOption 으로 "비회원에게도 공개". 플랜/레벨 전용이면 해제·비활성 + "전체 공개 게시물만…" 안내. 일반 회원 편집기(memberMode)에는 없음.
+- 검증: 서버 tests/posting-guest-visible.test.cjs(격리 e2e DB) 3/3, 두 가드 제거 대조 시 2건 실패. openapi 테스트 실패 7건은 기존과 동일. 프론트 studio-management 신규 테스트 통과, payload 제거 대조 시 실패. 이 파일은 dev 에서 이미 useSearchParams 목 누락으로 20건 실패하던 상태라 목에 useSearchParams 추가(31통과/8실패로 개선, 남은 8건은 체험·AI 관련 기존 실패). 개발 배포 all 실패 0·마이그레이션 적용, 개발 API 임시 글로 켬=/file·signupGate 없음, 끔=signup-preview·signupGate true(임시 데이터 삭제). 실제 화면 클릭 미확인, 운영 미배포.
