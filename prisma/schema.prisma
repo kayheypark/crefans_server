@@ -1019,6 +1019,7 @@ enum ReportTarget {
   USER
   POSTING
   COMMENT
+  CHAT_MESSAGE
 
   @@map("report_targets")
 }
@@ -2644,6 +2645,7 @@ model CreatorChatAlias {
  creator_id String @db.VarChar(191)
  token_hash String @db.VarChar(64)
  nickname String @db.VarChar(32)
+ blocked_at DateTime? @db.DateTime(3)
  @@unique([creator_id,token_hash])
  @@unique([creator_id,nickname])
  @@map("creator_chat_aliases")

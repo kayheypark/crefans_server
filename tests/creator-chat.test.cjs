@@ -9,8 +9,10 @@ const config=new ConfigService({LOCAL_AUTH_SECRET:'q'.repeat(64)}),limits=[];
 const room=randomUUID(),other=randomUUID(),api=new CreatorChatController(db,config,{limit:async(...args)=>limits.push(args)}),studio=new StudioChatController(db);
 const visitor=()=>{const req={cookies:{}},response={cookie:(key,value,options)=>{req.cookies[key]=value;response.options=options;}};return{req,response};};
 let release;
-before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(r.status,0,r.stderr);for(const id of [room,other]){await db.member.create({data:{id,email:id+'@example.invalid',name:'테스트',nickname:'테스트',preferred_username:id,status:'CONFIRMED'}});await db.creator.create({data:{user_id:id,display_name:'채팅 테스트'}});}});
-after(async()=>{await db.platformSetting.deleteMany({where:{key:{in:[chatSettingKey(room),chatSettingKey(other)]}}});await db.creatorChatMessage.deleteMany({where:{creator_id:{in:[room,other]}}});await db.creatorChatAlias.deleteMany({where:{creator_id:{in:[room,other]}}});await db.creatorQuestion.deleteMany({where:{creator_id:room}});await db.creator.deleteMany({where:{user_id:{in:[room,other]}}});await db.member.deleteMany({where:{id:{in:[room,other]}}});await db.$disconnect();await release?.();});
+before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(r.status,0,r.stderr);for(const id of [room,other]){await db.member.create({data:{id,email:id+'@example.invalid',name:'테스트',nickname:'테스트',preferred_username:id,status:'CONFIRMED'}});await db.creator.create({data:{user_id:id,display_name:'채팅 테스트'}});}
+ // 2026-12-09: rooms are off until the creator turns them on; the shared rooms here start switched on.
+ for(const id of [room,other])await studio.settings({user:{sub:id}},true,true);});
+after(async()=>{await db.userReport.deleteMany({where:{target_type:'CHAT_MESSAGE',reporter_id:{startsWith:'chat-alias:'}}});await db.moderationAction.deleteMany({where:{target_type:'CHAT_MESSAGE'}});await db.platformSetting.deleteMany({where:{key:{in:[chatSettingKey(room),chatSettingKey(other)]}}});await db.creatorChatMessage.deleteMany({where:{creator_id:{in:[room,other]}}});await db.creatorChatAlias.deleteMany({where:{creator_id:{in:[room,other]}}});await db.creatorQuestion.deleteMany({where:{creator_id:room}});await db.creator.deleteMany({where:{user_id:{in:[room,other]}}});await db.member.deleteMany({where:{id:{in:[room,other]}}});await db.$disconnect();await release?.();});
 test('aliases: meaningful five syllables, stable cookie per room, unique participants, no identity leaks',async()=>{for(const name of CHAT_NAMES)assert.equal([...name].length,5,name);const a=visitor(),b=visitor();const first=await api.read(room,undefined,a.req,a.response),again=await api.read(room,undefined,a.req,a.response),second=await api.read(room,undefined,b.req,b.response);assert.match(first.nickname,/^[가-힣]{5}_\d{2}$/);assert.equal(first.nickname,again.nickname);assert.notEqual(first.nickname,second.nickname);assert.equal(a.response.options.httpOnly,true);assert.equal(a.response.options.sameSite,'lax');assert.equal(first.isOwner,false);const rows=await db.creatorChatAlias.findMany({where:{creator_id:room}});assert.ok(rows.every(r=>r.token_hash.length===64&&!JSON.stringify(r).includes(a.req.cookies.cf_creator_chat)));});
 test('public messages immediately visible, legacy private questions stay private, creator status server assigned',async()=>{const a=visitor();await db.creatorQuestion.create({data:{creator_id:room,body:'기존 비공개 질문'}});const m=await api.send(room,'<script>alert(1)</script>',a.req,a.response);assert.equal(m.isCreator,false);const owner=await api.send(room,'크리에이터 답변',{user:{sub:room}},{});assert.equal(owner.isCreator,true);const read=await api.read(room,undefined,a.req,a.response);assert.ok(read.items.some(r=>r.id===m.id));assert.ok(read.items.some(r=>r.id===owner.id));assert.ok(!read.items.some(r=>r.body==='기존 비공개 질문'));for(const item of read.items){assert.deepEqual(Object.keys(item).sort(),['body','createdAt','id','isCreator','isPrivate','nickname']);}assert.ok(limits.some(l=>l[1]===5&&l[2]===10));await assert.rejects(api.send(room,'',a.req,a.response));await assert.rejects(api.send(room,'가'.repeat(301),a.req,a.response));});
 test('owner-only deletion and room-bound cursors',async()=>{const a=visitor(),m=await api.send(room,'삭제할 메시지',a.req,a.response);await assert.rejects(studio.remove({user:{sub:other}},m.id),e=>e.getStatus()===404);await assert.rejects(api.read(other,m.id,a.req,a.response),e=>e.getStatus()===400);await studio.remove({user:{sub:room}},m.id);assert.ok(!(await api.read(room,undefined,a.req,a.response)).items.some(r=>r.id===m.id));const own=await studio.read({user:{sub:room}},undefined);assert.equal(own.isOwner,true);assert.equal(own.creatorId,room);});
@@ -87,4 +89,51 @@ test('visibility and activation are separate, dependent, persistent and legacy p
  await studio.settings({user:{sub:room}},true);assert.deepEqual(await api.availability(room),{enabled:true,active:false});await studio.settings({user:{sub:room}},undefined,true);await api.send(room,'활성화 후 전송',a.req,a.response);
  await db.platformSetting.update({where:{key:chatSettingKey(room)},data:{value:{enabled:false}}});assert.deepEqual(await api.availability(room),{enabled:true,active:false});
  await studio.settings({user:{sub:room}},undefined,true);assert.deepEqual(await api.availability(room),{enabled:true,active:true});
+});
+
+test('2026-12-09 opt-in: a creator who never chose has no chat tab, no messages and no writes',async()=>{
+ const fresh=randomUUID();await db.member.create({data:{id:fresh,email:fresh+'@example.invalid',name:'테스트',nickname:'테스트',preferred_username:fresh,status:'CONFIRMED'}});await db.creator.create({data:{user_id:fresh,display_name:'새 크리에이터'}});
+ try{
+  const a=visitor();assert.deepEqual(await api.availability(fresh),{enabled:false,active:false});
+  const read=await api.read(fresh,undefined,a.req,a.response);assert.equal(read.enabled,false);assert.equal(read.items.length,0);
+  await assert.rejects(api.send(fresh,'기본값 전송',a.req,a.response),e=>e.getResponse().code==='CHAT_DISABLED');
+  assert.equal(await db.creatorChatMessage.count({where:{creator_id:fresh}}),0);
+  await studio.settings({user:{sub:fresh}},true,true);assert.deepEqual(await api.availability(fresh),{enabled:true,active:true});
+ }finally{await db.platformSetting.deleteMany({where:{key:chatSettingKey(fresh)}});await db.creatorChatAlias.deleteMany({where:{creator_id:fresh}});await db.creator.deleteMany({where:{user_id:fresh}});await db.member.deleteMany({where:{id:fresh}});}
+});
+test('2026-12-09 report: anyone reports a public message once into the admin queue; private/other-room/bad reason rejected',async()=>{
+ await studio.settings({user:{sub:room}},true,true);
+ const a=visitor(),b=visitor(),m=await api.send(room,'신고 대상',a.req,a.response);
+ await assert.rejects(api.report(room,m.id,'NOPE',b.req,b.response),e=>e.getStatus()===400);
+ await assert.rejects(api.report(other,m.id,'SPAM',b.req,b.response),e=>e.getStatus()===404);
+ await api.report(room,m.id,'SPAM',b.req,b.response);await api.report(room,m.id,'SPAM',b.req,b.response);
+ const rows=await db.userReport.findMany({where:{target_type:'CHAT_MESSAGE',target_id:m.id}});assert.equal(rows.length,1,'duplicate pending report ignored');assert.match(rows[0].reporter_id,/^chat-alias:/);
+ assert.ok(limits.some(l=>String(l[0]).startsWith('creator-chat-report-ip:')&&l[1]===10&&l[2]===3600));
+ const hidden=await api.send(room,'나만 보기 대상',a.req,a.response);await studio.visibility({user:{sub:room}},hidden.id,true);
+ await assert.rejects(api.report(room,hidden.id,'SPAM',b.req,b.response),e=>e.getStatus()===404);
+});
+test('2026-12-09 block: owner blocks the anonymous writer, who can read but not send; unblock restores; other rooms unaffected',async()=>{
+ await studio.settings({user:{sub:room}},true,true);
+ const a=visitor(),b=visitor(),m=await api.send(room,'차단될 작성자',a.req,a.response),owner=await api.send(room,'주인 글',{user:{sub:room}},{});
+ await assert.rejects(studio.block({user:{sub:other}},m.id),e=>e.getStatus()===404);
+ await assert.rejects(studio.block({user:{sub:room}},owner.id),e=>e.getStatus()===404,'the owner cannot block themself');
+ assert.equal((await studio.block({user:{sub:room}},m.id)).blocked,true);
+ await assert.rejects(api.send(room,'차단 후 전송',a.req,a.response),e=>e.getResponse().code==='CHAT_BLOCKED');
+ const read=await api.read(room,undefined,a.req,a.response);assert.equal(read.blocked,true);assert.equal((await api.read(room,undefined,b.req,b.response)).blocked,false);
+ await api.send(room,'다른 방문자는 가능',b.req,b.response);await api.send(other,'다른 방은 가능',a.req,a.response);
+ const list=await studio.blocks({user:{sub:room}});assert.ok(list.items.some(x=>x.nickname===m.nickname));
+ await assert.rejects(studio.unblock({user:{sub:other}},list.items[0].id),e=>e.getStatus()===404);
+ await studio.unblock({user:{sub:room}},list.items.find(x=>x.nickname===m.nickname).id);await api.send(room,'해제 후 전송',a.req,a.response);
+});
+test('2026-12-09 admin: lists chat messages with writer alias and removes one with a moderation record',async()=>{
+ await studio.settings({user:{sub:room}},true,true);
+ const {adminChatMessages,removeChatMessage}=require('../dist/src/platform/moderation');
+ const a=visitor(),m=await api.send(room,'운영자 삭제 대상',a.req,a.response);
+ const listed=(await adminChatMessages(db,{creatorId:room,nickname:m.nickname})).items;assert.ok(listed.every(x=>x.nickname===m.nickname));assert.ok(listed.some(x=>x.id===m.id&&x.creatorName==='채팅 테스트'));
+ const admin={id:randomUUID()};await removeChatMessage(db,admin,m.id,{reason:'명예훼손 신고'});
+ assert.ok(!(await api.read(room,undefined,a.req,a.response)).items.some(x=>x.id===m.id));
+ const action=await db.moderationAction.findFirst({where:{target_type:'CHAT_MESSAGE',target_id:m.id}});assert.equal(action.action,'chat.removed');assert.equal(action.reason,'명예훼손 신고');
+ assert.equal((await removeChatMessage(db,admin,m.id,{reason:'중복'})).message,'이미 삭제된 메시지입니다.');
+ await assert.rejects(removeChatMessage(db,admin,randomUUID(),{reason:'없음'}),e=>e.getStatus()===404);
+ await assert.rejects(removeChatMessage(db,admin,m.id,{}),e=>e.getStatus()===400,'reason required');
 });

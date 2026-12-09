@@ -12,7 +12,7 @@ import {setPostVisibility} from './post-visibility';
 
 // Operator moderation promised by terms §8: hide a post, restrict an account. Every action is kept in moderation_actions.
 // reason is internal; publicReason is what the affected member reads in the app notice and mail (D11, 2026-10-30).
-const record=(tx:any,target_type:'POST'|'MEMBER'|'COMMENT',target_id:string,action:string,reason:string,admin:any,until:Date|null=null,public_reason:string|null=null)=>tx.moderationAction.create({data:{target_type,target_id,action,reason,public_reason,until,admin_id:admin.id}});
+const record=(tx:any,target_type:'POST'|'MEMBER'|'COMMENT'|'CHAT_MESSAGE',target_id:string,action:string,reason:string,admin:any,until:Date|null=null,public_reason:string|null=null)=>tx.moderationAction.create({data:{target_type,target_id,action,reason,public_reason,until,admin_id:admin.id}});
 const reasons=(input:any)=>({reason:text(input.reason,500),publicReason:text(input.publicReason,500)});
 const kst=(d:Date)=>d.toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 async function tell(tx:any,row:any,memberId:string,text:string,path:string,rows:Array<[string,string]>,publicReason:string){
@@ -50,6 +50,25 @@ export async function moderateComment(db:any,admin:any,id:string,input:any){
   await tell(tx,row,comment.author_id,input.hidden?'운영 정책에 따라 댓글이 숨겨졌습니다.':'댓글 숨김이 해제되었습니다.',`/post/${comment.posting_id}`,[['조치',input.hidden?'댓글 숨김':'댓글 숨김 해제'],['댓글',String(comment.content).slice(0,60)]],publicReason);
   await appendAudit(tx,{category:'admin',action:input.hidden?'admin.comment_hidden':'admin.comment_unhidden',entityId:id,data:{targetId:id,memberId:comment.author_id,postId:comment.posting_id}});
   return{message:input.hidden?'댓글을 숨겼습니다.':'댓글 숨김을 해제했습니다.'};
+ });
+}
+// 2026-12-09: anonymous chat messages have no account to notify, so an operator removal is a soft delete kept in moderation_actions.
+export async function adminChatMessages(db:any,query:any){
+ const creatorId=query?.creatorId===undefined?'':text(query.creatorId,191,false),nickname=query?.nickname===undefined?'':text(query.nickname,32,false),search=query?.search===undefined?'':text(query.search,100,false);
+ const rows=await db.creatorChatMessage.findMany({where:{...(creatorId?{creator_id:creatorId}:{}),...(nickname?{nickname}:{}),...(search?{body:{contains:search}}:{})},orderBy:[{created_at:'desc'},{id:'desc'}],take:200});
+ const creators=await db.creator.findMany({where:{user_id:{in:[...new Set(rows.map((r:any)=>r.creator_id))]}},select:{user_id:true,display_name:true}});
+ return{items:rows.map((r:any)=>({id:r.id,creatorId:r.creator_id,creatorName:creators.find((c:any)=>c.user_id===r.creator_id)?.display_name||null,nickname:r.is_creator?null:r.nickname,isCreator:r.is_creator,body:r.body,isPrivate:r.is_private,deleted:r.is_deleted,createdAt:r.created_at}))};
+}
+export async function removeChatMessage(db:any,admin:any,id:string,input:any){
+ const reason=text(input?.reason,500);
+ return db.$transaction(async(tx:any)=>{
+  const message=await tx.creatorChatMessage.findUnique({where:{id}});
+  if(!message)reject(404,'CHAT_NOT_FOUND','메시지를 찾을 수 없습니다.');
+  if(message.is_deleted)return{message:'이미 삭제된 메시지입니다.'};
+  await tx.creatorChatMessage.update({where:{id},data:{is_deleted:true}});
+  await record(tx,'CHAT_MESSAGE',id,'chat.removed',reason,admin);
+  await appendAudit(tx,{category:'admin',action:'admin.chat_message_removed',entityId:id,data:{targetId:id,creatorId:message.creator_id}});
+  return{message:'메시지를 삭제했습니다.'};
  });
 }
 // Beta review queue: published posts nobody has checked since the author's last save.
@@ -128,6 +147,8 @@ export class ModerationAdminController {
  @Post('posts/:id/visibility') @Permit(['content','update']) visibility(@Req() r:any,@Param('id') id:string,@Body() body:any){return setPostVisibility(this.service.db,{type:'ADMIN',id:r.admin.id},id,body);}
  @Post('posts/:id/review') @Permit(['content','update']) review(@Req() r:any,@Param('id') id:string){return reviewPost(this.service.db,r.admin,id);}
  @Get('posts/:id/moderation') @Permit(['content','view']) async postHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'POST',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'POST',target_id:id}})}:items;}
+ @Get('chat-messages') @Permit(['content','view']) chatMessages(@Query() q:any){return adminChatMessages(this.service.db,q);}
+ @Post('chat-messages/:id/remove') @Permit(['content','update']) removeChat(@Req() r:any,@Param('id') id:string,@Body() body:any){return removeChatMessage(this.service.db,r.admin,id,body);}
  @Post('comments/:id/moderation') @Permit(['content','update']) comment(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderateComment(this.service.db,r.admin,id,body);}
  @Get('comments/:id/moderation') @Permit(['content','view']) async commentHistory(@Param('id') id:string,@Query('totals') totals?:string){const items=await moderationHistory(this.service.db,'COMMENT',id);return totals==='1'?{items,total:await this.service.db.moderationAction.count({where:{target_type:'COMMENT',target_id:id}})}:items;}
  @Post('members/:id/suspension') @Permit(['members','update']) member(@Req() r:any,@Param('id') id:string,@Body() body:any){return moderateMember(this.service.db,r.admin,id,body);}

@@ -500,4 +500,10 @@ add('delete','creators/{creatorId}/chat/{id}','크리에이터','채팅 메시�
 
 add('put','studio/chat/{id}/visibility','스튜디오','메시지 나만 보기 변경',{body:object({isPrivate:bool},['isPrivate']),response:json,description:'로그인 방 주인만 변경. true이면 작성자 포함 공개 목록/커서/수정/삭제 API에서 제외, 주인 목록에서만 조회. false로 다시 공개. 기존 내용 보존.'});
 
+add('post','creators/{creatorId}/chat/{id}/report','크리에이터','채팅 메시지 신고',{body:object({reason:enumeration('INAPPROPRIATE','COPYRIGHT','SPAM','HARASSMENT','PRIVACY','OTHER')},['reason']),response:json,description:'2026-12-09. 누구나 신고. 로그인 회원은 회원 ID, 익명은 방별 별칭으로 접수(같은 신고자·메시지 대기 중 중복 무시). IP 해시 시간당 10건. 관리자 신고 목록(CHAT_MESSAGE)에서 처리.'});
+add('get','studio/chat/blocks','스튜디오','익명 채팅 차단 목록',{response:json});
+add('post','studio/chat/{id}/block','스튜디오','메시지 작성자 차단',{response:json,description:'2026-12-09. 방 주인이 익명 작성자(방별 별칭)의 전송을 막음. 쿠키를 지우면 새 별칭이 되므로 우회 가능.'});
+add('delete','studio/chat/blocks/{aliasId}','스튜디오','익명 채팅 차단 해제',{response:json});
+add('get','admin/chat-messages','관리자','익명 채팅 메시지 조회',{query:[query('creatorId',str()),query('nickname',str()),query('search',str())],response:json,description:'content.view. 최근 200건, 삭제·나만 보기 포함.'});
+add('post','admin/chat-messages/{id}/remove','관리자','익명 채팅 메시지 삭제',{body:object({reason:maxString(500)},['reason']),response:json,description:'content.update. 사유 필수, 소프트 삭제, moderation_actions·감사 로그 기록.'});
 add('get','creators/{creatorId}/chat/settings','크리에이터','익명 채팅 노출 상태',{response:object({enabled:bool,active:bool}),description:'본문 없는 공개 노출 상태, private/no-store. 사용false이면 공개 대화 GET은 빈 목록, 스튜디오에서 기존 대화 보존.'});
