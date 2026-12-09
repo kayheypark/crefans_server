@@ -5,6 +5,7 @@ import {Res} from '@nestjs/common';
 import {Body,Controller,Delete,Get,Header,Param,Post,Put,Query,Req,UseGuards} from '@nestjs/common';
 import {EmailChangeService} from './email-change.service';
 import {PlatformService} from './service';
+import {guestLiker} from './guest-like';
 import {updateProfilePhotos} from './profile-photos';
 import {myReferral,referralHistory} from './referrals';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard} from './platform-auth.guard';
@@ -20,7 +21,7 @@ export class PlatformController {
  @Post('events/founding-badge/claim') @UseGuards(PlatformAuthGuard) claimBadge(@Req() r:any,@Body() b:any){return this.service.claimBadge(r.user.sub,b);}
  @Put('me/founding-badge') @UseGuards(PlatformAuthGuard) badgeVisibility(@Req() r:any,@Body() b:any){return this.service.badgeVisibility(r.user.sub,b);}
  @Get('session') @UseGuards(PlatformAuthGuard) session(){return{active:true};}
- @Get('bootstrap') @UseGuards(PlatformOptionalAuthGuard) bootstrap(@Req() r:any,@Query('collection') collection:string){return this.service.bootstrap(r.user?.sub,collection);}
+ @Get('bootstrap') @UseGuards(PlatformOptionalAuthGuard) bootstrap(@Req() r:any,@Query('collection') collection:string){return this.service.bootstrap(r.user?.sub,collection,r.user?.sub?undefined:guestLiker(r));}
  @Get('creators') @UseGuards(PlatformOptionalAuthGuard) creators(@Query('query') query:string,@Query('category') category:string,@Query('cursor') cursor:string,@Req() r:any){return this.service.directory(r.user?.sub,query,category,cursor);}
  @Get('posts') @UseGuards(PlatformOptionalAuthGuard) posts(@Query('creatorId') creator:string,@Query('cursor') cursor:string,@Query('category') category:string,@Req() r:any){return this.service.postPage(r.user?.sub,creator,cursor,category);}
  @Post('posts/:id/views') @UseGuards(PlatformOptionalAuthGuard) view(@Param('id') id:string,@Body() b:any,@Req() r:any){return recordPostView(this.service,id,b,r);}
@@ -39,7 +40,7 @@ export class PlatformController {
  @Put('posts/:id/comments/:commentId') @UseGuards(PlatformAuthGuard) editComment(@Param('id') id:string,@Param('commentId') commentId:string,@Body() b:any,@Req() r:any){return this.service.editComment(r.user.sub,id,commentId,b);}
  @Delete('posts/:id/comments/:commentId') @UseGuards(PlatformAuthGuard) deleteComment(@Param('id') id:string,@Param('commentId') commentId:string,@Req() r:any){return this.service.deleteComment(r.user.sub,id,commentId);}
  @Put('posts/:id/comments/:commentId/like') @UseGuards(PlatformAuthGuard) likeComment(@Param('id') id:string,@Param('commentId') commentId:string,@Body('enabled') enabled:unknown,@Req() r:any){return this.service.likeComment(r.user.sub,id,commentId,enabled);}
- @Put('posts/:id/like') @UseGuards(PlatformAuthGuard) like(@Param('id') id:string,@Body('enabled') enabled:boolean,@Req() r:any){return this.service.reaction(r.user.sub,id,'like',enabled===true);}
+ @Put('posts/:id/like') @UseGuards(PlatformOptionalAuthGuard) like(@Param('id') id:string,@Body('enabled') enabled:boolean,@Req() r:any,@Res({passthrough:true}) res:any){return r.user?.sub?this.service.reaction(r.user.sub,id,'like',enabled===true):this.service.guestLike(r,res,id,enabled===true,this.local);}
  @Put('posts/:id/save') @UseGuards(PlatformAuthGuard) save(@Param('id') id:string,@Body('enabled') enabled:boolean,@Req() r:any){return this.service.reaction(r.user.sub,id,'save',enabled===true);}
  @Put('members/:id/follow') @UseGuards(PlatformAuthGuard) follow(@Param('id') id:string,@Body('enabled') enabled:boolean,@Req() r:any){return this.service.follow(r.user.sub,id,enabled===true);}
  @Put('members/:id/block') @UseGuards(PlatformAuthGuard) block(@Param('id') id:string,@Body('enabled') enabled:boolean,@Req() r:any){return this.service.block(r.user.sub,id,enabled===true);}
