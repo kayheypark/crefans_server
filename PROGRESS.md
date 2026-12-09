@@ -4549,3 +4549,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 콘솔: 신고 목록 게시물 제목은 콘솔 미리보기로 열림, 살아 있는 글은 "웹에서 열기" 링크 추가, 삭제 글은 "(작성자 삭제)". 게시물 목록의 삭제 글 제목도 미리보기로 열림. 삭제 글 미리보기는 읽기 전용(canEdit=false). tests/report-post-link.test.cjs 2/2(대조 실패 확인), 전체 85/92 중 기존 실패 7건 동일.
 - dev: server 7caa991, admin e543ac2, deploy-dev 실패 0. 개발 API 컨테이너에서 게시물 1건을 잠시 삭제 상태로 바꿔 photos() 호출 → 본문 동일·사진 1장, 즉시 복구 확인.
 - 남은 일: 운영 배포는 사용자 지시 대기.
+- 운영 배포(사용자 "다되면 운영배포"): prod server 3880168 / admin 1e1237b(--no-ff, 트리=dev). devbox-release.sh api·admin deleted-post-view-1210 둘 다 exit 0, health 200. 운영 읽기 전용 확인: api·worker·admin 이미지 deleted-post-view-1210, 콘솔 번들에 "작성자 삭제", 가장 최근 회원 삭제 게시물 1건 photos() 정상(본문 있음·사진 2장). 로그인 콘솔 화면 클릭은 미확인.
