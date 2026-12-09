@@ -4521,3 +4521,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 서버: postings.guest_visible(기본 false, 마이그레이션 20261209180000). 저장은 크리에이터 + 전체 공개(플랜·레벨 없음)일 때만 유지, 생략 시 기존 값 유지, 비불리언 400. service.post·media.controller 의 가입 유도 블러를 이 글만 건너뜀. OpenAPI StudioContent·studio/content 에 guestVisible.
 - 프론트: 편집기 "이 게시물에서 후원 받기" 아래 같은 Checkbox·commentOption 으로 "비회원에게도 공개". 플랜/레벨 전용이면 해제·비활성 + "전체 공개 게시물만…" 안내. 일반 회원 편집기(memberMode)에는 없음.
 - 검증: 서버 tests/posting-guest-visible.test.cjs(격리 e2e DB) 3/3, 두 가드 제거 대조 시 2건 실패. openapi 테스트 실패 7건은 기존과 동일. 프론트 studio-management 신규 테스트 통과, payload 제거 대조 시 실패. 이 파일은 dev 에서 이미 useSearchParams 목 누락으로 20건 실패하던 상태라 목에 useSearchParams 추가(31통과/8실패로 개선, 남은 8건은 체험·AI 관련 기존 실패). 개발 배포 all 실패 0·마이그레이션 적용, 개발 API 임시 글로 켬=/file·signupGate 없음, 끔=signup-preview·signupGate true(임시 데이터 삭제). 실제 화면 클릭 미확인, 운영 미배포.
+
+### 2026-12-09 비회원 좋아요
+- 사용자 요청: 비회원도 좋아요, 비회원 체험과 같은 방식(브라우저 난수·세션, 네트워크)으로 사람·네트워크 판별.
+- 서버(guest-like.ts): 체험 쿠키(cf_guest)가 있으면 그 체험 id 로, 없으면 첫 좋아요 때 cf_visitor(32바이트 난수, httpOnly·Lax·180일, DB 에는 sha256 해시 id "visitor:…") 발급. 좋아요로 체험 동의가 생기지 않음. 네트워크(IP HMAC, 체험과 같은 guestIpHash): 시간당 60회 변경, 한 게시물에 하루 새 좋아요 5개까지(쿠키 지워 부풀리기 방지). 접근은 비로그인 열람 권한과 동일(멤버십 글 403). PUT posts/:id/like 를 선택 인증으로, bootstrap 이 비로그인 방문자의 liked 목록을 돌려줌. 저장·팔로우는 그대로 로그인 필요.
+- 프론트: useServiceModel toggle 이 비로그인일 때 /like 만 서버로 보냄.
+- 검증: 서버 tests/guest-like.test.cjs(격리 e2e DB) 3/3, 게시물별 네트워크 제한 제거·bootstrap 비회원 조회 제거 대조 각각 1건 실패. 프론트 tests/guest-like.test.cjs 1/1, toggle 변경 되돌리면 실패. my-profile-posts 3건 실패는 dev 에서도 동일(funnel window 목 누락). 개발 배포 all 실패 0. 개발 API(Origin www-dev) 임시 글: 비로그인 PUT like 200·cf_visitor httpOnly Lax 발급·like_count 1, 같은 쿠키 bootstrap liked 포함·다른 브라우저 미포함, 취소 후 0, 비로그인 저장 401(임시 데이터 삭제). 실제 화면 클릭 미확인, 운영 미배포.
+- 사용자 확인 필요: 처리방침에 비회원 좋아요용 쿠키(cf_visitor)·IP 해시 이용 반영 여부(현재 17항은 AI 체험 기준). 직접 수정하지 않음.
