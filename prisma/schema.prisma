@@ -450,6 +450,8 @@ model Posting {
   user_sub                  String
   /// 댓글 허용 여부
   allow_tips                Boolean        @default(true)
+  /// 2026-12-09: 크리에이터가 켜면 비로그인 방문자도 이 게시물 사진·영상을 흐림 없이 본다(전체 공개 글만)
+  guest_visible             Boolean        @default(false)
   allow_comments            Boolean        @default(true)
   access_plan_id String?
   scheduled_at DateTime?
