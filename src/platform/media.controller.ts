@@ -399,7 +399,8 @@ export class AdminPostPhotosController {
 
  @Get(':id/photos') @Permit(['content','view']) @Header('Cache-Control','private, no-store')
  async photos(@Param('id') postId:string){
-  const post=await this.service.db.posting.findFirst({where:{id:postId,is_deleted:false},select:{content:true,medias:{
+  // 2026-12-10 user request: operators still see a post its author deleted (soft delete keeps body and attachments).
+  const post=await this.service.db.posting.findFirst({where:{id:postId},select:{content:true,medias:{
    where:{is_deleted:false,media:availablePhoto},orderBy:[{sort_order:'asc'},{id:'asc'}],select:{media:{select:{id:true,metadata:true}}}
   }}});
   if(!post)reject(404,'POST_NOT_FOUND','게시물을 찾을 수 없습니다.');
@@ -427,7 +428,7 @@ export class AdminPostPhotosController {
  @Get(':id/photos/:photoId') @Permit(['content','view'])
  async file(@Param('id') postId:string,@Param('photoId') photoId:string,@Req() req:any,@Res() res:any){
   const link=await this.service.db.postingMedia.findFirst({where:{posting_id:postId,media_id:photoId,is_deleted:false,
-   posting:{is_deleted:false},media:availablePhoto},select:{media:true}});
+   media:availablePhoto},select:{media:true}});
   if(!link||!belongsToPost(link.media.metadata,postId))reject(404,'MEDIA_NOT_FOUND','첨부 사진을 찾을 수 없습니다.');
   return sendMediaFile(this.storage,this.config,link.media,req,res);
  }
