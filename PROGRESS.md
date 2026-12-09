@@ -4534,3 +4534,11 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - devbox-release.sh api/front guest-open-like-1209 둘 다 exit 0. 새 마이그레이션 1개(posting_guest_visible) 적용 전 DB 전체 덤프.
 - 운영 확인(읽기 전용): 마이그레이션 finished·실패 0, guest_visible 켠 글 0(기본 꺼짐). api/worker/front 새 이미지, api healthy, health 200. 비로그인 PUT 없는 글 like → 403 POST_ACCESS_DENIED(= 비로그인 좋아요 경로가 열림, 인증 401 아님), 비로그인 save 401 유지. 운영 번들에 "비회원에게도 공개"·"여기서 사용설정을 켜세요" 포함.
 - 미확인: 운영 화면 클릭, 실제 게시물 비회원 좋아요(운영 데이터 변경이라 하지 않음). 처리방침의 cf_visitor·IP 해시 반영은 사용자 결정 대기.
+
+## 2026-12-10 미처리 신고에 게시물 링크·제목·작성자·작성일 표시 (운영 배포)
+- 사용자 지시 "미처리 신고에 운영콘솔에 해당 게시글 링크 제목 작성나 작성일 표시 운영배포". "작성나"는 작성자로 해석.
+- 서버 GET admin/reports: POSTING 신고와 COMMENT 신고(댓글이 속한 게시물)에 post{id,title,user_sub,created_at,is_deleted,author(회원 닉네임)} 첨부. 없는 게시물은 null. 테스트 tests/admin-report-post-link.test.cjs(DB 대역) 1/1, 변경 전 코드 대조 실패 확인.
+- 콘솔 Console.tsx ReportPost: "게시물" 열에 /service/post/<id> 새 창 링크(제목), 삭제 표시, 작성자·작성일. 비회원 글(user_sub guest:…)은 작성자 "비회원". tests/report-post-link.test.cjs 1/1(변경 전 대조 실패). 전체 node --test 84/91, 실패 7건은 변경 전과 동일(기존).
+- dev: server 4ac530b, admin 7f7ba7b·828142e. 개발 API 컨테이너에서 임시 신고(qa-report-1210)로 실제 DB 호출 확인 후 삭제. 콘솔 로그인 화면 클릭 확인은 비밀번호 입력 불가로 안 함.
+- 운영: prod server be7872b / admin c710e62(--no-ff, 트리=dev). 첫 시도는 devbox docker 디스크 여유 부족(12.8GB)으로 시작 전 중단 → 사용자 승인으로 빌드 캐시 6.8GB·crefans-qa:framing-* 2개 삭제(여유 25GB) → devbox-release.sh api/admin report-post-1210 둘 다 exit 0, health 200.
+- 운영 읽기 전용 확인: api·worker·admin 이미지 report-post-1210, 미처리 신고 5건(POSTING) 모두 post·작성자 첨부.
