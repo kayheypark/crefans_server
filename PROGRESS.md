@@ -1,3 +1,9 @@
+## 2026-12-09 익명 채팅 운영 보완: 기본 꺼짐·신고·차단·운영자 삭제 (개발 반영·운영 미배포)
+- 결정(2026-12-09 사용자 "네, 만들어"): 운영 출시 전 보완 4가지 — ① 익명 채팅 기본 꺼짐(설정 행 없는 크리에이터는 enabled/active false, 기존 설정 행은 그대로) ② 누구나 메시지 신고(기존 user_reports, target_type CHAT_MESSAGE, 익명 신고자는 `chat-alias:<별칭 id>`, 대기 중 중복 무시, IP 해시 시간당 10건) ③ 크리에이터가 익명 작성자(방별 별칭) 차단·해제(`creator_chat_aliases.blocked_at`) ④ 관리자 신고 처리 시 메시지 삭제, 콘텐츠 화면 '익명 채팅' 조회·삭제(사유 필수, moderation_actions `chat.removed`·감사 로그).
+- 한계: 차단은 쿠키 별칭 기준이라 쿠키를 지우면 새 별칭으로 우회 가능. 메시지에 IP·회원 ID는 저장하지 않음. 약관(삭제·임시조치 절차)·처리방침(채팅 쿠키 식별자) 반영 여부는 사용자 확인 사항(직접 수정하지 않음). 운영 미배포.
+- 코드: `src/platform/creator-chat.ts`, `src/platform/moderation.ts`(adminChatMessages/removeChatMessage), `src/platform/admin.controller.ts`(신고 목록 chatMessage, 익명 신고자 알림 생략), `openapi-contract.ts`, 마이그레이션 `20261209120000_creator_chat_moderation`.
+- 검증: `CREFANS_E2E=true node --test tests/creator-chat.test.cjs` 13/13(신규 4). 대조: 기본 꺼짐 줄·차단 검사 제거 시 2건 실패 후 원복. openapi 테스트 실패 7건은 기존과 동일(채팅 관련 없음), moderation 테스트 8/8. 개발 배포 f15ed55(마이그레이션 적용, 실패 0). 개발 API 실호출(임시 크리에이터): 기본 설정 false/false, 꺼진 방 전송 403 CHAT_DISABLED, 켠 뒤 201, 잘못된 사유 400, 신고 201·행 1건, 차단 후 전송 403 CHAT_BLOCKED·read.blocked=true, 관리자/스튜디오 차단 목록 무인증 401. 임시 데이터 전부 삭제. 로그인한 주인 차단 HTTP·관리자 화면은 단위 테스트로만 확인.
+
 ## 2026-12-08 익명 질문함 (사용자 요청 "업계표준으로 심플하게… 개발 배포", 개발 반영·운영 미배포)
 - 업계 기준(NGL·Peing 방식): 누구나(비회원 포함) 익명 질문 → 크리에이터만 받은 질문을 봄 → 답한 질문만 프로필에 공개. 삭제 가능.
 - 서버 `src/platform/creator-questions.ts`, 테이블 `creator_questions`(마이그레이션 20261208220000). 질문자 회원 ID·IP는 저장하지 않음. 속도 제한은 auth_rate_buckets 해시 키만 사용: IP 해시당 10분 5건·하루 30건, 크리에이터당 하루 300건. 질문 300자, 답변 1000자, 본인 질문 400.
