@@ -4571,3 +4571,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 검증: home-visit-alert 4/4(구버전 3 실패), platform-funnel e2e 13/13, landing-utm 7/7, operations-alerts 9/9.
 
 - dev 반영(19:45): 서버 66f0e87·프론트 c4fead77 dev 배포, devbox ~/crefans-dev/Caddyfile 두 곳 {?query} (백업 Caddyfile.bak-homeutm-20261210). sed -i 는 새 파일을 만들어 단일 파일 바인드 마운트 컨테이너가 옛 내용을 봄 → dev 프록시 재시작으로 반영. **운영도 같은 이유로 제자리 수정 또는 프록시 재시작 필요.** www-dev /?utm_source=…→/service/feed?utm_source=… 확인, 빈 쿼리는 그대로. dev API home_view 보고 → funnel.home_view 이벤트(유입·기기·오늘 홈 방문) 생성 확인. dev 는 텔레그램 채팅 미설정이라 실제 수신은 미확인.
+
+## 2026-12-10 콘솔 체험 사진 500(P2024) 근본 수정
+- 증상: 운영 GET admin/ai-trials/:id/media/:mediaId 500 반복(PrismaClientKnownRequestError P2024 = DB 연결 풀 대기 초과), 요청 14초. 사용자 4번째 지적.
+- 원인(운영 읽기 전용 측정): 사진마다 guest.claimed 연결 기록을 metadata.$.guest 로 찾아 platform_audit_logs 88만 행 전체 스캔(EXPLAIN type=ALL, 1.4초). 썸네일 수십 장 동시 요청 → 풀 고갈 → 뒤 요청의 감사로그 쓰기가 P2024.
+- 수정(`admin-ai-trials.ts` aiTrialMedia): 미디어를 PK로 먼저 읽고, 체험 자신의 사진이면 연결 조회 없음. 회원 사진일 때만 entity_id(인덱스)=회원으로 연결 확인, 연결 시각 이후 사진은 404(기존 규칙 동일).
+- 검증: 새 tests/admin-trial-media.test.cjs 2/2(옛 코드 대조 2건 실패), platform-guest "admin AI trial" e2e 4/4, nest build 0.
+- 남음: 상세(aiTrialDetail)·공식 댓글의 같은 조회는 화면당 1회라 그대로. 운영 미배포.

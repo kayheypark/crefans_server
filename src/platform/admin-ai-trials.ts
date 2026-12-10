@@ -207,9 +207,14 @@ export async function aiTrialDetail(db:any,admin:any,id:string,config:ConfigServ
 export async function aiTrialMedia(db:any,admin:any,id:string,mediaId:string){
  requireView(admin);
  if(!isTrialId(id)||typeof mediaId!=='string'||!/^[0-9a-f-]{36}$/.test(mediaId))reject(404,'MEDIA_NOT_FOUND','사진을 찾을 수 없어요.');
- const claim=await db.platformAuditLog.findFirst({where:{action:'guest.claimed',metadata:{path:'$.guest',equals:id}},select:{occurred_at:true,entity_id:true}});
- const m=await db.media.findFirst({where:{id:mediaId,type:'IMAGE',is_deleted:false,OR:[{user_sub:id},...(claim?[{user_sub:claim.entity_id,created_at:{lte:claim.occurred_at}}]:[])]}});
+ const m=await db.media.findFirst({where:{id:mediaId,type:'IMAGE',is_deleted:false}});
  if(!m)reject(404,'MEDIA_NOT_FOUND','사진을 찾을 수 없어요.');
+ // 2026-12-10 운영 P2024: looking the link up by metadata.guest scanned the whole audit log (~1.4s) for every thumbnail and
+ // exhausted the DB pool. The trial's own photo needs no link; a member's photo is checked by the indexed entity_id.
+ if(m.user_sub!==id){
+  const claim=await db.platformAuditLog.findFirst({where:{action:'guest.claimed',entity_id:m.user_sub,metadata:{path:'$.guest',equals:id}},select:{occurred_at:true}});
+  if(!claim||m.created_at>claim.occurred_at)reject(404,'MEDIA_NOT_FOUND','사진을 찾을 수 없어요.');
+ }
  await appendAudit(db,{category:'admin',action:'admin.ai_trial_media_viewed',entityId:id,data:{changedBy:admin.id,mediaId}});
  return m;
 }
