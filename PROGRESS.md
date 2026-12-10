@@ -4578,3 +4578,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 수정(`admin-ai-trials.ts` aiTrialMedia): 미디어를 PK로 먼저 읽고, 체험 자신의 사진이면 연결 조회 없음. 회원 사진일 때만 entity_id(인덱스)=회원으로 연결 확인, 연결 시각 이후 사진은 404(기존 규칙 동일).
 - 검증: 새 tests/admin-trial-media.test.cjs 2/2(옛 코드 대조 2건 실패), platform-guest "admin AI trial" e2e 4/4, nest build 0.
 - 남음: 상세(aiTrialDetail)·공식 댓글의 같은 조회는 화면당 1회라 그대로. 운영 미배포.
+- 2026-12-10 22:46 KST 운영 배포(사용자 "1"=운영 배포 승인): 수정 커밋만 prod 에 cherry-pick(86d5322, 홈 방문 알림은 미포함) → prod 를 dev 에 병합(bfde8d5, 트리 동일) → devbox-release api trial-media-1210 exit 0(otp-copy-1210→trial-media-1210, 마이그레이션 없음). 운영 확인: 컴파일 코드에 entity_id 조회 1건, 새 쿼리 EXPLAIN type=ref(entity_id 인덱스, rows 1), 배포 후 5분 P2024 0건. 콘솔에서 체험 상세를 실제로 열어 본 부하 확인은 아직.
