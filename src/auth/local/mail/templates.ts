@@ -2,9 +2,9 @@ import {mailLogo} from './logo';
 
 export type CodePurpose = 'verify' | 'reset' | 'email-change';
 const codeCopy = {
-  verify: ['이메일 인증 코드입니다', '이메일을 인증해주세요', '크레팬스 회원가입 화면에 아래 인증 코드를 입력해주세요.'],
-  reset: ['비밀번호 재설정 코드입니다', '비밀번호를 재설정해주세요', '비밀번호 재설정 화면에 아래 인증 코드를 입력해주세요.'],
-  'email-change': ['새 이메일 주소를 인증해주세요', '새 이메일을 인증해주세요', '계정 이메일 주소를 변경하려면 아래 인증 코드를 입력해주세요.'],
+  verify: ['이메일 인증 코드', '이메일을 인증해주세요', '크레팬스 회원가입 화면에 아래 인증 코드를 입력해주세요.'],
+  reset: ['비밀번호 재설정 코드', '비밀번호를 재설정해주세요', '비밀번호 재설정 화면에 아래 인증 코드를 입력해주세요.'],
+  'email-change': ['이메일 변경 인증 코드', '새 이메일을 인증해주세요', '계정 이메일 주소를 변경하려면 아래 인증 코드를 입력해주세요.'],
 } as const;
 export const noticeCopy = {
   'moderation': ['크레팬스 운영 조치 안내', '운영 조치를 안내드립니다', '운영 정책에 따라 아래 조치를 했습니다. 이의가 있으면 고객센터로 설명과 자료를 보내 주세요.', '자세히 보기'],
@@ -30,15 +30,16 @@ const escape = (value: string) => clean(value).replace(/[&<>"']/g, c => ({'&':'&
 const security = '본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 인증 코드는 다른 사람에게 알려주지 마세요.';
 const linkStyle = 'display:inline-block;background:transparent;border:0;border-radius:0;padding:0;color:#1746C7;font-size:14px;line-height:1.8;font-weight:bold;text-decoration:underline;text-underline-offset:5px';
 // hero: optional image shown between the logo and the title (welcome mail popper icon, 2026-11-18).
-function render(subject: string, title: string, intro: string, body: string, plain: string, note: string, hero = '') {
+function render(subject: string, title: string, intro: string, body: string, plain: string, note: string, hero = '', preheader = intro) {
   const text = clean(`${title}\n\n${intro}\n\n${plain}\n\n${note}\n\n© CREFANS\n이 메일은 계정 및 서비스 이용에 관한 자동 안내 메일입니다.`);
-  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#262832;font-family:Arial,'Apple SD Gothic Neo',sans-serif"><div style="display:none;max-height:0;overflow:hidden">${escape(intro)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:0"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:540px;background:white;border:0;border-radius:0;border-spacing:0"><tr><td style="padding:24px 16px 0"><img src="cid:crefans-logo@crefans.com" width="112" alt="crefans" style="display:block;border:0;max-width:100%;height:auto">${hero}<h1 style="font-size:22px;line-height:1.45;letter-spacing:-.6px;margin:${hero?'16px':'30px'} 0 12px;color:#262832">${escape(title)}</h1><p style="font-size:14px;line-height:1.8;color:#616875;margin:0;word-break:keep-all;overflow-wrap:anywhere">${escape(intro)}</p>${body}<p style="font-size:12px;line-height:1.8;color:#7a818d;border:0;padding:0;margin:30px 0 0;word-break:keep-all;overflow-wrap:anywhere">${escape(note)}</p></td></tr><tr><td style="padding:22px 16px 24px;background:white;border:0;font-size:11px;line-height:1.8;color:#8b929c">© CREFANS<br>이 메일은 계정 및 서비스 이용에 관한 자동 안내 메일입니다.</td></tr></table></td></tr></table></body></html>`;
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#262832;font-family:Arial,'Apple SD Gothic Neo',sans-serif"><div style="display:none;max-height:0;overflow:hidden">${escape(preheader)}</div><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:0"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:540px;background:white;border:0;border-radius:0;border-spacing:0"><tr><td style="padding:24px 16px 0"><img src="cid:crefans-logo@crefans.com" width="112" alt="crefans" style="display:block;border:0;max-width:100%;height:auto">${hero}<h1 style="font-size:22px;line-height:1.45;letter-spacing:-.6px;margin:${hero?'16px':'30px'} 0 12px;color:#262832">${escape(title)}</h1><p style="font-size:14px;line-height:1.8;color:#616875;margin:0;word-break:keep-all;overflow-wrap:anywhere">${escape(intro)}</p>${body}<p style="font-size:12px;line-height:1.8;color:#7a818d;border:0;padding:0;margin:30px 0 0;word-break:keep-all;overflow-wrap:anywhere">${escape(note)}</p></td></tr><tr><td style="padding:22px 16px 24px;background:white;border:0;font-size:11px;line-height:1.8;color:#8b929c">© CREFANS<br>이 메일은 계정 및 서비스 이용에 관한 자동 안내 메일입니다.</td></tr></table></td></tr></table></body></html>`;
   return {subject: `[크레팬스] ${clean(subject)}`, text, html, attachments: [{filename:'crefans-logo.png',content:mailLogo,cid:'crefans-logo@crefans.com',contentType:'image/png',contentDisposition:'inline' as const}]};
 }
 export function codeMail(code: string, purpose: CodePurpose) {
   if (!/^\d{6}$/.test(code) || !Object.prototype.hasOwnProperty.call(codeCopy, purpose)) throw new Error('Invalid verification mail');
   const [subject,title,intro] = codeCopy[purpose];
-  return render(subject,title,intro,`<p style="background:transparent;color:#1746C7;border:0;border-radius:0;text-align:left;padding:0;margin:28px 0 8px;font-size:36px;font-weight:bold;letter-spacing:7px">${code}</p><p style="font-size:12px;line-height:1.8;margin:0;color:#7a818d;text-align:left">발송 시점부터 10분간 유효합니다.</p>`,`인증 코드: ${code}\n발송 시점부터 10분간 유효합니다.`,security);
+  // 2026-12-10: Gmail shows its "copy code" chip by heuristics (no published markup), so the code sits in the subject, preview text and next to a "인증 코드" label.
+  return render(`${subject} ${code}`,title,intro,`<p style="font-size:13px;line-height:1.6;margin:28px 0 0;color:#616875;text-align:left">인증 코드</p><p style="background:transparent;color:#1746C7;border:0;border-radius:0;text-align:left;padding:0;margin:4px 0 8px;font-size:36px;font-weight:bold;letter-spacing:7px">${code}</p><p style="font-size:12px;line-height:1.8;margin:0;color:#7a818d;text-align:left">발송 시점부터 10분간 유효합니다.</p>`,`인증 코드: ${code}\n발송 시점부터 10분간 유효합니다.`,security,'',`인증 코드는 ${code}입니다. 10분간 유효합니다.`);
 }
 export function marketingMail(subject:string,body:string,unsubscribeUrl:string,advertisement:boolean){
  const url=new URL(unsubscribeUrl);
