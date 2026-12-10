@@ -4561,3 +4561,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - Gmail "코드 복사" 칩은 공개 규격 없는 자동 판별(공식 문서 없음, 2026-12-10 검색 확인). 판별 단서를 늘리려고 코드를 제목(`[크레팬스] 이메일 인증 코드 123456`), 미리보기 문구(`인증 코드는 123456입니다.`), 본문 "인증 코드" 라벨 바로 아래에 둠. `src/auth/local/mail/templates.ts`, `tests/mail-templates.test.cjs`.
 - 제목·알림 미리보기에 코드가 보이는 점은 감수(업계 흔한 방식, 10분 유효·5회 시도 제한 유지).
 - 검증: mail-templates 32/32 통과, 구버전 대조 시 새 검사 3건 실패. 관련 테스트 묶음의 실패 21건은 수정 전과 동일(기존 실패). 실제 Gmail 칩 표시는 실메일 수신으로만 확인 가능 — 미확인.
+
+## 2026-12-10 콘솔 체험 사진 500(P2024) 근본 수정
+- 증상: 운영 GET admin/ai-trials/:id/media/:mediaId 500 반복(PrismaClientKnownRequestError P2024 = DB 연결 풀 대기 초과), 요청 14초. 사용자 4번째 지적.
+- 원인(운영 읽기 전용 측정): 사진마다 guest.claimed 연결 기록을 metadata.$.guest 로 찾아 platform_audit_logs 88만 행 전체 스캔(EXPLAIN type=ALL, 1.4초). 썸네일 수십 장 동시 요청 → 풀 고갈 → 뒤 요청의 감사로그 쓰기가 P2024.
+- 수정(`admin-ai-trials.ts` aiTrialMedia): 미디어를 PK로 먼저 읽고, 체험 자신의 사진이면 연결 조회 없음. 회원 사진일 때만 entity_id(인덱스)=회원으로 연결 확인, 연결 시각 이후 사진은 404(기존 규칙 동일).
+- 검증: 새 tests/admin-trial-media.test.cjs 2/2(옛 코드 대조 2건 실패), platform-guest "admin AI trial" e2e 4/4, nest build 0.
+- 남음: 상세(aiTrialDetail)·공식 댓글의 같은 조회는 화면당 1회라 그대로. 운영 미배포.
