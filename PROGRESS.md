@@ -4550,3 +4550,9 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - dev: server 7caa991, admin e543ac2, deploy-dev 실패 0. 개발 API 컨테이너에서 게시물 1건을 잠시 삭제 상태로 바꿔 photos() 호출 → 본문 동일·사진 1장, 즉시 복구 확인.
 - 남은 일: 운영 배포는 사용자 지시 대기.
 - 운영 배포(사용자 "다되면 운영배포"): prod server 3880168 / admin 1e1237b(--no-ff, 트리=dev). devbox-release.sh api·admin deleted-post-view-1210 둘 다 exit 0, health 200. 운영 읽기 전용 확인: api·worker·admin 이미지 deleted-post-view-1210, 콘솔 번들에 "작성자 삭제", 가장 최근 회원 삭제 게시물 1건 photos() 정상(본문 있음·사진 2장). 로그인 콘솔 화면 클릭은 미확인.
+
+## 2026-12-10 이탈 분석 "의미 있는 세션" 기준 변경 (devbox ~/crefans-replay)
+- 사용자 지시 "의미있는 세션의 기준을 활동시간 2분 이상 클릭 10회 이상으로 하자". 두 조건 모두(AND)로 해석, 키 입력·콘솔 오류 조건 제거.
+- bin/fetch.py: MIN_ACTIVE=120, MIN_CLICKS=10, meaningful()=끝난 녹화 && active_seconds>=120 && click_count>=10. prompt-analyze.md 설명 동기화. 백업 *.bak-meaningful-20261210. ~/.claude/skills/posthog-report 설명도 갱신.
+- 검증: py_compile 통과. 경계값 (120,10)=통과, (119,10)/(120,9)/진행 중/키만/콘솔오류만=제외; 이전 파일은 같은 입력에서 (119,10)·(120,9)·키만·콘솔오류만을 통과시켜 대조 확인. 12-10 09:00 분석 92세션에 적용하면 39개(OR였다면 79개).
+- 영향: 콘솔 오류만 있는 짧은 세션은 더 이상 수집·분석되지 않음. 다음 09:00 cron부터 적용(이미 받은 세션은 재분석 안 함).
