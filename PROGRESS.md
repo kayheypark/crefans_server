@@ -4563,3 +4563,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 검증: mail-templates 32/32 통과, 구버전 대조 시 새 검사 3건 실패. 관련 테스트 묶음의 실패 21건은 수정 전과 동일(기존 실패). 실제 Gmail 칩 표시는 실메일 수신으로만 확인 가능 — 미확인.
 
 - 운영 배포 2026-12-10 14:55 KST: prod b9d6c0f, 태그 otp-copy-1210 (api/worker running). 운영 컨테이너에서 codeMail 3종의 제목·미리보기에 코드가 들어간 것 확인. 실제 Gmail 칩 표시는 미확인.
+
+### 2026-12-10 홈 방문 텔레그램 알림
+- 사용자 요청: 랜딩과 별개로 홈페이지 방문도 텔레그램 알림. ChatGPT 광고 링크가 https://crefans.com/ 이라 랜딩 알림에 안 잡혔음.
+- 서버: 브라우저 단계 `home_view`(홈 방문) 추가. 탭의 첫 화면이 홈 피드일 때 프론트가 1회 보냄. 비로그인만 '홈 방문' 알림(funnel.home_view), 회원은 집계만. 랜딩 알림과 같은 항목(시각·유입·기기·오늘 홈 방문·접속 IP)과 같은 하루 상한값, 건수는 따로 셈. 상한 도달 알림 funnel.home_cap(IP 없음). `src/platform/funnel-stats.ts`, `operations.service.ts`, `telemetry.controller.ts`, `openapi-contract.ts`, `tests/home-visit-alert.test.cjs`, `tests/platform-funnel.test.cjs`(단계 15→16).
+- Caddy: `/` → `/service/feed` 302 가 쿼리를 버려 utm 이 사라졌음. `redir @serviceRoot /service/feed{?query} 302` (caddy 2.11.7 임시 컨테이너로 쿼리 유지·빈 쿼리 확인). **운영 /opt/crefans/Caddyfile 은 배포 도구 밖 수동 관리 — 운영 반영은 별도 승인 필요.**
+- 검증: home-visit-alert 4/4(구버전 3 실패), platform-funnel e2e 13/13, landing-utm 7/7, operations-alerts 9/9.
+

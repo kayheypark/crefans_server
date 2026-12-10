@@ -52,7 +52,8 @@ www.crefans.com {
     path /
     not host beta.crefans.com beta-origin.crefans.com
   }
-  redir @serviceRoot /service/feed 302
+  # 2026-12-10: keep the query (utm_*) so the home visit alert shows where an ad click came from. Checked on caddy 2.11.7.
+  redir @serviceRoot /service/feed{?query} 302
   @privateFiles path /.env /.env.* /.git /.git/* /runtime.env /compose.yml /compose.beta.yml /bootstrap-ubuntu.sh
   handle @privateFiles {
     respond 404

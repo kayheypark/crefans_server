@@ -10,6 +10,7 @@ import {recordLandingUtm} from './landing-utm';
 
 export const FUNNEL_STEPS=[
  ['landing_view','AI 사진 랜딩 방문'],
+ ['home_view','홈 방문'],
  ['shared_result_view','공유 결과 열람'],
  ['shared_result_create','공유 결과에서 나도 만들어보기'],
  ['landing_view_result_share','AI 사진 결과 공유 링크 방문'],
@@ -27,7 +28,9 @@ export const FUNNEL_STEPS=[
 ] as const;
 export type FunnelStep=typeof FUNNEL_STEPS[number][0];
 /** Only these may come from the browser; every other step is counted by the server itself. */
-export const CLIENT_FUNNEL_STEPS=new Set<string>(['shared_result_view','shared_result_create','landing_view','guest_consent_view','signup_view']);
+// 2026-12-10 user request (홈 방문 알림): home_view = the tab's first page is the home feed (/ redirects there).
+export const CLIENT_FUNNEL_STEPS=new Set<string>(['shared_result_view','shared_result_create','landing_view','home_view','guest_consent_view','signup_view']);
+const SOURCE_STEPS=new Set(['landing_view','home_view']);
 const KEYS=new Set<string>(FUNNEL_STEPS.map(([key])=>key));
 
 /** Never throws: a counting failure must not change the request it rides on. */
@@ -86,27 +89,35 @@ export const isDeployTest=(source:{utmSource?:string})=>/^deploy_test/i.test(sou
 
 /** Queues the immediate 랜딩 방문 alert. Never throws; the caller does not await it.
  * 2026-11-18 user decision: the alert carries the trusted client IP (privacy policy 9조 Telegram 접속 IP), so the row keeps it. */
-export async function landingVisitAlert(db:any,operations:{record:Function},source:LandingSource,userAgent:unknown,now=new Date()){
+// 2026-12-10 user request (홈 방문 알림): the home visit alert is a separate type with its own daily count against the same cap.
+const VISIT_ALERTS={
+ landing_view:{types:['funnel.landing_view','funnel.landing_test'],test:'funnel.landing_test',cap:'funnel.landing_cap',page:{'랜딩':'AI 사진 랜딩'},today:'오늘 랜딩 방문'},
+ home_view:{types:['funnel.home_view','funnel.home_test'],test:'funnel.home_test',cap:'funnel.home_cap',page:{},today:'오늘 홈 방문'},
+} as const;
+export async function landingVisitAlert(db:any,operations:{record:Function},source:LandingSource,userAgent:unknown,now=new Date(),step:'landing_view'|'home_view'='landing_view'){
+ const kind=VISIT_ALERTS[step];
  try{
   if(isBotAgent(userAgent))return'skipped';
   const day=kstDay(now),start=new Date(+day-9*3600000),test=isDeployTest(source);
-  const sent=await db.platformOperationalEvent.count({where:{type:{in:['funnel.landing_view','funnel.landing_test']},created_at:{gte:start}}});
+  const sent=await db.platformOperationalEvent.count({where:{type:{in:[...kind.types]},created_at:{gte:start}}});
   const cap=await landingAlertCap(db);
-  if(sent>=cap){await operations.record('funnel.landing_cap',{'하루 상한':`${cap}건`},`funnel.landing_cap:${day.toISOString().slice(0,10)}`,{omitIp:true});return'capped';}
-  const today=(await db.funnelStepDaily.findUnique({where:{day_step:{day,step:'landing_view'}}}))?.count||0;
+  if(sent>=cap){await operations.record(kind.cap,{'하루 상한':`${cap}건`},`${kind.cap}:${day.toISOString().slice(0,10)}`,{omitIp:true});return'capped';}
+  const today=(await db.funnelStepDaily.findUnique({where:{day_step:{day,step}}}))?.count||0;
   const from=landingFrom(source);
-  await operations.record(test?'funnel.landing_test':'funnel.landing_view',{...(test?{'사유':'배포 후 테스트'}:{}),'방문 시각(KST)':kstTime(now),'랜딩':'AI 사진 랜딩','유입':from,'기기':device(String(userAgent)),'오늘 랜딩 방문':today});
+  await operations.record(test?kind.test:kind.types[0],{...(test?{'사유':'배포 후 테스트'}:{}),'방문 시각(KST)':kstTime(now),...kind.page,'유입':from,'기기':device(String(userAgent)),[kind.today]:today});
   return'queued';
  }catch{console.error(JSON.stringify({event:'funnel.landing_alert_failed'}));return'failed';}
 }
 
-export async function reportFunnelStep(db:any,input:any,alert?:{operations:{record:Function};userAgent:unknown}){
+// 2026-12-10: home_view alerts only for visitors who are not signed in (members opening the app are not ad traffic).
+export async function reportFunnelStep(db:any,input:any,alert?:{operations:{record:Function};userAgent:unknown;member?:boolean}){
  const step=input?.step;
- if(typeof step!=='string'||!CLIENT_FUNNEL_STEPS.has(step)||Object.keys(input).some(k=>k!=='step'&&!(step==='landing_view'&&OPTIONAL_FIELDS.has(k))))reject(400,'INVALID_FUNNEL_STEP','알 수 없는 단계예요.');
+ if(typeof step!=='string'||!CLIENT_FUNNEL_STEPS.has(step)||Object.keys(input).some(k=>k!=='step'&&!(SOURCE_STEPS.has(step)&&OPTIONAL_FIELDS.has(k))))reject(400,'INVALID_FUNNEL_STEP','알 수 없는 단계예요.');
  const ip=requestContext.getStore()?.ip;
  if(!funnelRateLimit(ip))reject(429,'RATE_LIMITED','잠시 후 다시 시도해주세요.');
- if(step==='landing_view'&&isDeployTest(landingSource(input))){if(alert)void landingVisitAlert(db,alert.operations,landingSource(input),alert.userAgent);return{recorded:false};}
+ if(SOURCE_STEPS.has(step)&&isDeployTest(landingSource(input))){if(alert)void landingVisitAlert(db,alert.operations,landingSource(input),alert.userAgent,new Date(),step as 'landing_view'|'home_view');return{recorded:false};}
  const recorded=await recordFunnelStep(db,step as FunnelStep);
+ if(recorded&&step==='home_view'&&alert&&!alert.member)void landingVisitAlert(db,alert.operations,landingSource(input),alert.userAgent,new Date(),'home_view');
  if(recorded&&step==='landing_view'){
   const source=landingSource(input);
   // 2026-11-21 (유입 분석): the same accepted visit is also counted per UTM combination (aggregate only, never throws).
