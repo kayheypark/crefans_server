@@ -4570,3 +4570,4 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - Caddy: `/` → `/service/feed` 302 가 쿼리를 버려 utm 이 사라졌음. `redir @serviceRoot /service/feed{?query} 302` (caddy 2.11.7 임시 컨테이너로 쿼리 유지·빈 쿼리 확인). **운영 /opt/crefans/Caddyfile 은 배포 도구 밖 수동 관리 — 운영 반영은 별도 승인 필요.**
 - 검증: home-visit-alert 4/4(구버전 3 실패), platform-funnel e2e 13/13, landing-utm 7/7, operations-alerts 9/9.
 
+- dev 반영(19:45): 서버 66f0e87·프론트 c4fead77 dev 배포, devbox ~/crefans-dev/Caddyfile 두 곳 {?query} (백업 Caddyfile.bak-homeutm-20261210). sed -i 는 새 파일을 만들어 단일 파일 바인드 마운트 컨테이너가 옛 내용을 봄 → dev 프록시 재시작으로 반영. **운영도 같은 이유로 제자리 수정 또는 프록시 재시작 필요.** www-dev /?utm_source=…→/service/feed?utm_source=… 확인, 빈 쿼리는 그대로. dev API home_view 보고 → funnel.home_view 이벤트(유입·기기·오늘 홈 방문) 생성 확인. dev 는 텔레그램 채팅 미설정이라 실제 수신은 미확인.
