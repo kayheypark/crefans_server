@@ -1,3 +1,11 @@
+## 2026-12-11 보안점검 1번: NestJS 11·Express 5·Prisma 7 (dev 반영·운영 보류, 사용자 "다 진행하라니까")
+- 버전: @nestjs/common·core·platform-express 11.2.12(CVE-2026-35515 는 11.1.18+), swagger 11.4.8, express 5.2.1, @prisma/client·prisma·@prisma/adapter-mariadb 7.10.1. 커밋 dev 98aa12e·8079acf, prod 159a776·2fd3c15.
+- Prisma 7 규칙: schema 의 url 금지 → 루트 `prisma.config.ts`(DATABASE_URL, seed). .env 자동 로드 없음. PrismaClient 는 어댑터 필수 → **`src/prisma/create-client.ts` 의 `createPrismaClient(url?)`/`prismaAdapter()` 만 쓴다**(new PrismaClient() 는 실행 시 오류). Prisma 6 풀 기본값(CPU*2+1, connect 5s, idle 300s)과 주소의 connection_limit·pool_timeout 등을 옮김. 임시 폴더에서 migrate 하는 테스트는 `--config path.resolve('prisma.config.ts')` 필요. Decimal 은 `@prisma/client/runtime/client`. Prisma CLI 는 Node 22.12+(맥 기본 22.7 불가, ~/.nvm 22.23.4 사용). Dockerfile 에 `COPY prisma.config.ts ./`.
+- Express 5: 본문 없는 요청 req.body 가 undefined → PlatformModule 미들웨어로 {} 유지(대조: 빼면 빈 로그인 POST 500). 쿼리 파서는 simple(괄호형 쿼리 사용처 없음 확인).
+- 새 드라이버에서 `INSERT IGNORE`(공유 잠금) 뒤 `FOR UPDATE` 가 동시 요청마다 교착(기준선 1/5 → 5/5) → admin-ai-trials·ai-photo-cost·auth.service 3곳 `ON DUPLICATE KEY UPDATE` 로. 같은 패턴을 새로 쓰지 않는다.
+- 검증(증거 /Users/ethan/repository/outputs/nest11-prisma7-2026-12-11/README.md): tsc 0·build 0, 서버 테스트 177파일 기준선(2회) 대비 새 실패 0. 간헐 1건 payment-lifecycle bootstrap(정렬 없는 creator take:100 + e2e 잔여 크리에이터, 미수정). 스키마 DDL v6·v7 SHA 동일, 마이그레이션 변경 0. npm audit: Nest 권고 해소, Prisma CLI 하위 4개 overrides, uuid moderate 는 기존. dev 배포 후 로그인·bootstrap·상점·주문 생성·결제창 정보 200/201, 오류 0. dev1 미결제 주문 1건 남음.
+- 운영 보류: devbox 빌드 데이터 손상(같은 날 Node 22.24.0 건 기록 참고, 이번에도 CRC 2회·세그폴트 2건). origin/prod 에 올라가 있어 다음 api 운영 배포에 함께 실린다 → 빌드 장소 결정 후 `devbox-release.sh api <tag>`, 이상 시 `rollback api`.
+
 ## 2026-12-11 보안점검 남은 1번: API Node 22.24.0 (dev 반영·운영 미배포, 사용자 "다 진행")
 
 - 변경: `infra/platform/Dockerfile` `FROM node:22.24.0-bookworm-slim` 고정(2ecda5b = prod, dev 9412c42). dev api·worker v22.24.0 확인(변경 전 v22.23.5, 떠도는 node:22 캐시 때문).
