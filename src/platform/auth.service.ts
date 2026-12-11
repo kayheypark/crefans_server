@@ -2,6 +2,8 @@ import {claimSignupEdit} from './signup-photo-edit';
 import {claimClosureBonus} from './guest-closure-bonus';
 import {saveGuestSignupPhoto} from './ai-photo-library';
 import {lockHandlePolicy,availableSignupHandle} from './handles';
+import {grantPostSignupGift} from './post-signup-gift';
+import {officialAccountId} from './official-trial-comments';
 import {ensureBeanWallet} from './bean-ledger';
 import {recordMarketingChoice} from './marketing.service';
 import {marketingRewardOn} from './marketing-reward';
@@ -125,7 +127,10 @@ export class PlatformAuthService {
      // 2026-11-24 user decision: a withdrawn person signing up again gets a new account, linked for one-time rewards.
      const root=await linkRejoinedMember(tx,member.id);
      if(guestId)await claimClosureBonus(tx,guestId,member.id,root||member.id);
-     if(this.config.get('BEAN_LEDGER_ENABLED')==='true')await ensureBeanWallet(tx,member.id);
+     if(this.config.get('BEAN_LEDGER_ENABLED')==='true'){
+       if(!root)await grantPostSignupGift(tx,member.id,input.source,this.config.get('LOCAL_AUTH_SECRET'),officialAccountId(this.config));
+       await ensureBeanWallet(tx,member.id);
+     }
      // 2026-11-23 user decision (가입 시 첫 유입 utm 저장): the tab's first visit, validated; invalid values are dropped.
      await recordMemberEntrySource(tx,member.id,input.source);
      await tx.accountPreference.create({data:{member_id:member.id,marketing_alert:false}});
