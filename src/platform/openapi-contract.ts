@@ -429,6 +429,8 @@ add('get','admin/members/{id}/terms','관리자','크리에이터 개별 수수�
 add('put','admin/members/{id}/terms','관리자','크리에이터 개별 수수료·출금 조건 변경',{body:object({...termsConfirm,specialStartsAt:nullable(time),specialEndsAt:nullable(time),reason:maxString(500),expectedVersion:integer},['expectedVersion','reason']),response:object({terms:ref('CreatorTerms'),version:integer,message:str()}),description:'members.update + settings.update, 확인 문구 \'정책 변경\'. 이후 신규 구독 결제·출금 신청부터 적용. 기존 결제와 진행 중 정기결제 조건은 유지. 변경 사유 필수, 저장마다 creator_financial_term_changes에 이력 1행.'});
 
 const foundingBadge=object({status:enumeration('available','claimed','ineligible','unavailable'),claimedAt:nullable(time),visible:bool});
+add('get','me/badges/paid-member','계정','유료 회원 배지 보유 및 표시 상태',{response:foundingBadge,description:'본인의 상점 결제 기록과 표시 설정을 조회합니다.'});
+add('put','me/badges/paid-member','계정','유료 회원 배지 표시·숨김',{body:object({visible:bool},['visible']),response:foundingBadge,description:'유료 회원 배지를 보유한 본인만 표시 여부를 변경합니다.'});
 add('get','events/founding-badge','계정','원년멤버 배지 수령 상태',{response:foundingBadge,description:'인증된 본인만 조회. 활성·이메일 확인된 전체 회원 대상. 수령하지 않으면 표시되지 않습니다.'});
 add('post','events/founding-badge/claim','계정','원년멤버 배지 받기',{body:{type:'object',properties:{},additionalProperties:false},response:foundingBadge,description:'세션 본인에게1회 지급. 동시·재시도는 기존 수령 기록 반환. 명단과 인원 상한 없음. 조회만으로 지급하지 않으며 미탈퇴·미정지·이메일 확인 상태를 검사합니다.'});
 add('put','me/founding-badge','계정','원년멤버 배지 표시·숨김',{body:object({visible:bool},['visible']),response:foundingBadge,description:'이미 수령한 본인의 표시 여부만 변경. 미수령 계정에 배지를 부여하지 않습니다.'});
