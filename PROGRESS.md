@@ -5,6 +5,10 @@
 - 검증: tests/local-members.test.cjs 12/12 통과(로컬 crefans_auth_test DB), 변경 전 코드로 돌리면 추가한 검사 1건 실패(대조). dev 로그인 후 id_token 항목 이름: aud, cognito:username, email_verified, exp, iat, iss, nickname, preferred_username, sub, token_use. dev api 컨테이너 직접 요청에 X-Powered-By 없음.
 - 미조치: api 이미지는 운영 이미지 위에 덮어쓰는 방식이라 Node 22.24.0 으로 올리려면 전체 Dockerfile 빌드 절차 결정 필요. NestJS 11·Prisma 7·MySQL 8.4 는 별도 계획.
 - 운영 반영은 사용자 "배포" 승인 후.
+## 2026-12-11 보안점검 조치 운영 배포 (사용자 "배포해", "다 승인")
+- crefans-api:security-1211 운영 교체 완료(16:20~16:21). 교체 후 검사 통과, 보고서 /Users/ethan/repository/outputs/security-check-2026-12-11-crefans/README.md 7장.
+- devbox docker 공간 부족으로 1차 중단 → 사용자 승인 후 미사용 이미지 6개(playwright v1.65.1, caddy 2.11.7, node 20, hello-world, crefans-admin:deleted-post-view-1210, crefans-front:security-1211) 삭제·빌드 캐시 정리 후 재배포.
+- 같은 날 운영 Caddyfile 재시도·보안 헤더·CSP Report-Only, Caddy 2.11.9 교체(백업 devbox ~/crefans-recovery/2026-12-11/).
 
 ## 2026-12-09 익명 채팅 운영 보완: 기본 꺼짐·신고·차단·운영자 삭제 (개발 반영·운영 미배포)
 - 결정(2026-12-09 사용자 "네, 만들어"): 운영 출시 전 보완 4가지 — ① 익명 채팅 기본 꺼짐(설정 행 없는 크리에이터는 enabled/active false, 기존 설정 행은 그대로) ② 누구나 메시지 신고(기존 user_reports, target_type CHAT_MESSAGE, 익명 신고자는 `chat-alias:<별칭 id>`, 대기 중 중복 무시, IP 해시 시간당 10건) ③ 크리에이터가 익명 작성자(방별 별칭) 차단·해제(`creator_chat_aliases.blocked_at`) ④ 관리자 신고 처리 시 메시지 삭제, 콘텐츠 화면 '익명 채팅' 조회·삭제(사유 필수, moderation_actions `chat.removed`·감사 로그).
