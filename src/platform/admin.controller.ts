@@ -1,3 +1,4 @@
+import {beanVisibility,setBeanVisibility} from './bean-visibility';
 import {adminResultShares} from './result-share-analytics';
 import {signedCostumeCategories,saveCostumeLicense} from './costume-licenses';
 import {memberPresets,savePresetAccess} from './preset-access';
@@ -178,6 +179,8 @@ export class PlatformAdminController{
  // 2026-12-02 user decision (re-confirmed 12-06): emergency stop for new PortOne card payments (default on).
  @Get('portone-card') @Permit(['settings','view']) portOneCard(){return portOneCardEnabled(this.service.db);}
  @Put('portone-card') @Permit(['settings','update']) setPortOneCard(@Body() body:any,@Req() req:any){return setPortOneCardEnabled(this.service.db,req.admin,body?.enabled);}
+ @Get('bean-visibility') @Permit(['settings','view']) beanVisibility(){return beanVisibility(this.service.db);}
+ @Put('bean-visibility') @Permit(['settings','update']) setBeanVisibility(@Body() body:any,@Req() req:any){return setBeanVisibility(this.service.db,req.admin,body?.visible);}
  @Get('tip-visibility') @Permit(['settings','view']) tipVisibility(){return generalFeedVisibility(this.service.db,tipVisibilityKey);}
  @Put('tip-visibility') @Permit(['settings','update']) setTipVisibility(@Body() body:any,@Req() req:any){return updateGeneralFeedVisibility(this.service.db,req.admin,body?.visible,tipVisibilityKey);}
  @Get('general-feed-visibility') @Permit(['settings','view']) generalFeedVisibility(){return generalFeedVisibility(this.service.db);}

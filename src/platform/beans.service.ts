@@ -1,3 +1,4 @@
+import {beanVisibility} from './bean-visibility';
 import {eventIsVisible} from './event-visibility';
 import {refreshMemberBalance} from './member-balance-summary';
 import {previousAccounts} from './member-rejoin';
@@ -135,7 +136,7 @@ export class BeansService {
   return view({walletId:w.id,status:w.status,spendableBeans:spendableBreakdown.purchased+spendableBreakdown.promotion,spendableBreakdown,withdrawableBeans:eligible.reduce((sum,lot)=>sum+lot.available,0),withdrawableBreakdown:{paid:eligible.filter(l=>l.bucket==='earned-paid').reduce((n,l)=>n+l.available,0),promotion:eligible.filter(l=>l.bucket==='earned-promotion').reduce((n,l)=>n+l.available,0)},accounts,charges:charges.map(o=>this.chargeView(o)),expiringSoon:await this.expiringSoon(member),chargesTotal:await this.db.beanCharge.count({where:chargeWhere}),entries:entries.map(e=>({...e,movement:movementViews.find(m=>m.id===e.movement_id)})),entriesTotal:await this.db.beanEntry.count({where:entryWhere}),page:p,policy:beanPolicy,chargeLimits:await this.chargeUsage(this.db,member)});
  }
 
- async createCharge(member:string,input:any){this.enabled();const q=quantity(input.quantity);if(q>this.maxChargeQuantity)reject(400,'INVALID_BEAN_QUANTITY',`한 번에 ${this.maxChargeQuantity.toLocaleString('ko-KR')}콩까지 충전할 수 있습니다.`);const key=text(input.requestId,100);if(input.method!=='bank_transfer')reject(400,'BEAN_BANK_TRANSFER_ONLY','콩 충전은 국민은행 무통장입금으로만 결제할 수 있어요.');const account=await this.transfers.requireOpen('bean');return this.transaction(async tx=>{
+ async createCharge(member:string,input:any){this.enabled();if(!(await beanVisibility(this.db)).visible)reject(503,'BEANS_PAUSED','콩 충전을 잠시 멈췄어요.');const q=quantity(input.quantity);if(q>this.maxChargeQuantity)reject(400,'INVALID_BEAN_QUANTITY',`한 번에 ${this.maxChargeQuantity.toLocaleString('ko-KR')}콩까지 충전할 수 있습니다.`);const key=text(input.requestId,100);if(input.method!=='bank_transfer')reject(400,'BEAN_BANK_TRANSFER_ONLY','콩 충전은 국민은행 무통장입금으로만 결제할 수 있어요.');const account=await this.transfers.requireOpen('bean');return this.transaction(async tx=>{
   await this.lock(tx,[member],true);const old=await tx.beanCharge.findUnique({where:{request_key:key}});if(old){if(old.member_id!==member||old.quantity!==q||old.environment!=='bank')reject(409,'BEAN_REQUEST_CONFLICT','다른 충전에 사용한 요청입니다.');return this.chargeView(old);}
   if(await tx.beanCharge.count({where:{member_id:member,status:{in:['pending','processing']}}})>=5)reject(429,'BEAN_OPEN_CHARGE_LIMIT','진행 중인 충전을 먼저 완료하거나 만료 후 다시 시도해주세요.');
   // The member wallet row is locked above, so concurrent orders of one member are summed one at a time.
