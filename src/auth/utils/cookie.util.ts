@@ -31,9 +31,9 @@ export const setAuthCookies = (
     domain: cookieConfig.domain,
   });
 
-  // ID Token 쿠키 설정 (1시간)
+  // ID Token 쿠키 설정 (1시간). 2026-12-11 보안점검 5번: 화면 스크립트가 읽지 않도록 HttpOnly.
   res.cookie("id_token", tokens.idToken, {
-    httpOnly: false,
+    httpOnly: true,
     secure: cookieConfig.secure,
     sameSite: cookieConfig.sameSite,
     maxAge: 60 * 60 * 1000, // 1시간

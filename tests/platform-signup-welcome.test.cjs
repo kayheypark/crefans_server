@@ -34,7 +34,7 @@ test('signup signs the member in with the login cookies and a valid session; fai
  const res=response(),result=await controller.signup(data,res);
  assert.deepEqual(result,{message:'회원가입이 완료되었습니다.',autoLogin:true});
  const member=await memberOf(data.email);
- for(const name of ['access_token','refresh_token']){assert.equal(res.cookies[name].options.httpOnly,true);assert.equal(res.cookies[name].options.path,'/');assert.ok(['lax','strict'].includes(String(res.cookies[name].options.sameSite).toLowerCase()));}
+ for(const name of ['access_token','id_token','refresh_token']){assert.equal(res.cookies[name].options.httpOnly,true);assert.equal(res.cookies[name].options.path,'/');assert.ok(['lax','strict'].includes(String(res.cookies[name].options.sameSite).toLowerCase()));}
  assert.equal((await local.validateToken(res.cookies.access_token.value)).sub,member.id);
  assert.equal(await db.memberSession.count({where:{member_id:member.id}}),1);
  const again=response();await assert.rejects(controller.signup(data,again));
