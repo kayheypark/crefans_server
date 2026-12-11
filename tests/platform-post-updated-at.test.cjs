@@ -3,9 +3,9 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // Views, likes, comment counts, operator hide/review and notice flags must keep updated_at; only the author's edit moves it.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformService}=require('../dist/src/platform/service'),{recordPostView}=require('../dist/src/platform/post-views'),{moderatePost,reviewPost}=require('../dist/src/platform/moderation');
-const db=new PrismaClient(),service=new PlatformService(db,undefined,new ConfigService({APP_ENV:'live'})),owner=randomUUID(),fan=randomUUID(),admin=randomUUID(),id=randomUUID();
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),service=new PlatformService(db,undefined,new ConfigService({APP_ENV:'live'})),owner=randomUUID(),fan=randomUUID(),admin=randomUUID(),id=randomUUID();
 const old=new Date('2026-11-01T03:00:00.000Z');
 const req=member=>({headers:{origin:'http://127.0.0.1:3010','user-agent':'Mozilla/5.0'},user:member?{sub:member}:null});
 const updatedAt=async()=>(await db.posting.findUnique({where:{id}})).updated_at.toISOString();

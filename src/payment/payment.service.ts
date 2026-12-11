@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TossPaymentsService } from './tosspayments.service';
 import { TokenService } from '../token/token.service';
 import { PaymentStatus, PaymentTransaction } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   PreparePaymentDto,
   ConfirmPaymentDto,

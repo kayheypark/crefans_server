@@ -1,9 +1,9 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // Report and sanction records are deleted 3 years after handling ends (2026-11-02 user decision, privacy policy §7).
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {pruneModerationRecords}=require('../dist/src/platform/moderation-retention');
-const db=new PrismaClient(),reporter=randomUUID(),admin=randomUUID(),now=new Date('2031-06-15T00:00:00Z'),years=(n,days=0)=>new Date(+now-n*365.25*86400000-days*86400000);let release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),reporter=randomUUID(),admin=randomUUID(),now=new Date('2031-06-15T00:00:00Z'),years=(n,days=0)=>new Date(+now-n*365.25*86400000-days*86400000);let release;
 before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);await db.$connect();});
 after(async()=>{await db.userReport.deleteMany({where:{reporter_id:reporter}});await db.moderationAction.deleteMany({where:{admin_id:admin}});await db.$disconnect();await release?.();});
 test('resolved reports and ended sanctions older than 3 years are deleted; pending reports and recent or running sanctions stay',async()=>{

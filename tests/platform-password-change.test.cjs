@@ -2,11 +2,11 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // 2026-11-16 user decision: a member's own password change keeps the device that made it signed in, ends every other
 // session, notifies the member (in-app + queued mail), refuses an unchanged password and limits tries to 5 per 10 minutes.
 const {test,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID,randomBytes}=require('crypto'),{PrismaClient}=require('@prisma/client');
+const {randomUUID,randomBytes}=require('crypto');
 assert.equal(process.env.CREFANS_E2E,'true');assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {PlatformService}=require('../dist/src/platform/service');const {PlatformController}=require('../dist/src/platform/controller');
 const {hashPassword,matchesPassword,digest}=require('../dist/src/auth/local/credentials');
-const db=new PrismaClient(),members=[],service=new PlatformService(db);
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),members=[],service=new PlatformService(db);
 const code=wanted=>e=>e.getResponse?.().code===wanted;
 after(async()=>{await db.memberNotice.deleteMany({where:{member_id:{in:members}}});await db.memberNotification.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.$disconnect();});
 async function member(){const id=randomUUID();members.push(id);await db.member.create({data:{id,email:id+'@pw.test.invalid',name:'비번 QA',nickname:'비번 QA',preferred_username:'pw_'+id.slice(0,8),password_hash:await hashPassword('Old-pass-123!'),email_verified:true,status:'CONFIRMED'}});return id;}

@@ -2,11 +2,10 @@ const {test,before,after}=require('node:test');
 const assert=require('node:assert/strict');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client');
 const {randomUUID}=require('node:crypto');
 const {hashPassword,digest}=require('../dist/src/auth/local/credentials');
 const providerConfigured=!!(process.env.TOSS_CLIENT_KEY&&process.env.TOSS_SECRET_KEY);
-const db=new PrismaClient(),suffix=randomUUID(),creator=randomUUID(),fan=randomUUID(),other=randomUUID();
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),suffix=randomUUID(),creator=randomUUID(),fan=randomUUID(),other=randomUUID();
 let cookies={},plan,post,media,order;
 async function api(path,body,user,method=body===undefined?'GET':'POST'){
  const response=await fetch(`${process.env.PLATFORM_TEST_ORIGIN||'http://127.0.0.1:3001'}/api/v1${path}`,{method,headers:{...(body instanceof FormData?{}:{'Content-Type':'application/json'}),Origin:'http://127.0.0.1:3010',...(user?{Cookie:cookies[user]}:{})},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)});

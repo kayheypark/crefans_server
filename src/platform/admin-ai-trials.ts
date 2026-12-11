@@ -44,7 +44,7 @@ export async function setTrialFavorite(db:any,admin:any,id:string,favorite:unkno
  if(favorite&&!await db.platformAuditLog.findFirst({where:{action:'guest.consented',entity_id:id},select:{id:true}}))reject(404,'AI_TRIAL_NOT_FOUND','체험을 찾을 수 없어요.');
  return db.$transaction(async(tx:any)=>{
   const key=favoriteKey(admin);
-  await tx.$executeRaw`INSERT IGNORE INTO platform_settings (\`key\`,value,updated_by,updated_at) VALUES (${key},${JSON.stringify({ids:[]})},${admin.id},NOW(3))`;
+  await tx.$executeRaw`INSERT INTO platform_settings (\`key\`,value,updated_by,updated_at) VALUES (${key},${JSON.stringify({ids:[]})},${admin.id},NOW(3)) ON DUPLICATE KEY UPDATE \`key\`=\`key\``;
   await tx.$queryRaw`SELECT \`key\` FROM platform_settings WHERE \`key\`=${key} FOR UPDATE`;
   const rest=(await trialFavorites(tx,admin)).filter(x=>x!==id);
   if(favorite&&rest.length>=FAVORITE_MAX)reject(409,'AI_TRIAL_FAVORITES_FULL','다른 체험의 즐겨찾기를 먼저 해제해 주세요.');

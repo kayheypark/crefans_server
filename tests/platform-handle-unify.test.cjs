@@ -1,11 +1,11 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // 2026-10-31 user request: the member user name and the creator profile address are one value, changed from the profile
 // settings, not entered separately when becoming a creator. Existing accounts are aligned by migration 20261031180000.
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials'),{requestContext}=require('../dist/src/platform/request-context');
 const fs=require('node:fs'),path=require('node:path');
-const db=new PrismaClient(),tag=randomBytes(3).toString('hex'),ids={a:randomUUID(),b:randomUUID(),c:randomUUID(),d:randomUUID()},cookies={};let app,origin,release,category;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),tag=randomBytes(3).toString('hex'),ids={a:randomUUID(),b:randomUUID(),c:randomUUID(),d:randomUUID()},cookies={};let app,origin,release,category;
 async function api(p,actor,body,method='POST'){const res=await fetch(origin+'/api/v1'+p,{method,headers:{'Content-Type':'application/json',Origin:'https://beta.crefans.com',...(actor?{cookie:cookies[actor]}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});return{status:res.status,...await res.json()};}
 async function member(key,pref){await db.member.create({data:{id:ids[key],email:`${key}-${tag}@handle.test.invalid`,password_hash:'x',nickname:'핸들'+key,name:'핸들 검증',preferred_username:pref,email_verified:true,status:'CONFIRMED'}});
  const token='la.'+randomBytes(32).toString('base64url');cookies[key]='access_token='+token;await db.memberSession.create({data:{member_id:ids[key],access_hash:digest(token),refresh_hash:digest(randomUUID()),access_until:new Date(Date.now()+3600000),expires_at:new Date(Date.now()+3600000)}});}

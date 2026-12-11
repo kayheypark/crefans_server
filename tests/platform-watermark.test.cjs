@@ -1,10 +1,10 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),sharp=require('sharp');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {watermarkText,watermarkImage,watermarkVideoArgs}=require('../dist/src/platform/media-watermark-render'),{ensureWatermarkedMedia,watermarkNextMedia}=require('../dist/src/platform/media-watermark');
 const {PlatformMediaController}=require('../dist/src/platform/media.controller'),{PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService}=require('../dist/src/platform/studio.service');
-const db=new PrismaClient(),owner=randomUUID(),fan=randomUUID();let root,release;const handle='watermark_'+owner.slice(0,8),storage={enabled:false};
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),owner=randomUUID(),fan=randomUUID();let root,release;const handle='watermark_'+owner.slice(0,8),storage={enabled:false};
 const config=new ConfigService({BETA_MODE:'false'}),service=new PlatformService(db,undefined,config),studio=new PlatformStudioService(service);
 const digest=b=>createHash('sha256').update(b).digest('hex');
 function controller(){return new PlatformMediaController(service,new ConfigService({MEDIA_ROOT:root}),storage);}

@@ -4,11 +4,11 @@
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client'),{randomUUID}=require('node:crypto'),sharp=require('sharp');
+const {randomUUID}=require('node:crypto'),sharp=require('sharp');
 const {hashPassword}=require('../dist/src/auth/local/credentials');
 const {signupGated}=require('../dist/src/platform/signup-gate');
 const official=process.env.SIGNUP_GATE_OFFICIAL_ID;assert.ok(official,'start the server with CREFANS_OFFICIAL_ACCOUNT_ID and pass the same id as SIGNUP_GATE_OFFICIAL_ID');
-const db=new PrismaClient(),owner=randomUUID(),viewer=randomUUID(),ids=[owner,viewer,official],guest='guest:'+randomUUID();
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),owner=randomUUID(),viewer=randomUUID(),ids=[owner,viewer,official],guest='guest:'+randomUUID();
 const origin=process.env.PLATFORM_TEST_ORIGIN||'http://127.0.0.1:3001',cookies={},posts={},media={};
 const request=(path,user,options={})=>fetch(`${origin}/api/v1${path}`,{...options,headers:{Origin:'http://127.0.0.1:3010',...(user?{Cookie:cookies[user]}:{}),...options.headers}});
 const json=async(path,user)=>{const r=await request(path,user);return{status:r.status,...await r.json()};};

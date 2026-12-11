@@ -1,13 +1,13 @@
 // Seventeen synthetic accounts, real isolated DB/services, payment provider double only.
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('node:crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('node:crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
 const {PlatformAdminGuard}=require('../dist/src/platform/admin.controller'),{adminRevenue}=require('../dist/src/platform/admin-console');
-const db=new PrismaClient(),service=new PlatformService(db),roles=['C0','C2','C10','N0','A0',...Array.from({length:12},(_,i)=>`S${String(i+1).padStart(2,'0')}`)];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),service=new PlatformService(db),roles=['C0','C2','C10','N0','A0',...Array.from({length:12},(_,i)=>`S${String(i+1).padStart(2,'0')}`)];
 const ids=Object.fromEntries(roles.map(r=>[r,randomUUID()])),creators=['C0','C2','C10'],plans={},edges=[],approved=new Map();
 let release,policy,admin,beforeRevenue,charges=0,cancels=0;
 const provider={configForClient:()=>({clientKey:'test-only'}),decrypt:x=>x,charge:async(_key,_customer,o)=>{charges++;const id=o.attempts?o.id+'_'+o.attempts:o.id,r={status:'DONE',orderId:id,totalAmount:o.amount,paymentKey:'test-'+id};approved.set(id,r);return r;},lookup:async id=>approved.get(id),cancel:async key=>{cancels++;const old=[...approved.values()].find(r=>r.paymentKey===key),r={...old,status:'CANCELED',balanceAmount:0};approved.set(r.orderId,r);return r;}};

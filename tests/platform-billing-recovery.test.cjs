@@ -1,9 +1,9 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 const {test,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{PaymentProvider}=require('../dist/src/platform/payment-provider'),{reject}=require('../dist/src/platform/http');
-const db=new PrismaClient(),members=[],creators=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),members=[],creators=[];
 const code=value=>error=>error.getResponse?.().code===value;
 const settings={PLATFORM_FEE_BPS:'1000',SETTLEMENT_HOLD_DAYS:'0',REFUND_WINDOW_DAYS:'30',RENEWAL_MAX_RETRIES:'2',RENEWAL_RETRY_HOURS:'1'};
 async function fixture(overrides={}){

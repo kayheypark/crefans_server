@@ -5,7 +5,7 @@ import { MembershipAccessService } from '../common/services/membership-access.se
 import { TossPaymentsService } from '../payment/tosspayments.service';
 import { AuthService } from '../auth/auth.service';
 import { SubscriptionStatus, PaymentStatus } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { Decimal } from '@prisma/client/runtime/client';
 import {
   SubscribeMembershipDto,
   ConfirmSubscriptionDto,

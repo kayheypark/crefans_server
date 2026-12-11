@@ -3,11 +3,11 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // operator-recorded payouts (MANUAL_PAYOUTS_ENABLED) open by switch. No bank API: accounts are confirmed and transfers
 // recorded by an operator in the console, through the same withdrawal checks as a bank payout.
 process.env.BETA_MODE='true';process.env.MANUAL_PAYOUTS_ENABLED='true';
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),{ConfigService}=require('@nestjs/config');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials'),{requestContext}=require('../dist/src/platform/request-context');
 const {PlatformFinanceService}=require('../dist/src/platform/finance.service'),{PaymentProvider}=require('../dist/src/platform/payment-provider'),{assertBetaPayment}=require('../dist/src/platform/beta-policy');
-const db=new PrismaClient(),tag=randomBytes(4).toString('hex'),creator=randomUUID(),admins=[],cookies={};let app,origin,release,finance,account;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),tag=randomBytes(4).toString('hex'),creator=randomUUID(),admins=[],cookies={};let app,origin,release,finance,account;
 const WED=(()=>{const d=new Date();d.setUTCHours(1,0,0,0);do{d.setUTCDate(d.getUTCDate()+1);}while(new Date(d.getTime()+9*3600000).getUTCDay()!==3);return d;})();
 const code=c=>e=>e.getResponse?.().code===c;
 async function api(path,actor,body,method=body?'POST':'GET'){const res=await fetch(origin+'/api/v1'+path,{method,headers:{'Content-Type':'application/json',Origin:'https://beta.crefans.com',...(actor?{cookie:cookies[actor]}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});return{status:res.status,...await res.json()};}

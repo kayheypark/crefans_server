@@ -2,7 +2,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // 2026-12-07 user decision: reward credits expire 90 days after grant (or after AI_REWARD_EXPIRY_START for older balances).
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const hearts=require('../dist/src/platform/ai-photo-hearts');
 const users=[],uses=[];
 before(async()=>{globalThis.__release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);

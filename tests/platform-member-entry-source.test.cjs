@@ -1,6 +1,6 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 const {test,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {LegalDocumentsService}=require('../dist/src/platform/legal-documents');
@@ -13,7 +13,7 @@ const {purgeMember}=require('../dist/src/platform/member-purge');
 // 2026-11-23 user decision (가입 시 첫 유입 utm 저장): the signup keeps the tab's first visit (utm_*, first page, time) per member,
 // drops invalid or personal-looking values without failing the signup, the console filters members by utm_source/utm_campaign,
 // and the purge deletes the row.
-const db=new PrismaClient(),emails=[],members=[],messages=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),emails=[],members=[],messages=[];
 const legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
 const code=wanted=>error=>error.getResponse?.().code===wanted;
 const client=new PlatformAuthService(db,{limit:async()=>{}},{sendCode:async(email,value)=>messages.push({email,code:value})},new ConfigService({LOCAL_AUTH_SECRET:'test-only-'.repeat(8),SIGNUP_IDENTITY_MODE:'email-only'}),legal);

@@ -1,10 +1,10 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,after,beforeEach}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformOperationsService}=require('../dist/src/platform/operations.service');
 const {requestContext}=require('../dist/src/platform/request-context');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
-const db=new PrismaClient(),ids=new Set(),scope=randomUUID();
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=new Set(),scope=randomUUID();
 const scoped=new Proxy(db,{get(target,key){if(key==='platformJob')return new Proxy(target[key],{get(delegate,method){const value=delegate[method];return typeof value==='function'?(args)=>{if(method==='createMany'&&args.data?.[0]?.id==='operations-telegram')args={...args,data:args.data.map(row=>({...row,id:'gate-'+scope}))};if(args.where?.id==='operations-telegram')args={...args,where:{...args.where,id:'gate-'+scope},...(args.create?{create:{...args.create,id:'gate-'+scope}}:{})};return value.call(delegate,args);}:value;}});if(key==='platformOperationalEvent')return new Proxy(target[key],{get(delegate,method){if(method==='findFirst')return args=>delegate.findFirst({...args,where:{...args.where,id:{in:[...ids]}}});const value=delegate[method];return typeof value==='function'?value.bind(delegate):value;}});const value=target[key];return typeof value==='function'?value.bind(target):value;}});
 const config=new ConfigService({TELEGRAM_OPERATIONS_BOT_TOKEN:'test-only',TELEGRAM_OPERATIONS_CHAT_ID:'test-only',APP_ENV:'synthetic'}),ops=new PlatformOperationsService(scoped,config);
 const seed=async()=>{const row=await db.platformOperationalEvent.create({data:{type:'http.error',data:{status:500},ip:'203.0.113.42',dedupe_key:`${scope}:${randomUUID()}`}});ids.add(row.id);return row;};

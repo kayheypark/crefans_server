@@ -3,8 +3,8 @@ require('reflect-metadata');
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client'),{PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService:StudioService}=require('../dist/src/platform/studio.service');
-const db=new PrismaClient(),service=new PlatformService(db);
+const {PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService:StudioService}=require('../dist/src/platform/studio.service');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),service=new PlatformService(db);
 // The shared e2e DB may lag comment migrations; the studio inbox check does not need comments.
 const studio=new StudioService(new PlatformService(new Proxy(db,{get:(t,k)=>k==='comment'?{findMany:async()=>[]}:t[k]})));
 const ids={fan:randomUUID(),peer:randomUUID(),creator:randomUUID(),gone:randomUUID(),blocker:randomUUID()};

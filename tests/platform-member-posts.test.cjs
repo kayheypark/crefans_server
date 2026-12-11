@@ -4,7 +4,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64),DATA_ENCRYPTION_KEY:'a'.repeat(64),TELEGRAM_OPERATIONS_BOT_TOKEN:'',TELEGRAM_OPERATIONS_CHAT_ID:'',SMTP_HOST:'',BEAN_LEDGER_ENABLED:'true',AUTH_PROVIDER:'local',MEDIA_STORAGE:'local',AI_PHOTO_BYTEPLUS_API_KEY:'seedream-test-key',AI_PHOTO_OPENAI_API_KEY:'sk-test-'+'x'.repeat(20)});
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module');
 const {PlatformStudioService}=require('../dist/src/platform/studio.service'),{PlatformService}=require('../dist/src/platform/service'),{BeansService}=require('../dist/src/platform/beans.service'),{AiPhotoService}=require('../dist/src/platform/ai-photo'),{grantAiPhoto}=require('../dist/src/platform/ai-photo-grants');
 const tag=crypto.randomBytes(3).toString('hex'),members=[];let app,studio,service,beans,photos,writer,creator,fan,cosplay,otherCategory,createdCosplay=false;
 const code=wanted=>e=>e.getResponse?.().code===wanted;

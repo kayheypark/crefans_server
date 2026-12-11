@@ -157,7 +157,7 @@ export class PaymentController {
   @UseGuards(AuthGuard)
   async getPaymentInfo(@CurrentUser() user: any, @Req() req: Request) {
     try {
-      const paymentKey = req.params.paymentKey;
+      const paymentKey = req.params.paymentKey as string;
       this.logger.log(`Getting payment info for paymentKey: ${paymentKey}`);
 
       const paymentInfo = await this.tossPaymentsService.getPayment(paymentKey);
@@ -185,7 +185,7 @@ export class PaymentController {
     @Body('cancelReason') cancelReason: string,
   ) {
     try {
-      const paymentKey = req.params.paymentKey;
+      const paymentKey = req.params.paymentKey as string;
       this.logger.log(`Cancelling payment for paymentKey: ${paymentKey}`);
 
       if (!cancelReason) {

@@ -2,13 +2,13 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev(?:\?|$)/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),{Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
+const {Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
 const {AiPhotoController,AiPhotoService}=require('../dist/src/platform/ai-photo'),{PlatformAuthGuard}=require('../dist/src/platform/platform-auth.guard');
 const {LocalMemberService}=require('../dist/src/auth/local/local-member.service'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
 const {cookieParser,originGuard}=require('../dist/src/platform/middleware'),{listSavedPrompts,saveSavedPrompt,savedPromptKey}=require('../dist/src/platform/ai-photo-prompts');
 const {GuestController,GuestService}=require('../dist/src/platform/guest'),{GuestCaptionService}=require('../dist/src/platform/guest-caption');
 const {PlatformStudioController}=require('../dist/src/platform/studio.controller'),{PlatformStudioService}=require('../dist/src/platform/studio.service'),{PlatformOperationsService}=require('../dist/src/platform/operations.service');
-const db=new PrismaClient(),a=randomUUID(),b=randomUUID(),concurrent=randomUUID(),full=randomUUID(),members=[a,b,concurrent,full],allowed='https://prompt-tests.invalid';let app,origin,release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),a=randomUUID(),b=randomUUID(),concurrent=randomUUID(),full=randomUUID(),members=[a,b,concurrent,full],allowed='https://prompt-tests.invalid';let app,origin,release;
 before(async()=>{
  release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);await db.$connect();
  const memberService={validateToken:async token=>{if(!members.includes(token))throw Error('invalid');return{sub:token}},limit:async()=>{}};

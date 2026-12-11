@@ -1,5 +1,5 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
-const {test,after}=require('node:test'),assert=require('node:assert/strict'),{PrismaClient}=require('@prisma/client');
+const {test,after}=require('node:test'),assert=require('node:assert/strict');
 const {NestFactory}=require('@nestjs/core'),{Module,Controller,Get}=require('@nestjs/common');
 const {PlatformModule}=require('../dist/src/platform/module'),{PlatformOperationsService}=require('../dist/src/platform/operations.service'),{PlatformSecurityService}=require('../dist/src/platform/security.service'),{PlatformExceptionFilter,EnvelopeInterceptor}=require('../dist/src/platform/http');
 const {requestContext}=require('../dist/src/platform/request-context');
@@ -9,7 +9,7 @@ process.env.TELEGRAM_OPERATIONS_BOT_TOKEN='';process.env.TELEGRAM_OPERATIONS_CHA
 class Probe {error(){throw Error('private-body-must-not-leak');}context(){return requestContext.getStore();}}
 Controller('operations-test')(Probe);Get('error')(Probe.prototype,'error',Object.getOwnPropertyDescriptor(Probe.prototype,'error'));Get('context')(Probe.prototype,'context',Object.getOwnPropertyDescriptor(Probe.prototype,'context'));
 class TestModule {}Module({imports:[PlatformModule],controllers:[Probe]})(TestModule);
-const db=new PrismaClient(),ip=`198.19.${process.pid%256}.${1+process.pid%250}`;let app,base;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ip=`198.19.${process.pid%256}.${1+process.pid%250}`;let app,base;
 after(async()=>{if(app)await app.close();await db.platformAuditLog.deleteMany({where:{ip}});await db.platformOperationalEvent.deleteMany({where:{ip}});await db.platformSecurityIp.deleteMany({where:{ip}});await db.$disconnect();});
 test('Nest filter, security middleware, async context and durable outbox operate together over HTTP',async()=>{
  app=await NestFactory.create(TestModule,{logger:false});const operations=app.get(PlatformOperationsService),security=app.get(PlatformSecurityService);

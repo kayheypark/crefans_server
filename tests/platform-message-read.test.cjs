@@ -2,10 +2,10 @@ require('reflect-metadata');
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client'),{Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
+const {Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformController}=require('../dist/src/platform/controller'),{EmailChangeService}=require('../dist/src/platform/email-change.service'),{LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{cookieParser}=require('../dist/src/platform/middleware');
-const db=new PrismaClient(),service=new PlatformService(db),a=randomUUID(),b=randomUUID(),c=randomUUID(),ids=Array.from({length:5},()=>randomUUID());let app,origin;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),service=new PlatformService(db),a=randomUUID(),b=randomUUID(),c=randomUUID(),ids=Array.from({length:5},()=>randomUUID());let app,origin;
 async function request(user,peer,values){const r=await fetch(`${origin}/api/v1/members/${peer}/messages/read`,{method:'PUT',headers:{'Content-Type':'application/json',...(user?{cookie:`access_token=${user}`}:{})},body:JSON.stringify({ids:values,recipient_id:b})});return{status:r.status,...await r.json()};}
 before(async()=>{
  await db.directMessage.createMany({data:[{id:ids[0],sender_id:a,recipient_id:b,body:'incoming'},{id:ids[1],sender_id:b,recipient_id:a,body:'outgoing'},{id:ids[2],sender_id:c,recipient_id:b,body:'another conversation'},{id:ids[3],sender_id:a,recipient_id:c,body:'another recipient'},{id:ids[4],sender_id:a,recipient_id:b,body:'arrived after snapshot'}]});

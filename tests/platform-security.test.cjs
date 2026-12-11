@@ -154,7 +154,7 @@ test('non-API requests are outside this firewall',async()=>{
 test('optional real MySQL: row lock, persistence across clients, and single release after expiry',{skip:!process.env.SECURITY_TEST_DATABASE_URL},async()=>{
  const connection=new URL(process.env.SECURITY_TEST_DATABASE_URL);
  assert.equal(connection.hostname,'127.0.0.1');assert.equal(connection.port,'3307');assert.ok(connection.pathname==='/crefans_platform_e2e'||/^\/crefans_[a-z_]*test$/.test(connection.pathname));
- const {PrismaClient}=require('@prisma/client'),a=new PrismaClient({datasourceUrl:connection.href}),b=new PrismaClient({datasourceUrl:connection.href});
+ const a=require('../dist/src/prisma/create-client').createPrismaClient(connection.href),b=require('../dist/src/prisma/create-client').createPrismaClient(connection.href);
  const ip=`198.18.${process.pid%256}.${1+process.pid%253}`;
  try{
   const operationalTables=await a.$queryRaw`SHOW TABLES LIKE 'platform_operational_events'`;

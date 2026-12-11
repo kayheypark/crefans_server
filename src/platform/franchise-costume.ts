@@ -1,8 +1,8 @@
+import { createPrismaClient } from '../prisma/create-client';
 // 2026-11-18 user decision: "의상들은 저작권 이슈가 있을 수 있어 상업적 이용이 안 되므로, 기본옷이 아닌 애니메이션·게임 의상을
 // 이용한 게시글은 후원받으면 안 된다." A post is commercial-restricted when any attached photo carries metadata.aiFranchiseCostume
 // (recorded by the AI photo editor, copied to watermarked copies, crops and later edits of the same photo). Such a post takes no
 // post bean tips (profile tips are unaffected) and can only be fully public. Tips already received stay as they are.
-import {PrismaClient} from '@prisma/client';
 import {reject} from './http';
 import {costumeCategory} from './ai-photo-costume-references';
 
@@ -64,7 +64,7 @@ export async function franchiseNonPublicPosts(db:any){
 // CLI (inside the API container): node dist/src/platform/franchise-costume.js [--apply]
 // Without --apply it only counts. Prints counts and the non-public post list (post id, creator handle, created_at) — no other data.
 if(require.main===module)void (async()=>{
- const apply=process.argv.includes('--apply'),db=new PrismaClient();
+ const apply=process.argv.includes('--apply'),db=createPrismaClient();
  try{const {PaymentProvider}=await import('./payment-provider'),crypto=new PaymentProvider({get:(key:string)=>process.env[key]} as any);
   const result=await franchiseBackfill(db,value=>crypto.decrypt(value),apply);
   console.log(JSON.stringify({mode:apply?'apply':'dry-run',...result,nonPublicPosts:await franchiseNonPublicPosts(db)},null,1));}

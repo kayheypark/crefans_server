@@ -1,14 +1,14 @@
 require('reflect-metadata');
 require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('node:crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('node:crypto'),{ConfigService}=require('@nestjs/config');
 const source=process.env.DATABASE_URL,url=new URL(source);
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,'3307');assert.equal(url.pathname,'/crefans_platform_dev');
 url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {enqueueOperation}=require('../dist/src/platform/operations-events'),{requestContext}=require('../dist/src/platform/request-context');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService}=require('../dist/src/platform/studio.service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{PlatformAuthService}=require('../dist/src/platform/auth.service'),{digest}=require('../dist/src/auth/local/credentials');
 const testLegal=require('./legal-fixture.cjs').installTestLegal();
-const db=new PrismaClient(),scope=randomUUID(),creator=randomUUID(),fan=randomUUID(),signupEmail=scope+'@example.invalid',rollbackEmail=randomUUID()+'@example.invalid';
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),scope=randomUUID(),creator=randomUUID(),fan=randomUUID(),signupEmail=scope+'@example.invalid',rollbackEmail=randomUUID()+'@example.invalid';
 const members=[creator,fan],emails=[signupEmail,rollbackEmail],service=new PlatformService(db),studio=new PlatformStudioService(service),finance=new PlatformFinanceService(service,{},new ConfigService({}),{});
 const context={ip:'203.0.113.7',peerIp:'172.20.0.2',requestId:randomUUID()},documents=[],proofs=[];
 let releaseDatabase,category,plan,post,subscription;
@@ -19,7 +19,7 @@ async function signupInput(email){const emailProof=randomUUID(),identityProof=ra
 before(async()=>{
  releaseDatabase=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
  const fs=require('node:fs/promises'),path=require('node:path'),temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'crefans-operations-schema-'));
- try{await fs.copyFile('prisma/schema.prisma',path.join(temp,'schema.prisma'));await fs.cp('prisma/migrations',path.join(temp,'migrations'),{recursive:true});const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy','--schema',path.join(temp,'schema.prisma')],{cwd:temp,env:process.env,encoding:'utf8'});assert.equal(r.status,0,'isolated E2E migration must succeed');}finally{await fs.rm(temp,{recursive:true,force:true});}
+ try{await fs.copyFile('prisma/schema.prisma',path.join(temp,'schema.prisma'));await fs.cp('prisma/migrations',path.join(temp,'migrations'),{recursive:true});const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy','--schema',path.join(temp,'schema.prisma'),'--config',path.resolve('prisma.config.ts')],{cwd:temp,env:process.env,encoding:'utf8'});assert.equal(r.status,0,'isolated E2E migration must succeed');}finally{await fs.rm(temp,{recursive:true,force:true});}
  for(const id of members)await db.member.create({data:{id,email:id+'@example.invalid',name:'Synthetic',nickname:'Synthetic',preferred_username:id,email_verified:true}});
  category=await db.creatorCategory.create({data:{name:scope}});await db.creator.create({data:{user_id:creator,category_id:category.id}});plan=await db.membershipItem.create({data:{creator_id:creator,name:'Synthetic membership',price:10000,benefits:'[]',billing_unit:'MONTH'}});
  for(const kind of['terms','privacy']){const doc=await db.serviceDocument.create({data:{kind,title:'Synthetic operations test',content:{sections:[]},published:true}});documents.push(doc.id);}

@@ -1,10 +1,10 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformOperationsService,operationsAlertText}=require('../dist/src/platform/operations.service');
 const {checkDisk,diskUsage,diskThresholds}=require('../dist/src/platform/disk-alert');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
-const db=new PrismaClient(),states=new Set();
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),states=new Set();
 // Synthetic filesystem: 10M blocks of 4KiB, no root reservation, so used% is exact.
 const at=percent=>async()=>({bsize:4096,blocks:10_000_000,bfree:Math.round(10_000_000*(1-percent/100)),bavail:Math.round(10_000_000*(1-percent/100))});
 const scope=()=>{const id=`disk-alert-test-${randomUUID()}`;states.add(id);return id;};

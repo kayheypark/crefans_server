@@ -3,11 +3,11 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // Synthetic rows only, dated 2099 so the window never sees real dev rows; the shared setting row is saved and restored.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PaymentProvider}=require('../dist/src/platform/payment-provider');
 const low=require('../dist/src/platform/ai-costume-low-success'),{aiRecordExpiry}=require('../dist/src/platform/ai-record-retention');
 const {PlatformOperationsService,operationsAlertText}=require('../dist/src/platform/operations.service');
-const db=new PrismaClient(),key=randomBytes(32).toString('hex'),config=new ConfigService({DATA_ENCRYPTION_KEY:key}),crypto=new PaymentProvider(config);
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),key=randomBytes(32).toString('hex'),config=new ConfigService({DATA_ENCRYPTION_KEY:key}),crypto=new PaymentProvider(config);
 delete process.env.DATA_ENCRYPTION_KEY;// ConfigService falls back to process.env; only the test key below may exist.
 const DAY=86400000,{LOW_SUCCESS_SETTING}=low,rows=[],jobs=[];let saved;
 // 2099-01-10 20:00Z = 2099-01-11 05:00 KST.

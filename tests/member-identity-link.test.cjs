@@ -1,13 +1,13 @@
 // 2026-12-11: a member who joined before PASS was required attaches a PASS result to the signed-in account (purpose member-verify).
 require('reflect-metadata');
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {IdentityProvider}=require('../dist/src/platform/identity-provider'),{PaymentProvider}=require('../dist/src/platform/payment-provider');
 const hasCode=expected=>error=>error.getResponse?.().code===expected;
 test('member-verify links PASS once to an unverified adult account and refuses minors, reuse and repeats',async t=>{
  assert.equal(process.env.CREFANS_E2E,'true');
  const source=new URL(process.env.DATABASE_URL);assert.equal(source.host,'127.0.0.1:3307');source.pathname='/crefans_platform_e2e';
- const db=new PrismaClient({datasources:{db:{url:source.href}}});
+ const db=require('../dist/src/prisma/create-client').createPrismaClient(source.href);
  const config=new ConfigService({SIGNUP_IDENTITY_MODE:'required',LOCAL_AUTH_SECRET:'fixture',DATA_ENCRYPTION_KEY:'f'.repeat(64),PORTONE_IDENTITY_STORE_ID:'store-test',PORTONE_KCP_IDENTITY_CHANNEL_KEY:'channel-test',PORTONE_API_SECRET:'test-only'});
  const verification={id:'',status:'VERIFIED',channel:{key:'channel-test',type:'LIVE',pgProvider:'KCP_V2'},verifiedCustomer:{ci:randomUUID(),name:'기존회원',birthDate:'2010-01-01',phoneNumber:'+821012345678'}};
  t.mock.method(global,'fetch',async url=>{assert.equal(new URL(url).hostname,'api.portone.io');return{ok:true,json:async()=>verification};});

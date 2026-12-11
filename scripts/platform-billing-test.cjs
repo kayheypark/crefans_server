@@ -16,7 +16,7 @@ async function initializeLocalPolicy(db){
 module.exports={billingTestEnvironment,initializeLocalPolicy};
 async function run(){
  const env=billingTestEnvironment({...process.env,...require('dotenv').parse(fs.readFileSync('.local/platform.env'))});
- const db=new (require('@prisma/client').PrismaClient)({datasources:{db:{url:env.DATABASE_URL}}});try{await initializeLocalPolicy(db);}finally{await db.$disconnect();}
+ const db=require('../dist/src/prisma/create-client').createPrismaClient(env.DATABASE_URL);try{await initializeLocalPolicy(db);}finally{await db.$disconnect();}
  console.log('Local Toss TEST billing: API + automatic renewal worker. No real charges. Financial policies from DB (first local initialization only: fee 10%, hold 0d); renewal retries 2 / 1h.');
  const children=['main','worker'].map(entry=>spawn(process.execPath,[`dist/src/platform/${entry}.js`],{env,stdio:'inherit'}));
  let stopping=false;

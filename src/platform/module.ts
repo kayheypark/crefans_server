@@ -16,7 +16,7 @@ import {AdminTotpController} from './admin-totp';
 import {PlatformTelemetryController} from './telemetry.controller';
 import {GuideAdvisorController,GuideAdvisorService} from './guide-advisor';
 import {AiPhotoController,AiPhotoService,DevPortraitSourceController} from './ai-photo';
-import {Module} from '@nestjs/common';
+import {MiddlewareConsumer,Module,NestModule} from '@nestjs/common';
 import {ConfigModule} from '@nestjs/config';
 import {PrismaModule} from '../prisma/prisma.module';
 import {LocalMemberModule} from '../auth/local/local-member.module';
@@ -54,4 +54,7 @@ import {AiSubscriptionService} from './ai-subscription';
 import {CreatorChatController,StudioChatController} from './creator-chat';
 import {CreatorQuestionsController,StudioQuestionsController} from './creator-questions';
 @Module({imports:[ConfigModule.forRoot({isGlobal:true,ignoreEnvFile:true,load:[appConfig]}),PrismaModule,LocalMemberModule],controllers:[CreatorChatController,StudioChatController,CreatorQuestionsController,StudioQuestionsController,DevPortraitSourceController,AdminPostPhotosController,AiTrialsAdminController,XDownloadsAdminController,BankTransferController,BankTransferAdminController,GuestController,AiShopController,AiShopAdminController,AiShopWebhookController,GuideAdvisorController,AiPhotoController,AdminTotpController,AdvertisingController,AdvertisingAdminController,SignupInvitesAdminController,ModerationAdminController,BeanWebhookController,BeansController,BeansAdminController,MarketingController,PlatformTelemetryController,AdminAuthController,PlatformAdminController,IdentityController,PlatformAuthController,PlatformController,PlatformStudioController,PlatformFinanceController,PlatformMediaController],providers:[PhoneVerificationService,AiSubscriptionService,BankTransferService,AdvertisingPurchaseService,GuestCaptionService,GuestService,AiShopService,AiPhotoService,GuideAdvisorService,CategoriesService,BeansService,MarketingService,LegalDocumentsService,PlatformMediaEdgeGuard,PlatformMediaStorage,BillingNoticesService,MemberNoticesService,PlatformOperationsService,PlatformSecurityService,PlatformJobsService,EmailChangeService,PlatformAdminGuard,IdentityProvider,BankProvider,MemberMailService,PlatformAuthGuard,PlatformOptionalAuthGuard,PlatformAuthService,PlatformService,PlatformStudioService,PlatformFinanceService,PaymentProvider]})
-export class PlatformModule{}
+export class PlatformModule implements NestModule{
+ // Express 5(NestJS 11)는 본문 없는 요청의 req.body 를 undefined 로 둔다. Express 4 처럼 {} 로 맞춰 @Body() 사용 코드가 그대로 동작하게 한다.
+ configure(consumer:MiddlewareConsumer){consumer.apply((req:any,_res:any,next:()=>void)=>{if(req.body===undefined)req.body={};next();}).forRoutes('{*splat}');}
+}

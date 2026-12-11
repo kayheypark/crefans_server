@@ -5,7 +5,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64),DATA_ENCRYPTION_KEY:'a'.repeat(64),TELEGRAM_OPERATIONS_BOT_TOKEN:'',TELEGRAM_OPERATIONS_CHAT_ID:'',SMTP_HOST:'',BEAN_LEDGER_ENABLED:'false',AUTH_PROVIDER:'local',MEDIA_STORAGE:'local'});
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const utm=require('../dist/src/platform/landing-utm'),funnel=require('../dist/src/platform/funnel-stats'),{kstDay}=require('../dist/src/platform/ai-preset-usage');
 const {ADMIN_PERMISSION,can}=require('../dist/src/platform/admin-permissions'),{PlatformAdminController}=require('../dist/src/platform/admin.controller');
 const FROM=new Date('2026-01-01T00:00:00Z'),TO=new Date('2026-01-10T00:00:00Z'),at=d=>new Date(`2026-01-${d}T03:00:00Z`);// 12:00 KST

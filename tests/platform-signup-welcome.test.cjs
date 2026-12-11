@@ -2,7 +2,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // 2026-11-18: signup auto-login (same login path and cookies) and the once-per-member informational welcome mail.
 // Isolated dev DB only; mail is a stub (no SMTP). The notice worker is scoped to this file's members so other queued rows stay untouched.
 const {test,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {LegalDocumentsService}=require('../dist/src/platform/legal-documents');
@@ -11,7 +11,7 @@ const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {PlatformAuthController}=require('../dist/src/platform/auth.controller');
 const {LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {MemberNoticesService,enqueueWelcome,welcomeKey}=require('../dist/src/platform/member-notices');
-const db=new PrismaClient(),emails=[],members=[],codes=[],sent=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),emails=[],members=[],codes=[],sent=[];
 const legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
 const code=wanted=>error=>error.getResponse?.().code===wanted;
 const settings=extra=>new ConfigService({AUTH_PROVIDER:'local',LOCAL_AUTH_SECRET:'welcome-test-'.repeat(6),SIGNUP_IDENTITY_MODE:'email-only',WELCOME_MAIL_ENABLED:'true',SMTP_HOST:'localhost',PUBLIC_API_ORIGIN:'https://crefans.com',...extra});

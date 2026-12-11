@@ -5,7 +5,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64)});
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const reviews=require('../dist/src/platform/ai-photo-reviews'),policy=require('../dist/src/platform/guest-policy'),{requestContext}=require('../dist/src/platform/request-context');
 const users=[],media=[],games=[];
 const ipOf=()=>`10.${crypto.randomInt(255)}.${crypto.randomInt(255)}.${crypto.randomInt(1,255)}`;

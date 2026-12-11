@@ -2,10 +2,9 @@ const {test,before,after}=require('node:test');
 const assert=require('node:assert/strict');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client');
 const {randomUUID}=require('node:crypto');
 const {hashPassword,digest}=require('../dist/src/auth/local/credentials');
-const db=new PrismaClient(),owner=randomUUID(),fan=randomUUID(),stranger=randomUUID(),ids=[owner,fan,stranger];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),owner=randomUUID(),fan=randomUUID(),stranger=randomUUID(),ids=[owner,fan,stranger];
 const origin=process.env.PLATFORM_TEST_ORIGIN||'http://127.0.0.1:3001',secret=`private-${randomUUID()}`,cookies={};
 let plan,otherPlan,foreignPlan,post,subscription,comment,reply,media=[];
 async function request(path,user,options={}){return fetch(`${origin}/api/v1${path}`,{...options,headers:{Origin:'http://127.0.0.1:3010',...(user?{Cookie:cookies[user]}:{}),...options.headers}});}

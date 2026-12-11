@@ -2,7 +2,7 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const {AiSubscriptionService,addMonth,AI_SUBSCRIPTION_RETRIES}=require('../dist/src/platform/ai-subscription');
 const {AiShopService,AI_SHOP_TERMS,AI_SHOP_MIN_UNIT_KRW,reservePaidPhoto,finishPaidPhoto,paidPhotoCount}=require('../dist/src/platform/ai-shop');
 const {AiShopAdminController}=require('../dist/src/platform/ai-shop.controller');

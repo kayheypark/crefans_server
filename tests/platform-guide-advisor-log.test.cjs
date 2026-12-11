@@ -6,7 +6,7 @@ assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_U
 const GUIDE='http://127.0.0.1:4321',SERVICE='http://127.0.0.1:3011',UI='http://127.0.0.1:3003';
 Object.assign(process.env,{LOCAL_AUTH_SECRET:'r'.repeat(64),DATA_ENCRYPTION_KEY:'a'.repeat(64),TELEGRAM_OPERATIONS_BOT_TOKEN:'',TELEGRAM_OPERATIONS_CHAT_ID:'',SMTP_HOST:'',BEAN_LEDGER_ENABLED:'false',AUTH_PROVIDER:'local',MEDIA_STORAGE:'local',
  GUIDE_ORIGINS:GUIDE,GUIDE_ADVISOR_OPENAI_API_KEY:'sk-test-'+'x'.repeat(20),GUIDE_ADVISOR_PER_MINUTE:'1000',GUIDE_ADVISOR_PER_DAY:'100000',GUIDE_ADVISOR_PER_CLIENT_DAY:'100000',GUIDE_ADVISOR_DAILY_TOTAL:'1000000000'});
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser,originGuard}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser,originGuard}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
 const {GuideAdvisorService,REWRITE_INSTRUCTIONS,SAFE_ANSWER,maskPersonalData}=require('../dist/src/platform/guide-advisor');
 const {guestIdFromToken,guestIpHash}=require('../dist/src/platform/guest-policy'),{digest}=require('../dist/src/auth/local/credentials'),{purgeMember}=require('../dist/src/platform/member-purge');
 const index={chunks:[{title:'멤버십 구독·해지·환불',section:'환불 기준',url:'/fans/membership/#환불-기준',text:'구독 결제 후 콘텐츠를 열람하지 않았다면 7일 이내 전액 환불을 요청할 수 있습니다.'}]};

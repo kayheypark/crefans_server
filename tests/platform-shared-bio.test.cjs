@@ -2,8 +2,8 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),fs=require('node:fs');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';url.searchParams.set('connection_limit','1');process.env.DATABASE_URL=url.toString();process.env.CREFANS_E2E='true';
-const {PrismaClient}=require('@prisma/client'),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials');
-const db=new PrismaClient(),tag=randomBytes(4).toString('hex'),ids={creator:randomUUID(),fan:randomUUID(),other:randomUUID()},cookies={},categoryId=randomUUID();let app,origin,release;
+const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),tag=randomBytes(4).toString('hex'),ids={creator:randomUUID(),fan:randomUUID(),other:randomUUID()},cookies={},categoryId=randomUUID();let app,origin,release;
 async function api(path,actor,body,method='GET'){
  const response=await fetch(origin+'/api/v1'+path,{method,headers:{Origin:'https://beta.crefans.com','Content-Type':'application/json',...(actor?{cookie:cookies[actor]}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  return {status:response.status,...await response.json()};

@@ -12,7 +12,7 @@ import { TokenService } from "../token/token.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CognitoService } from "./cognito.service";
 import { LoggerService } from "../common/logger/logger.service";
-import { Decimal } from "@prisma/client/runtime/library";
+import { Decimal } from "@prisma/client/runtime/client";
 
 @Injectable()
 export class AuthService {

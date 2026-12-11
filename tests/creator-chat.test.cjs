@@ -2,7 +2,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const source=process.env.DATABASE_URL,url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const {CreatorChatController,StudioChatController,CHAT_NAMES,chatSettingKey}=require('../dist/src/platform/creator-chat');
 const {ConfigService}=require('@nestjs/config');
 const config=new ConfigService({LOCAL_AUTH_SECRET:'q'.repeat(64)}),limits=[];

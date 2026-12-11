@@ -59,7 +59,7 @@ export async function aiPhotoToday(db:any,now=new Date()){
 export async function reserveProviderCall(db:any,day:string,inputImages:number,model:SeedreamModel,outputPixels:number){
  const {calls,cost}=providerBucketIds(day),expires=new Date(Date.now()+2*86400000);
  return db.$transaction(async(tx:any)=>{
-  await tx.$executeRaw`INSERT IGNORE INTO auth_rate_buckets (id,count,expires_at) VALUES (${calls},0,${expires}),(${cost},0,${expires})`;
+  await tx.$executeRaw`INSERT INTO auth_rate_buckets (id,count,expires_at) VALUES (${calls},0,${expires}),(${cost},0,${expires}) ON DUPLICATE KEY UPDATE id=id`;
   const [row]=await tx.$queryRaw`SELECT count FROM auth_rate_buckets WHERE id=${calls} FOR UPDATE`;
   if(Number(row.count)>=AI_PROVIDER_DAILY_CALLS)return null;
   const [spent]=await tx.$queryRaw`SELECT count FROM auth_rate_buckets WHERE id=${cost} FOR UPDATE`,before=Number(spent.count),after=before+estimateMilliUsd(inputImages,model,outputPixels);

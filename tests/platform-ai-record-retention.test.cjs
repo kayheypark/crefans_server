@@ -6,14 +6,14 @@ const {test,after}=require('node:test'),assert=require('node:assert/strict'),{ra
 assert.equal(process.env.CREFANS_E2E,'true');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const testUrl=new URL(process.env.DATABASE_URL);testUrl.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=testUrl.toString();
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {mkdtemp,writeFile,access,rm}=require('fs/promises'),{tmpdir}=require('os'),{join}=require('path');
 const {aiRecordExpiry,aiRecordCutoff,expireGuestPosts,pruneAiReviews}=require('../dist/src/platform/ai-record-retention');
 const {recordAiRequest,recordAiFailure,pruneAiFailureDetails}=require('../dist/src/platform/ai-photo-failures');
 const {purgeMember}=require('../dist/src/platform/member-purge');
 const {appendAudit}=require('../dist/src/platform/audit');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformJobsService}=require('../dist/src/platform/jobs.service');
-const db=new PrismaClient(),config=new ConfigService({DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex')});
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),config=new ConfigService({DATA_ENCRYPTION_KEY:randomBytes(32).toString('hex')});
 delete process.env.DATA_ENCRYPTION_KEY;
 const MIN=60000,now=new Date('2099-03-03T03:00:00Z'),requests=[],reviews=[],posts=[],medias=[],members=[],guests=[];
 const guestId=()=>{const id='guest:'+randomBytes(20).toString('hex');guests.push(id);return id;};

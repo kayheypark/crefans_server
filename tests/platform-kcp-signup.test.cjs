@@ -2,7 +2,6 @@ require('reflect-metadata');
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {randomUUID} = require('node:crypto');
-const {PrismaClient} = require('@prisma/client');
 const {ConfigService} = require('@nestjs/config');
 const {PlatformAuthService} = require('../dist/src/platform/auth.service');
 const {IdentityProvider} = require('../dist/src/platform/identity-provider');
@@ -18,7 +17,7 @@ test('KCP cutover uses the provider-verified number once and retains the OCTOMO-
   assert.equal(source.host, '127.0.0.1:3307');
   assert.equal(source.pathname, '/crefans_platform_dev');
   source.pathname = '/crefans_platform_e2e';
-  const db = new PrismaClient({datasources:{db:{url:source.href}}});
+  const db = require('../dist/src/prisma/create-client').createPrismaClient(source.href);
   const legacy = {SIGNUP_IDENTITY_MODE:'email-only', OCTOMO_API_KEY:'test', LOCAL_AUTH_SECRET:'fixture', DATA_ENCRYPTION_KEY:'f'.repeat(64)};
   const settings = {...legacy, SIGNUP_IDENTITY_MODE:'required', PORTONE_IDENTITY_STORE_ID:'store-test', PORTONE_KCP_IDENTITY_CHANNEL_KEY:'channel-test', PORTONE_API_SECRET:'test-only'};
   const config = new ConfigService(settings);

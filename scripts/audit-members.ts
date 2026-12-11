@@ -1,8 +1,8 @@
+import { createPrismaClient } from '../src/prisma/create-client';
 // Explicit target only. Read-only report of business references missing a member.
-import { PrismaClient } from "@prisma/client";
 async function main() {
   if (!process.env.MEMBER_MIGRATION_DATABASE_URL) throw new Error("Explicit MEMBER_MIGRATION_DATABASE_URL required");
-  const db = new PrismaClient({ datasources: { db: { url: process.env.MEMBER_MIGRATION_DATABASE_URL } } });
+  const db = createPrismaClient(process.env.MEMBER_MIGRATION_DATABASE_URL);
   try {
     const columns = await db.$queryRawUnsafe<{ TABLE_NAME: string; COLUMN_NAME: string }[]>(
       "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('user_id','user_sub','owner_id','follower_id','following_id','tagged_user_id')");
