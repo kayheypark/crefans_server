@@ -1,5 +1,6 @@
-import { PeriodUnit, PrismaClient } from "@prisma/client";
-const prisma = new PrismaClient();
+import { createPrismaClient } from '../src/prisma/create-client';
+import { PeriodUnit } from "@prisma/client";
+const prisma = createPrismaClient();
 
 async function main() {
   // 기본 데이터 생성

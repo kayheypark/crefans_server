@@ -4,11 +4,11 @@ const {test,before,after}=require('node:test'),assert=require('node:assert/stric
 const source=process.env.DATABASE_URL,url=new URL(source);
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.port,'3307');assert.equal(url.pathname,'/crefans_platform_dev');
 url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformOperationsService,operationsAlertText,URGENT_ALERT_TYPES}=require('../dist/src/platform/operations.service');
 const {enqueueOperation}=require('../dist/src/platform/operations-events');
 const policy=require('../dist/src/platform/operations-alert-policy');
-const db=new PrismaClient(),scope=randomUUID(),ids=new Set(),all=new Set(),jobs=new Set(),gate='gate-'+scope;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),scope=randomUUID(),ids=new Set(),all=new Set(),jobs=new Set(),gate='gate-'+scope;
 // Same isolation as platform-operations.test.cjs: a private send gate and dispatch limited to this test's rows.
 const scoped=new Proxy(db,{get(target,key){
  if(key==='platformJob')return new Proxy(target[key],{get(delegate,method){const value=delegate[method];return typeof value==='function'?(args)=>{if(method==='createMany'&&args?.data?.[0]?.id==='operations-telegram')args={...args,data:args.data.map(r=>({...r,id:gate}))};if(args?.where?.id==='operations-telegram')args={...args,where:{...args.where,id:gate}};return value.call(delegate,args);}:value;}});

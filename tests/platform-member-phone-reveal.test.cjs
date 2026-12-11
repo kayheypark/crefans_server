@@ -1,10 +1,10 @@
 // 2026-11-18 user decision (별도 권한 + 사유 + 감사): console member phone reveal is SUPER_ADMIN only, POST with a reason, audited without the number.
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,createHash}=require('node:crypto');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();Object.assign(process.env,{LOCAL_AUTH_SECRET:'p'.repeat(64),DATA_ENCRYPTION_KEY:'d'.repeat(64)});
 const {NestFactory}=require('@nestjs/core'),{ConfigService}=require('@nestjs/config'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{PaymentProvider}=require('../dist/src/platform/payment-provider');
 const adminCookie=require('./admin-session.cjs');
-const db=new PrismaClient(),SUFFIX='@phone-reveal-test.invalid',cookies={},ids={};let app,origin,release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),SUFFIX='@phone-reveal-test.invalid',cookies={},ids={};let app,origin,release;
 const PHONE='01012345678',REASON='회원 본인 요청 고객센터 회신';
 async function call(path,cookie,body,method=body?'POST':'GET'){const res=await fetch(origin+'/api/v1/'+path,{method,headers:{...(cookie?{Cookie:cookie}:{}),'Content-Type':'application/json'},...(body!==undefined?{body:JSON.stringify(body)}:{})});return{status:res.status,cacheControl:res.headers.get('cache-control'),...await res.json().catch(()=>({}))};}
 const reveal=(who,memberId,body)=>call('admin/members/'+memberId+'/phone',cookies[who],body,'POST');
@@ -12,7 +12,7 @@ const audits=memberId=>db.platformAuditLog.findMany({where:{action:'admin.member
 before(async()=>{
  release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);
  const fs=require('node:fs/promises'),path=require('node:path'),temp=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'crefans-phone-reveal-schema-'));
- try{await fs.copyFile('prisma/schema.prisma',path.join(temp,'schema.prisma'));await fs.cp('prisma/migrations',path.join(temp,'migrations'),{recursive:true});const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy','--schema',path.join(temp,'schema.prisma')],{cwd:temp,env:process.env,encoding:'utf8'});assert.equal(r.status,0,'isolated migrations must pass');}finally{await fs.rm(temp,{recursive:true,force:true});}
+ try{await fs.copyFile('prisma/schema.prisma',path.join(temp,'schema.prisma'));await fs.cp('prisma/migrations',path.join(temp,'migrations'),{recursive:true});const r=require('node:child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy','--schema',path.join(temp,'schema.prisma'),'--config',path.resolve('prisma.config.ts')],{cwd:temp,env:process.env,encoding:'utf8'});assert.equal(r.status,0,'isolated migrations must pass');}finally{await fs.rm(temp,{recursive:true,force:true});}
  for(const [key,role,permissions] of[['super','SUPER_ADMIN'],['limited','SUPER_ADMIN'],['legacyAdmin','ADMIN'],['sub','MODERATOR',{members:{view:true,update:true}}]]){const id=randomUUID();await db.member.create({data:{id,email:key+SUFFIX,name:key,nickname:key,preferred_username:id,email_verified:true,status:'CONFIRMED'}});const row=await db.admin.create({data:{user_sub:id,email:key+SUFFIX,name:key,role,...(permissions?{permissions}:{})}});ids[key]=row.id;cookies[key]=await adminCookie(db,row.id);}
  for(const key of['kept','notKept']){const id=randomUUID();ids[key]=id;await db.member.create({data:{id,email:key+SUFFIX,name:key,nickname:key,preferred_username:id,email_verified:true,status:'CONFIRMED'}});}
  const provider=new PaymentProvider(new ConfigService({DATA_ENCRYPTION_KEY:'d'.repeat(64)}));

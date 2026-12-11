@@ -56,7 +56,7 @@ export class PlatformAuthService {
    if(await this.db.member.findUnique({where:{email}}))reject(409,'EMAIL_IN_USE','이미 가입한 이메일입니다.');
    const code=String(randomInt(0,1000000)).padStart(6,'0'),now=new Date();
    await this.db.$transaction(async tx=>{
-     await tx.$executeRaw`INSERT IGNORE INTO signup_challenges (email,code_hash,attempts,sent_at,expires_at) VALUES (${email},${''},0,${new Date(0)},${new Date(0)})`;
+     await tx.$executeRaw`INSERT INTO signup_challenges (email,code_hash,attempts,sent_at,expires_at) VALUES (${email},${''},0,${new Date(0)},${new Date(0)}) ON DUPLICATE KEY UPDATE email=email`;
      const rows:any[]=await tx.$queryRaw`SELECT sent_at FROM signup_challenges WHERE email=${email} FOR UPDATE`;
      if(now.getTime()-new Date(rows[0].sent_at).getTime()<180000)reject(429,'RESEND_COOLDOWN','3분 후 인증 코드를 다시 요청해주세요.');
      await tx.signupChallenge.update({where:{email},data:{code_hash:this.codeHash(email,code),attempts:0,sent_at:now,expires_at:new Date(Date.now()+600000),proof_hash:null,verified_at:null}});

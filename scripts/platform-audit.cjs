@@ -1,8 +1,8 @@
 // Read-only counts. Never export member identities, credentials or billing keys.
 require('dotenv').config({path:process.env.PLATFORM_RUNTIME_FILE||'.local/platform.env'});
-const {PrismaClient,Prisma}=require('@prisma/client');
+const {Prisma}=require('@prisma/client');
 if(!process.env.DATABASE_URL)throw Error('An explicit DATABASE_URL is required.');
-const db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 async function run(){const counts={
  missingSubscriptionSnapshots:await db.subscription.count({where:{plan_snapshot:{equals:Prisma.DbNull}}}),
  legacyPlaintextBillingKeys:await db.subscription.count({where:{billing_key:{not:null}}}),

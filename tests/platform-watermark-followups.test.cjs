@@ -3,11 +3,11 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // uploads that skip the watermark for unprintable handles, worker temp cleanup, follower notices held until media is processed,
 // and retired handles that stay reserved and lead to the current profile.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),sharp=require('sharp');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const video=require('../dist/src/platform/video-transcode'),{cleanMediaTemp,watermarkNextMedia}=require('../dist/src/platform/media-watermark'),notices=require('../dist/src/platform/post-notices');
 const {PlatformMediaController}=require('../dist/src/platform/media.controller'),{PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService}=require('../dist/src/platform/studio.service'),{purgeMember}=require('../dist/src/platform/member-purge');
-const db=new PrismaClient(),owner=randomUUID(),fan=randomUUID(),odd=randomUUID(),mover=randomUUID(),ids=[owner,fan,odd,mover];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),owner=randomUUID(),fan=randomUUID(),odd=randomUUID(),mover=randomUUID(),ids=[owner,fan,odd,mover];
 const handle='wf_'+owner.slice(0,8),oddHandle='access-'+odd.slice(0,8),oldHandle='wo_'+mover.slice(0,8),newHandle='wn_'+mover.slice(0,8);
 const service=new PlatformService(db,undefined,new ConfigService({BETA_MODE:'false'})),studio=new PlatformStudioService(service);let root,release;
 const controller=()=>new PlatformMediaController(service,new ConfigService({MEDIA_ROOT:root}),{enabled:false});

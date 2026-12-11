@@ -2,7 +2,7 @@
 // AUTH-04 (one password contract) and AUTH-05 (operator session absolute/idle limits).
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL,url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();let release;
 before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);const r=require('child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);});
@@ -11,7 +11,7 @@ const {LocalMemberService}=require('../dist/src/auth/local/local-member.service'
 const {AdminAuthController,adminFromAccess}=require('../dist/src/platform/admin-auth');
 const {PlatformService}=require('../dist/src/platform/service');
 const {originGuard}=require('../dist/src/platform/middleware');
-const db=new PrismaClient(),members=[],admins=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),members=[],admins=[];
 const local=new LocalMemberService(db,new ConfigService({AUTH_PROVIDER:'local',LOCAL_AUTH_SECRET:'h'.repeat(64)}),{sendCode:async()=>{}});
 async function member(password){const id=randomUUID();members.push(id);await db.member.create({data:{id,email:id+'@example.invalid',name:'보안 검증',nickname:'검증',preferred_username:id,email_verified:true,status:'CONFIRMED',password_hash:await hashPassword(password)}});return db.member.findUniqueOrThrow({where:{id}});}
 after(async()=>{await db.memberChallenge.deleteMany({where:{member_id:{in:members}}});await db.memberSession.deleteMany({where:{member_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.adminSession.deleteMany({where:{admin_id:{in:admins}}});await db.admin.deleteMany({where:{id:{in:admins}}});await db.$disconnect();await release?.();});

@@ -1,8 +1,8 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
-const {test,before,after,afterEach}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,before,after,afterEach}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service');
-const db=new PrismaClient(),ids=Array.from({length:15},()=>randomUUID()),actor='system:event:promotion-beans-v1';
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=Array.from({length:15},()=>randomUUID()),actor='system:event:promotion-beans-v1';
 const config=new ConfigService({BEAN_LEDGER_ENABLED:'true',PROMOTION_EVENT_MEMBER_IDS:JSON.stringify(ids.slice(0,13))}),service=new PlatformService(db,undefined,config),beans=new BeansService(service,null,null,null,config);
 const errorCode=code=>e=>e.getResponse?.().code===code;
 let release,baseline,expiredBaseline;

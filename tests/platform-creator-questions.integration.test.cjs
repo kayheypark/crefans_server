@@ -3,11 +3,11 @@
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
-const {PrismaClient}=require('@prisma/client'),{randomUUID}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
 const {hashPassword,digest}=require('../dist/src/auth/local/credentials');
 const {guestIpHashFromEnv}=require('../dist/src/platform/guest-policy');
 const {QUESTION_LIMITS}=require('../dist/src/platform/creator-questions');
-const db=new PrismaClient(),creator=randomUUID(),fan=randomUUID(),other=randomUUID(),ids=[creator,fan,other],cookies={};
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),creator=randomUUID(),fan=randomUUID(),other=randomUUID(),ids=[creator,fan,other],cookies={};
 const origin=process.env.PLATFORM_TEST_ORIGIN||'http://127.0.0.1:3001';
 const request=(path,user,options={})=>fetch(`${origin}/api/v1${path}`,{...options,headers:{Origin:'http://127.0.0.1:3010','Content-Type':'application/json',...(user?{Cookie:cookies[user]}:{}),...options.headers}});
 const call=async(path,user,options)=>{const r=await request(path,user,options);return{status:r.status,...await r.json()};};

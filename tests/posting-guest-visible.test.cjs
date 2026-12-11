@@ -4,9 +4,9 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformStudioService:StudioService}=require('../dist/src/platform/studio.service');
-const db=new PrismaClient(),creator=randomUUID(),member=randomUUID(),posts=[],medias=[];let service,studio,release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),creator=randomUUID(),member=randomUUID(),posts=[],medias=[];let service,studio,release;
 const include={category:{select:{name:true}},medias:{include:{media:true},orderBy:{sort_order:'asc'}}};
 const photo=async owner=>{const m=await db.media.create({data:{type:'IMAGE',original_name:'a.png',file_name:randomUUID()+'.png',file_size:1,mime_type:'image/png',original_url:'x',s3_upload_key:'x',user_sub:owner,processing_status:'COMPLETED'}});medias.push(m.id);return m.id;};
 const save=async(owner,input)=>{const r=await studio.saveContent(owner,{title:'비회원 공개',body:'본문',status:'published',media:[{id:await photo(owner)}],commentsEnabled:true,...input});posts.push(r.id);return r.id;};

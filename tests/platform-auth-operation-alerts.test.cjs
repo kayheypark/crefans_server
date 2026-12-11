@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),{test}=require('node:test'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {hashPassword}=require('../dist/src/auth/local/credentials');
@@ -7,7 +7,7 @@ const {PlatformOperationsService}=require('../dist/src/platform/operations.servi
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 
 test('successful member session transitions queue once and send sanitized login/logout alerts',async()=>{
- const db=new PrismaClient(),id=randomUUID(),email=id+'@example.invalid',password=randomUUID()+'Aa!';
+ const db=require('../dist/src/prisma/create-client').createPrismaClient(),id=randomUUID(),email=id+'@example.invalid',password=randomUUID()+'Aa!';
  const config=new ConfigService({LOCAL_AUTH_SECRET:'t'.repeat(64),AUTH_PROVIDER:'local',TELEGRAM_OPERATIONS_BOT_TOKEN:'dummy',TELEGRAM_OPERATIONS_CHAT_ID:'dummy'});
  const auth=new PlatformAuthService(db,new LocalMemberService(db,config,{}),{},config);
  const events=()=>db.platformOperationalEvent.findMany({where:{data:{path:'$.memberId',equals:id}},orderBy:{created_at:'asc'}});

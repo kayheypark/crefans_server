@@ -1,6 +1,6 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 Object.assign(process.env,{MARKETING_UNSUBSCRIBE_SECRET:'isolated-test-key-'.repeat(4),MARKETING_MAIL_ENABLED:'false'});
@@ -9,7 +9,7 @@ const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinance
 const {confirmSettlementReceipt}=require('../dist/src/platform/settlement-receipts'),{updateFinancialPolicy}=require('../dist/src/platform/financial-policy');
 const {MarketingService,recordMarketingChoice}=require('../dist/src/platform/marketing.service'),{LegalDocumentsService}=require('../dist/src/platform/legal-documents'),{marketingMail}=require('../dist/src/auth/local/mail/templates'),{publishedCatalog}=require('./legal-fixture.cjs');
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{EnvelopeInterceptor,PlatformExceptionFilter,reject}=require('../dist/src/platform/http'),{cookieParser}=require('../dist/src/platform/middleware'),{digest}=require('../dist/src/auth/local/credentials');
-const db=new PrismaClient(),ids=Array.from({length:8},()=>randomUUID()),[owner,fan,late,renewing,recipient,refusing,adminId,stranger]=ids,approved=new Map(),sent=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=Array.from({length:8},()=>randomUUID()),[owner,fan,late,renewing,recipient,refusing,adminId,stranger]=ids,approved=new Map(),sent=[];
 const config=new ConfigService({BETA_MODE:'true',SIGNUP_IDENTITY_MODE:'email-only',TOSS_CLIENT_KEY:'test_ck_local',TOSS_SECRET_KEY:'test_sk_local',MARKETING_MAIL_ENABLED:'true',MARKETING_UNSUBSCRIBE_SECRET:'isolated-test-key-'.repeat(4)});
 const legal=new LegalDocumentsService();legal.catalog=publishedCatalog;const service=new PlatformService(db,legal,config),mail={sendMarketing:async(...args)=>sent.push(args)},marketing=new MarketingService(db,mail,config,legal);
 let policy,history,release,plan,app,origin,admin,charges=0,cancels=0,decline=false;

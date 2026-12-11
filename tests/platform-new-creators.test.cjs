@@ -2,7 +2,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 Object.assign(process.env,{CREFANS_E2E:'true',LOCAL_AUTH_SECRET:'q'.repeat(64),DATA_ENCRYPTION_KEY:'d'.repeat(64)});
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),{NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
 const prefix='new-'+randomUUID().slice(0,8),ids=Array.from({length:28},()=>randomUUID()),categories=[randomUUID(),randomUUID()];let app,origin,release;
 async function get(params={}){const r=await fetch(origin+'/api/v1/creators?'+new URLSearchParams({query:prefix,...params}));return{status:r.status,...await r.json()};}
 before(async()=>{

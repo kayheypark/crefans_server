@@ -1,14 +1,14 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // Guide AI advisor: OpenAI is always a stub (no network). Rate limits use the real auth_rate_buckets table on the local 3307 dev DB.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config'),{NestFactory}=require('@nestjs/core'),{Module}=require('@nestjs/common');
+const {ConfigService}=require('@nestjs/config'),{NestFactory}=require('@nestjs/core'),{Module}=require('@nestjs/common');
 const {GuideAdvisorService,GuideAdvisorController,retrieve,fuse,MIN_SIMILARITY,REWRITE_INSTRUCTIONS,rewrites,INSTRUCTIONS,OFF_TOPIC,containsPersonalData,legalChunks,QUESTION_MAX,looksLikeInjection,unsafeAnswer,SAFE_ANSWER,oneHighlight}=require('../dist/src/platform/guide-advisor');
 const {LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {requestContext}=require('../dist/src/platform/request-context');
 const {corsOptions,originGuard}=require('../dist/src/platform/middleware');
 const {EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
-const db=new PrismaClient(),limiter={limit:(...args)=>LocalMemberService.prototype.limit.apply({prisma:db},args)};
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),limiter={limit:(...args)=>LocalMemberService.prototype.limit.apply({prisma:db},args)};
 const GUIDE='https://guide.crefans.com',SERVICE='https://crefans.com',ADMIN='https://admin.crefans.com',KEY='sk-test-'+'x'.repeat(20);
 const index={chunks:[
  {title:'멤버십 구독·해지·환불',section:'환불 기준',url:'/fans/membership/#환불-기준',text:'구독 결제 후 콘텐츠를 열람하지 않았다면 7일 이내 전액 환불을 요청할 수 있습니다.'},

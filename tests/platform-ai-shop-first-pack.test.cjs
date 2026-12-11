@@ -2,7 +2,7 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // 2026-12-08 첫구매 특가 상품: 2,200원에 10장+보너스 10장, 회원당 1회, 7일 안에는 미사용 구매분 1장 단가 환불(보너스 회수), 이후에는 전부 미사용일 때만 전액 환불.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const {AiShopService,AI_SHOP_TERMS,AI_SHOP_FIRST_TERMS,orderView}=require('../dist/src/platform/ai-shop');const {AiShopAdminController}=require('../dist/src/platform/ai-shop.controller');
 let member,other,release,first;const providerRows=new Map(),ids=[],productIds=[];
 const service={db,member:async id=>db.member.findUniqueOrThrow({where:{id}})};

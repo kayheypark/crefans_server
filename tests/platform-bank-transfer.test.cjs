@@ -3,7 +3,7 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),db=new PrismaClient();
+const db=require('../dist/src/prisma/create-client').createPrismaClient();
 const {BankTransferService,addBusinessDays,BANK_TRANSFER_HOURS}=require('../dist/src/platform/bank-transfer');
 const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
 const {AiShopService,AI_SHOP_TERMS}=require('../dist/src/platform/ai-shop'),{AdvertisingPurchaseService}=require('../dist/src/platform/advertising-purchase'),{activateAdPurchase}=require('../dist/src/platform/advertising-use');

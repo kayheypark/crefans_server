@@ -1,7 +1,7 @@
+import { createPrismaClient } from '../prisma/create-client';
 // Read-only view of costume combinations that need studio review.
-import {PrismaClient} from '@prisma/client';
 const approved: {costumeId:string;pose:string;storedWebpSha256:string}[] = require('./ai-photo-composite-bases/approved.json');
-const db = new PrismaClient();
+const db = createPrismaClient();
 
 async function listReviews() {
   const rows = await db.$queryRaw<{costume_id:string;pose:string;policy_failures:number;fitting_failures:number;last_failed_at:Date;verified_base_sha256:string|null;last_verified_at:Date|null}[]>`

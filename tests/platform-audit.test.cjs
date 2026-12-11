@@ -1,6 +1,6 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config'),axios=require('axios');
+const {ConfigService}=require('@nestjs/config'),axios=require('axios');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {appendAudit,observeAudit,safeAuditData,safeError,auditChange}=require('../dist/src/platform/audit');
 const {requestContext}=require('../dist/src/platform/request-context');
@@ -11,7 +11,7 @@ const {reportClientError}=require('../dist/src/platform/client-errors');
 const {PaymentProvider}=require('../dist/src/platform/payment-provider');
 const {MemberMailService}=require('../dist/src/auth/local/member-mail.service');
 const {PlatformOperationsService}=require('../dist/src/platform/operations.service');
-const db=new PrismaClient(),scope=randomUUID(),requestId=randomUUID(),admin={role:'ADMIN'};
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),scope=randomUUID(),requestId=randomUUID(),admin={role:'ADMIN'};
 const context={actorId:scope,actorRole:'ADMIN',ip:'198.51.100.44',peerIp:'172.30.90.2',requestId,jobId:randomUUID()};
 const scoped=fn=>requestContext.run({...context},fn);
 after(async()=>{await db.platformAuditLog.deleteMany({where:{actor_id:scope}});await db.platformOperationalEvent.deleteMany({where:{dedupe_key:{startsWith:scope}}});await db.$disconnect();});

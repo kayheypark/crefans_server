@@ -1,10 +1,10 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 // 2026-11-15 user decision: creators start right away; withdrawal needs the Modusign partnership contract (verified badge).
 // A creator asks for the contract from the withdrawal screen: once a day, audit + operator alert without member identifiers.
-const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client');
+const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto');
 assert.equal(process.env.CREFANS_E2E,'true');assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {requestPartnerContract,PARTNER_REQUESTED_MESSAGE}=require('../dist/src/platform/partner-policy');
-const db=new PrismaClient(),members=[],code=wanted=>e=>e.getResponse?.().code===wanted;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),members=[],code=wanted=>e=>e.getResponse?.().code===wanted;
 function limiter(){const used=new Set();return{async limit(key){if(used.has(key)){const e=new Error('limited');e.getStatus=()=>429;throw e;}used.add(key);}};}
 async function member(creator,verified=false){const id=randomUUID();members.push(id);await db.member.create({data:{id,email:id+'@partner.test.invalid',name:'',nickname:'파트너 QA',preferred_username:'pq_'+id.slice(0,8),password_hash:'unused',email_verified:true,status:'CONFIRMED'}});if(creator)await db.creator.create({data:{user_id:id,is_verified:verified}});return id;}
 after(async()=>{await db.platformAuditLog.deleteMany({where:{action:'creator.partner_requested',entity_id:{in:members}}}).catch(()=>{});await db.creator.deleteMany({where:{user_id:{in:members}}});await db.member.deleteMany({where:{id:{in:members}}});await db.$disconnect();});

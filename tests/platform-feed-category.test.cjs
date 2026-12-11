@@ -3,10 +3,10 @@ const {test,before,after}=require('node:test'),assert=require('node:assert/stric
 require('dotenv').config({path:'.local/platform.env'});
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/,'Only isolated development DB allowed');
 const testUrl=new URL(process.env.DATABASE_URL);testUrl.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=testUrl.href;
-const {PrismaClient}=require('@prisma/client'),{Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
+const {Module}=require('@nestjs/common'),{NestFactory}=require('@nestjs/core');
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformController}=require('../dist/src/platform/controller'),{EmailChangeService}=require('../dist/src/platform/email-change.service'),{LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http');
-const db=new PrismaClient(),service=new PlatformService(db),owners=Array.from({length:3},()=>randomUUID()),categories=Array.from({length:2},()=>randomUUID()),names=categories.map(id=>`분야-${id}`),posts=Array.from({length:28},()=>randomUUID()),crossPost=randomUUID();let app,origin;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),service=new PlatformService(db),owners=Array.from({length:3},()=>randomUUID()),categories=Array.from({length:2},()=>randomUUID()),names=categories.map(id=>`분야-${id}`),posts=Array.from({length:28},()=>randomUUID()),crossPost=randomUUID();let app,origin;
 async function get(params={}){const response=await fetch(`${origin}/api/v1/posts?${new URLSearchParams(params)}`);return{status:response.status,...await response.json()};}
 before(async()=>{
  await db.creatorCategory.createMany({data:categories.map((id,i)=>({id,name:names[i]}))});

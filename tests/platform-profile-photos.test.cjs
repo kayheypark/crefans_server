@@ -1,12 +1,12 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // 2026-10-31 user request: the profile photo and background photo are changed from the member profile page.
 // members.picture / user_profiles.cover are the source and a creator's creators.avatar/cover follow them.
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto'),{PrismaClient}=require('@prisma/client');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
 const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 process.env.MEDIA_ROOT=require('node:path').join(require('node:os').tmpdir(),'crefans-photo-'+randomBytes(3).toString('hex'));
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest}=require('../dist/src/auth/local/credentials'),{requestContext}=require('../dist/src/platform/request-context');
 const sharp=require('sharp');
-const db=new PrismaClient(),tag=randomBytes(3).toString('hex'),ids={fan:randomUUID(),creator:randomUUID(),other:randomUUID()},cookies={};let app,origin,release,png;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),tag=randomBytes(3).toString('hex'),ids={fan:randomUUID(),creator:randomUUID(),other:randomUUID()},cookies={};let app,origin,release,png;
 const headers=actor=>({Origin:'https://beta.crefans.com',...(actor?{cookie:cookies[actor]}:{})});
 async function api(p,actor,body,method='POST'){const res=await fetch(origin+'/api/v1'+p,{method,headers:{'Content-Type':'application/json',...headers(actor)},...(body!==undefined?{body:JSON.stringify(body)}:{})});return{status:res.status,...await res.json()};}
 async function upload(actor){const form=new FormData();form.append('file',new Blob([png],{type:'image/png'}),'photo.png');const res=await fetch(origin+'/api/v1/media',{method:'POST',headers:headers(actor),body:form});const json=await res.json();assert.equal(res.status,201,JSON.stringify(json));return json.data.url;}

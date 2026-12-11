@@ -3,7 +3,6 @@ require('reflect-metadata');
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { ConfigService } = require('@nestjs/config');
-const { PrismaClient } = require('@prisma/client');
 const { LocalMemberService } = require('../src/auth/local/local-member.service');
 const { CognitoService } = require('../src/auth/cognito.service');
 const { AwsCognitoService } = require('../src/auth/aws-cognito.service');
@@ -16,7 +15,7 @@ const { AdminAuthGuard } = require('../src/admin/guards/admin-auth.guard');
 const url = process.env.AUTH_TEST_DATABASE_URL;
 if (!url || new URL(url).hostname !== '127.0.0.1' || !new URL(url).pathname.endsWith('_test'))
   throw new Error('Tests require explicit loopback *_test database');
-const db = new PrismaClient({ datasources: { db: { url } } });
+const db = require('../dist/src/prisma/create-client').createPrismaClient(url);
 const messages = [];
 const mail = { sendCode: async (email, code, purpose) => { messages.push({ email, code, purpose }); } };
 const config = mode => new ConfigService({ AUTH_PROVIDER: mode, LOCAL_AUTH_SECRET: 'x'.repeat(64), MEMBER_MAIL_PROVIDER: 'smtp', SMTP_HOST: 'localhost', SMTP_FROM: 'test@localhost' });

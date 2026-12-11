@@ -1,9 +1,9 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // 2026-11-09 콩 충전 누적 한도(하루·한 달). 격리 crefans_platform_e2e DB, 실제 PG 호출 없음(주문 생성까지만 검사).
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {beanPolicy}=require('../dist/src/platform/bean-policy'),{BeansService,chargeWindowStarts}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
-const db=new PrismaClient(),ids=Array.from({length:5},()=>randomUUID()),[free,daily,monthly,racer,replay]=ids;let release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=Array.from({length:5},()=>randomUUID()),[free,daily,monthly,racer,replay]=ids;let release;
 const config=new ConfigService({BEAN_LEDGER_ENABLED:'true',BEAN_LIVE_PAYMENTS_APPROVED:'true',BETA_MODE:'false'}),provider={configForClient:()=>({clientKey:'live_ck_synthetic'}),lookup:async()=>null},service=new PlatformService(db,undefined,config),finance=new PlatformFinanceService(service,provider,config,{}),code=c=>e=>e.getResponse?.().code===c;
 const limited=(limits)=>{const b=new BeansService(service,finance,provider,{},config);b.chargeLimits=limits;return b;};
 const order=(b,member,quantity,requestId=randomUUID())=>b.createCharge(member,{quantity,requestId});

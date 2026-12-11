@@ -1,6 +1,5 @@
 import { Handler, ScheduledEvent, Context } from 'aws-lambda';
-import { PrismaClient, SubscriptionStatus, PaymentStatus } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
+import { PrismaClient, SubscriptionStatus, PaymentStatus, Prisma } from '@prisma/client';
 import axios from 'axios';
 
 const prisma = new PrismaClient();
@@ -142,7 +141,7 @@ export const handler: Handler<ScheduledEvent, void> = async (
               payment_key: paymentResult.paymentKey,
               user_id: subscription.subscriber_id,
               amount: subscription.amount,
-              token_amount: new Decimal(0),
+              token_amount: new Prisma.Decimal(0),
               token_type_id: defaultTokenType.id,
               subscription_id: subscription.id,
               billing_key: subscription.billing_key!,

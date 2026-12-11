@@ -1,11 +1,11 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // 2026-11-01 user decision: iPhone QuickTime (.mov) uploads are accepted and converted to MP4 on the server.
 // Upload keeps the original beside the media file (PROCESSING); the worker converts it, publishes MP4 and deletes the original.
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto');
 const fs=require('fs'),path=require('path'),os=require('os');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {PlatformMediaController}=require('../dist/src/platform/media.controller'),video=require('../dist/src/platform/video-transcode');
-const db=new PrismaClient(),member=randomUUID(),root=fs.mkdtempSync(path.join(os.tmpdir(),'crefans-transcode-'));
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),member=randomUUID(),root=fs.mkdtempSync(path.join(os.tmpdir(),'crefans-transcode-'));
 const movHeader=Buffer.concat([Buffer.from([0,0,0,20]),Buffer.from('ftypqt  '),Buffer.alloc(64)]);
 function controller(puts){return new PlatformMediaController({db,member:id=>db.member.findUniqueOrThrow({where:{id}})},{get:key=>({MEDIA_ROOT:root})[key]},{enabled:true,put:async(...args)=>puts.push(args)});}
 async function upload(bytes,mimetype='video/quicktime',originalname='IMG_0001.MOV'){

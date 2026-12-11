@@ -1,9 +1,9 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('crypto'),{PrismaClient}=require('@prisma/client'),axios=require('axios');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('crypto'),axios=require('axios');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 Object.assign(process.env,{TOSS_CLIENT_KEY:'test_ck_http',TOSS_SECRET_KEY:'test_sk_http',PLATFORM_FEE_BPS:'1000',SETTLEMENT_HOLD_DAYS:'0',REFUND_WINDOW_DAYS:'30',RENEWAL_MAX_RETRIES:'2',RENEWAL_RETRY_HOURS:'1'});
 const {NestFactory}=require('@nestjs/core'),{PlatformModule}=require('../dist/src/platform/module'),{cookieParser}=require('../dist/src/platform/middleware'),{EnvelopeInterceptor,PlatformExceptionFilter}=require('../dist/src/platform/http'),{digest,hashPassword}=require('../dist/src/auth/local/credentials'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
-const db=new PrismaClient(),creator=randomUUID(),fan=randomUUID(),other=randomUUID(),ids=[creator,fan,other],cookies={},payments=new Map(),original=axios.request;let app,origin,plan,card,order,subscription,charges=0,cancels=0;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),creator=randomUUID(),fan=randomUUID(),other=randomUUID(),ids=[creator,fan,other],cookies={},payments=new Map(),original=axios.request;let app,origin,plan,card,order,subscription,charges=0,cancels=0;
 async function api(path,body,user=fan,method=body===undefined?'GET':'POST'){
  const r=await fetch(origin+'/api/v1'+path,{method,headers:{'Content-Type':'application/json',...(user?{Cookie:cookies[user]}:{})},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();assert.deepEqual(Object.keys(data).sort(),['data','errorCode','errorMessage','success']);assert.ok(!JSON.stringify(data).includes('test_sk_http'));return{...data,status:r.status};
 }

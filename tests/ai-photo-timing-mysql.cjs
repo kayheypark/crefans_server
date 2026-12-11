@@ -2,7 +2,7 @@
 require('reflect-metadata');
 const a=require('node:assert/strict'),crypto=require('node:crypto');
 a.equal(process.env.CREFANS_TIMING_QA,'true');const url=new URL(process.env.DATABASE_URL);url.pathname='/crefans_arcade_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require(process.cwd()+'/node_modules/@prisma/client');const db=new PrismaClient();
+const db=require(process.cwd()+'/dist/src/prisma/create-client').createPrismaClient();
 const hearts=require(process.cwd()+'/dist/src/platform/ai-photo-hearts'),timing=require(process.cwd()+'/dist/src/platform/ai-photo-timing'),policy=require(process.cwd()+'/dist/src/platform/guest-policy'),usage=require(process.cwd()+'/dist/src/platform/ai-photo-usage'),{requestContext}=require(process.cwd()+'/dist/src/platform/request-context');
 const run=(ip,fn)=>requestContext.run({ip,peerIp:ip},fn);
 const member=crypto.randomUUID(),guest=policy.guestIdFromToken(crypto.randomBytes(32).toString('base64url')),guest2=policy.guestIdFromToken(crypto.randomBytes(32).toString('base64url')),ip=`192.0.${crypto.randomInt(1,255)}.${crypto.randomInt(1,255)}`;

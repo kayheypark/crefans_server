@@ -1,6 +1,6 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 const {test,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {LegalDocumentsService}=require('../dist/src/platform/legal-documents');
@@ -9,7 +9,7 @@ const {PlatformAuthService}=require('../dist/src/platform/auth.service');
 const {PlatformService}=require('../dist/src/platform/service');
 const {PlatformFinanceService}=require('../dist/src/platform/finance.service');
 const {signupPolicy}=require('../dist/src/platform/signup-policy');
-const db=new PrismaClient(),emails=[],members=[],messages=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),emails=[],members=[],messages=[];
 const legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
 const code=wanted=>error=>error.getResponse?.().code===wanted;
 function auth(settings={},documents=legal){return new PlatformAuthService(db,{limit:async()=>{}},{sendCode:async(email,value)=>messages.push({email,code:value})},new ConfigService({LOCAL_AUTH_SECRET:'test-only-'.repeat(8),SIGNUP_IDENTITY_MODE:'email-only',...settings}),documents);}

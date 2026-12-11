@@ -1,11 +1,11 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
-const {randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL,url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();let release,originalPolicy;
 before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);const r=require('child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);originalPolicy=await db.financialPolicy.findUniqueOrThrow({where:{id:'platform'}});await db.financialPolicy.update({where:{id:'platform'},data:{platform_fee_bps:1000,settlement_hold_days:0}});});
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{PaymentProvider}=require('../dist/src/platform/payment-provider'),{reject}=require('../dist/src/platform/http');
-const db=new PrismaClient(),members=[],creators=[];
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),members=[],creators=[];
 const code=value=>error=>error.getResponse?.().code===value;
 const settings={PLATFORM_FEE_BPS:'1000',SETTLEMENT_HOLD_DAYS:'0',REFUND_WINDOW_DAYS:'30',RENEWAL_MAX_RETRIES:'2',RENEWAL_RETRY_HOURS:'1'};
 async function fixture(overrides={}){

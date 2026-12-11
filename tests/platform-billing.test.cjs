@@ -1,8 +1,8 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'});
-const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.match(process.env.DATABASE_URL||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const {PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),{PaymentProvider}=require('../dist/src/platform/payment-provider'),{reject}=require('../dist/src/platform/http');
-const db=new PrismaClient(),member=randomUUID(),other=randomUUID(),cryptoProvider=new PaymentProvider(new ConfigService({DATA_ENCRYPTION_KEY:'a'.repeat(64)}));let calls=0,revokeFail=false,uncertain=false;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),member=randomUUID(),other=randomUUID(),cryptoProvider=new PaymentProvider(new ConfigService({DATA_ENCRYPTION_KEY:'a'.repeat(64)}));let calls=0,revokeFail=false,uncertain=false;
 const provider={configForClient:()=>({clientKey:'test'}),encrypt:x=>cryptoProvider.encrypt(x),decrypt:x=>cryptoProvider.decrypt(x),issue:async(auth,customer,id)=>{calls++;if(uncertain)reject(503,'PAYMENT_UNCERTAIN','확인 중');return{customerKey:customer,billingKey:'test-'+id,card:{issuerCode:'51',number:'123456******789*'}};},revoke:async()=>{if(revokeFail)throw Error('offline');}};
 const finance=new PlatformFinanceService(new PlatformService(db),provider,new ConfigService({}),{}),code=value=>error=>error.getResponse().code===value;
 let registration;

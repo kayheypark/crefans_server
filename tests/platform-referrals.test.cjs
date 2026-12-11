@@ -2,10 +2,10 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 // 2026-11-01 user decisions (docs/referral-design-20261101.md): the invitee's first live payment qualifies the direct inviter;
 // 7 days later, if still unrefunded, the worker credits 100 withdrawable promotional beans (max 10 per KST month).
 // A later refund claws it back; rewarded members may withdraw beans like creators.
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service'),referrals=require('../dist/src/platform/referrals');
-const db=new PrismaClient(),ids=Array.from({length:6},()=>randomUUID()),[referrer,invitee,stranger,second,busy,third]=ids,pg=new Map();let release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=Array.from({length:6},()=>randomUUID()),[referrer,invitee,stranger,second,busy,third]=ids,pg=new Map();let release;
 const settings={BEAN_LEDGER_ENABLED:'true',BEAN_LIVE_PAYMENTS_APPROVED:'true',BETA_MODE:'false'};
 // The switch is a console setting (platform_settings referral.enabled); tests turn it on and restore the prior value afterwards.
 const setSwitch=value=>db.platformSetting.upsert({where:{key:'referral.enabled'},create:{key:'referral.enabled',value},update:{value}});let priorSwitch;

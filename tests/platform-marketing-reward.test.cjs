@@ -1,12 +1,12 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
 // 2026-11-18: promotion beans 10 for a member's first ever advertising consent (signup or settings), once per account, only while
 // the bean ledger is on. Isolated crefans_platform_e2e DB on the loopback dev server; mail is a stub (no SMTP).
-const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {LegalDocumentsService}=require('../dist/src/platform/legal-documents'),{publishedCatalog}=require('./legal-fixture.cjs');
 const {PlatformService}=require('../dist/src/platform/service'),{BeansService}=require('../dist/src/platform/beans.service'),{PlatformAuthService}=require('../dist/src/platform/auth.service'),{LocalMemberService}=require('../dist/src/auth/local/local-member.service');
 const {recordMarketingChoice}=require('../dist/src/platform/marketing.service'),{marketingRewardKey,MARKETING_REWARD_ACTOR}=require('../dist/src/platform/marketing-reward');
-const db=new PrismaClient(),legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
 const config=new ConfigService({BEAN_LEDGER_ENABLED:'true',AUTH_PROVIDER:'local',LOCAL_AUTH_SECRET:'marketing-reward-'.repeat(5),SIGNUP_IDENTITY_MODE:'email-only',SMTP_HOST:'localhost',PUBLIC_API_ORIGIN:'https://crefans.com'});
 const codes=[],mail={sendCode:async(email,value)=>codes.push({email,code:value})};
 const local=new LocalMemberService(db,config,mail),auth=new PlatformAuthService(db,local,mail,config,legal),service=new PlatformService(db,legal,config),beans=new BeansService(service,null,null,null,config);

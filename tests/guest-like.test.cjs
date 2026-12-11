@@ -4,9 +4,9 @@ require('reflect-metadata');require('dotenv').config({path:'.local/platform.env'
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID,randomBytes}=require('node:crypto');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source||'',/@127\.0\.0\.1:3307\/crefans_platform_dev$/);
 const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
-const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {ConfigService}=require('@nestjs/config');
 const {PlatformService}=require('../dist/src/platform/service'),{VISITOR_COOKIE,visitorIdFromToken}=require('../dist/src/platform/guest-like'),{GUEST_COOKIE,guestIdFromToken}=require('../dist/src/platform/guest-policy');
-const db=new PrismaClient(),creator=randomUUID(),posts={};let service,release;
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),creator=randomUUID(),posts={};let service,release;
 const counts=new Map(),limiter={calls:[],async limit(key,max){this.calls.push(key);const n=(counts.get(key)||0)+1;counts.set(key,n);if(n>max){const e=new Error('잠시 후 다시 시도해주세요.');e.status=429;throw e;}}};
 const visit=(cookies={})=>{const res={set:{},cookie(name,value,opts){this.set[name]={value,opts};}};return{req:{cookies},res};};
 const count=async id=>(await db.posting.findUnique({where:{id}})).like_count;
