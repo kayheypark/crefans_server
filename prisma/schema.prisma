@@ -2687,3 +2687,11 @@ model CreatorChatMessage {
  @@index([creator_id,is_deleted,created_at,id])
  @@map("creator_chat_messages")
 }
+
+model MemberBadgePreference {
+  member_id String @db.VarChar(191)
+  badge_key String @db.VarChar(40)
+  visible Boolean
+  @@id([member_id, badge_key])
+  @@map("member_badge_preferences")
+}

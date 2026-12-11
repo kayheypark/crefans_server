@@ -6,7 +6,7 @@ import {reject} from './http';
 export function foundingBadgeVisible(member:any):boolean{
  return !!(member?.enabled&&!member.withdrawn_at&&member.founding_badge_claimed_at&&member.founding_badge_visible);
 }
-async function activeMember(db:any,id:string){
+export async function activeMember(db:any,id:string){
  const member=await db.member.findUnique({where:{id}});
  if(!member?.enabled||member.withdrawn_at||!member.email_verified||member.suspended_at&&(!member.suspended_until||member.suspended_until>new Date()))reject(403,'MEMBER_INACTIVE','이 계정으로 혜택을 받을 수 없습니다.');
  return member;

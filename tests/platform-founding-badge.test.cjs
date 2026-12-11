@@ -14,3 +14,36 @@ test('visibility requires ownership and persists across retries/removal from all
 test('all18 members can claim without a16-person ceiling',async()=>{const results=await Promise.all(ids.map(id=>service.claimBadge(id,{})));assert.ok(results.every(r=>r.status==='claimed'));assert.equal(await db.member.count({where:{id:{in:ids},founding_badge_claimed_at:{not:null}}}),18);});
 test('audit failure rolls back receipt and visibility; a retry succeeds',async()=>{const failing={member:db.member,$transaction:(fn,opts)=>db.$transaction(tx=>fn(new Proxy(tx,{get(target,key){if(key==='platformAuditLog')return{create:async()=>{throw Error('test audit failure')}};return Reflect.get(target,key);}})),opts)};await assert.rejects(claimFoundingBadge(failing,ids[0],{}));assert.equal((await service.foundingBadge(ids[0])).status,'available');assert.equal((await service.publicProfile(ids[0])).isFoundingMember,false);assert.equal((await service.claimBadge(ids[0],{})).status,'claimed');});
 test('visible preference alone cannot confer a badge; withdrawn accounts never show it',()=>{assert.equal(foundingBadgeVisible({enabled:true,founding_badge_visible:true}),false);assert.equal(foundingBadgeVisible({enabled:true,founding_badge_visible:true,founding_badge_claimed_at:new Date(),withdrawn_at:new Date()}),false);});
+
+test('paid badge follows settled store orders and keeps its independent display preference',async()=>{
+ const id=ids[0],other=ids[1];
+ const status=()=>service.paidBadge(id);
+ const publicBadge=async()=>(await service.publicProfile(id)).isPaidMember;
+ try{
+  assert.equal((await status()).status,'ineligible');
+  await assert.rejects(service.paidVisibility(id,{visible:true}),code('BADGE_NOT_CLAIMED'));
+  const order=await db.aiShopOrder.create({data:{creator_id:id,product_id:'fixture',name:'fixture',request_key:randomUUID(),quantity:1,validity_days:1,terms:'fixture',amount:2200,environment:'portone'}});
+  const update=data=>db.aiShopOrder.update({where:{id:order.id},data});
+  for(const data of [{status:'pending'},{status:'failed'},{status:'paid',paid_at:null},{paid_at:new Date(),environment:'admin'},{environment:'test'},{environment:'portone',amount:0}]){
+   await update(data);assert.equal(await publicBadge(),false);
+  }
+  for(const environment of ['portone','bank','live']){
+   await update({amount:2200,environment});assert.equal(await publicBadge(),true);
+  }
+  assert.equal((await service.paidBadge(other)).status,'ineligible');
+  await service.claimBadge(id,{});
+  await service.paidVisibility(id,{visible:false});
+  assert.equal(await publicBadge(),false);assert.equal((await service.publicProfile(id)).isFoundingMember,true);
+  await update({status:'refunded',refund_amount:2200});assert.equal((await status()).status,'ineligible');
+  await update({refund_amount:1100});assert.equal((await status()).status,'claimed');assert.equal(await publicBadge(),false);
+  await service.paidVisibility(id,{visible:true});assert.equal(await publicBadge(),true);
+  await update({refund_amount:2200});
+  const charge=await db.beanCharge.create({data:{member_id:id,request_key:randomUUID(),quantity:10,amount:1100,environment:'bank',expires_at:new Date(),paid_at:new Date(),status:'paid'}});
+  assert.equal(await publicBadge(),true);
+  await db.beanCharge.update({where:{id:charge.id},data:{refunded_amount:1100}});assert.equal(await publicBadge(),false);
+ }finally{
+  await db.aiShopOrder.deleteMany({where:{creator_id:id}});
+  await db.beanCharge.deleteMany({where:{member_id:id}});
+  await db.$executeRaw`DELETE FROM member_badge_preferences WHERE member_id=${id}`;
+ }
+});
