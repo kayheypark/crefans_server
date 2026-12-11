@@ -17,7 +17,11 @@ after(async()=>{try{
  await db.memberPhone.deleteMany({where:{member_id:{in:ids}}});await db.member.deleteMany({where:{id:{in:ids}}});
 }finally{await db.$disconnect();await release?.();}});
 test('event beans → Naver Pay points: repeatable within balance, reject returns beans, coupon shown only after fulfilment',async()=>{
- await beans.grant(admin,{memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'});await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
+ const grant={memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'};
+ await beans.grant(admin,grant);
+ await beans.grant(admin,grant);
+ assert.deepEqual(await db.memberNotification.findMany({where:{member_id:fan,type:'bean-promotion'},select:{text:true,path:true,read_at:true}}),[{text:'운영자가 프로모션콩 20개를 지급했어요.',path:'/beans',read_at:null}]);
+ await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
  assert.equal((await beans.exchangeStatus(fan)).promotionBeans,20);
  await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('IDENTITY_REQUIRED'));
  for(const id of ids)await db.member.update({where:{id},data:{identity_hash:id.replace(/-/g,'').repeat(2)}});
@@ -41,7 +45,7 @@ test('event beans → Naver Pay points: repeatable within balance, reject return
  const done=await beans.fulfillExchange(admin,again.id,{couponCode:'SYNTH-COUPON-0001'});assert.equal(done.couponCode,'SYNTH-COUPON-0001');
  const mine=await beans.exchangeStatus(fan);assert.equal(mine.used,false);assert.equal(mine.exchanges[0].couponCode,'SYNTH-COUPON-0001');assert.equal(mine.exchanges[1].status,'rejected');
  assert.equal((await beans.adminExchanges(admin,'fulfilled')).items.filter(i=>i.memberId===fan).length,1);
- assert.equal(await db.memberNotification.count({where:{member_id:fan}}),2,'reject and fulfil each notify the member');
+ assert.equal(await db.memberNotification.count({where:{member_id:fan,type:'bean-expiry'}}),2,'reject and fulfil each notify the member');
  // A pending or fulfilled row created under the previous cap must not prevent another exchange.
  await db.beanExchange.update({where:{id:again.id},data:{active_key:fan}});
  await beans.grant(admin,{memberId:fan,quantity:39,requestId:randomUUID(),reason:'Synthetic repeat'});
