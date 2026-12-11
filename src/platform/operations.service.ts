@@ -6,7 +6,7 @@ import {PrismaService} from '../prisma/prisma.service';
 import {requestContext} from './request-context';
 import {costumeEnglishName} from './ai-photo-costume-references';
 import {createHmac,randomUUID} from 'crypto';
-import {DEDUPE_TYPES,DIGEST_TYPE,digestOnly,digestText,runDailyDigest,throttleError} from './operations-alert-policy';
+import {DEDUPE_TYPES,DIGEST_TYPE,digestOnly,digestText,runDailyDigest,testReconciliationCount,throttleError} from './operations-alert-policy';
 
 const labels:Record<string,string>={'creator.partner_requested':'파트너 계약 요청(콘솔 로그에서 크리에이터 확인 후 모두싸인 발송)','guest.ai_usage':'비회원 AI 체험 사용량','ai-photo.failed':'AI 사진 편집 실패','ai-photo.succeeded':'AI 사진 생성 성공','guest.ai_closed':'비회원 AI 체험 오늘 상한 도달','guest.ai_hour_closed':'비회원 AI 체험 이번 시간 상한 도달','auth.signup_mail_closed':'가입 인증 메일 오늘 상한 도달(SIGNUP_MAIL_DAILY_TOTAL)',
  'ai-photo.provider_cap':'AI 사진 공급사 호출 오늘 상한(900회) 도달 — 한국 시간 자정까지 생성 중단, 차감 없음','ai-photo.cost_warning':'AI 사진 오늘 예상 원가 주의($30 넘음)','ai-photo.cost_critical':'AI 사진 오늘 예상 원가 위험($60 넘음)',
@@ -155,6 +155,10 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
   const claim=await this.db.platformOperationalEvent.updateMany({where:{id:row.id,delivered_at:null,available_at:{lte:now},OR:[{locked_until:null},{locked_until:{lt:now}}]},data:{locked_until:new Date(now.getTime()+60000),attempts:{increment:1}}});if(!claim.count)return;
   let code='TELEGRAM_UNAVAILABLE',retryMs=Math.min(3600000,30000*2**Math.min(row.attempts,7));
   try{
+   if(await testReconciliationCount(this.db,[row])){
+    await this.db.platformOperationalEvent.update({where:{id:row.id},data:{delivered_at:now,locked_until:null,last_error_code:'TEST_RECONCILIATION'}});
+    return;
+   }
    // Fail closed on an accidentally configured NC bot/channel destination.
    const endpoint=`https://api.telegram.org/bot${token}`;
    const post=async(method:string,body:unknown)=>{const response=await fetchImpl(`${endpoint}/${method}`,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{'content-type':'application/json'},body:JSON.stringify(body)});return{status:response.status,ok:response.ok,payload:await response.json()};};

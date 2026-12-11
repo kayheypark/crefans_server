@@ -14,6 +14,19 @@ const HOUR=3600000,DAY=86400000,KST=9*HOUR;
 /** Outbox fields that mark an event as handled without a Telegram message (it is not backlog and is purged like delivered rows). */
 export function digestOnly(type:string,now=new Date()){return DIGEST_TYPES.has(type)?{delivered_at:now,last_error_code:DIGESTED}:{};}
 
+const RECONCILIATION='payment.reconciliation_required';
+export async function testReconciliationCount(db:any,events:{type:string;data:unknown}[]){
+ const ids:string[]=[];
+ for(const event of events){
+  const data=event.data as {orderId?:unknown}|null;
+  if(event.type===RECONCILIATION&&typeof data?.orderId==='string')ids.push(data.orderId);
+ }
+ if(!ids.length)return 0;
+ const orders=await db.checkoutOrder.findMany({where:{id:{in:[...new Set(ids)]},snapshot:{path:'$.paymentEnvironment',equals:'test'}},select:{id:true}});
+ const testIds=new Set(orders.map(order=>order.id));
+ return ids.filter(id=>testIds.has(id)).length;
+}
+
 const kst=(d:Date)=>new Date(+d+KST).toISOString().slice(0,16).replace('T',' ');
 // Only already-allow-listed, non-personal fields form the key (no IP, request or member identifiers).
 export function dedupeGroup(type:string,data:Record<string,any>){
@@ -48,6 +61,11 @@ export async function runDailyDigest(db:any,now=new Date()){
   const range={gte:from,lt:slot};
   const grouped=await tx.platformOperationalEvent.groupBy({by:['type'],where:{created_at:range,type:{not:DIGEST_TYPE}},_count:{_all:true}});
   const types=Object.fromEntries(grouped.map(g=>[g.type,g._count._all]).sort((a,b)=>b[1]-a[1]));
+  if(types[RECONCILIATION]){
+   const rows=await tx.platformOperationalEvent.findMany({where:{type:RECONCILIATION,created_at:range},select:{type:true,data:true}});
+   types[RECONCILIATION]-=await testReconciliationCount(tx,rows);
+   if(!types[RECONCILIATION])delete types[RECONCILIATION];
+  }
   const repeats:Record<string,number>={};
   for(const r of await tx.platformOperationalEvent.findMany({where:{created_at:range,last_error_code:SUPPRESSED},select:{type:true,data:true}})){
    const d=r.data||{},key=`${r.type} ${d.job||d.route||d.stage||Object.keys(d.failures||{}).sort().join(',')||'-'}${d.errorCode?' '+d.errorCode:''}`;repeats[key]=(repeats[key]||0)+1;

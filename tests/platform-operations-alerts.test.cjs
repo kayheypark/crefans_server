@@ -102,11 +102,21 @@ test('daily digest: one message at 09:00 KST for the previous 24h with correct c
  await add('member.signup',{memberId:'outside-window'},{at:new Date(+slot-25*3600000)});await add('member.signup',{memberId:'after-slot'},{at:new Date(+slot+60000)});
  for(const [i,note] of[{activity:{renewal:2},failures:{},processed:2},{activity:{renewal:1,'bean-expiry':4},failures:{payout:1},processed:5}].entries()){const id=`worker-run-${scope}-${i}`;jobs.add(id);await db.platformJob.create({data:{id,locked_until:slot,completed_at:inside(10+i),note:JSON.stringify(note)}});}
  try{
+  const reconciliation='payment.reconciliation_required';
+  const fixtures=[];
+  for(const snapshot of [{paymentEnvironment:'test'},{paymentEnvironment:'live'},{}]){
+   const order=await db.checkoutOrder.create({data:{member_id:scope,membership_id:scope,snapshot,amount:10000,idempotency_key:randomUUID(),expires_at:slot}});
+   fixtures.push(await add(reconciliation,{orderId:order.id}));
+  }
+  const individual=await drain();
+  assert.equal(individual.filter(t=>t.startsWith('[crefans] 💳 결제 대사 필요')).length,2);
+  const stored=await db.platformOperationalEvent.findUniqueOrThrow({where:{id:fixtures[0].id}});
+  assert.equal(stored.last_error_code,'TEST_RECONCILIATION');
   await db.platformJob.upsert({where:{id:clock},create:{id:clock,locked_until:inside(1440),completed_at:inside(1440)},update:{completed_at:inside(1440)}});
   assert.equal(await policy.runDailyDigest(db,inside(1)),undefined,'08:59 KST: not yet');
   const raced=(await Promise.all([0,1].map(()=>policy.runDailyDigest(db,new Date(+slot+30000))))).filter(Boolean);assert.equal(raced.length,1,'two workers at 09:00 create one digest');
   const first=track(raced[0]);assert.equal(first.type,'operations.daily_digest');
-  assert.deepEqual(first.data.types,{'worker.hourly':3,'member.signup':2,'worker.error':5,'bank_transfer.opened':1});
+  assert.deepEqual(first.data.types,{'worker.hourly':3,'member.signup':2,'worker.error':5,'bank_transfer.opened':1,[reconciliation]:2});
   assert.deepEqual(first.data.repeats,{'worker.error syn-job X':4});assert.deepEqual(first.data.worker,{runs:2,failedRuns:1,processed:7,activity:{renewal:3,'bean-expiry':4}});
   assert.equal(await policy.runDailyDigest(db,new Date(+slot+90000)),undefined,'same slot: no second digest');
   assert.equal(await db.platformOperationalEvent.count({where:{type:'operations.daily_digest',dedupe_key:`operations-digest:${slot.toISOString()}`}}),1);
@@ -117,6 +127,7 @@ test('daily digest: one message at 09:00 KST for the previous 24h with correct c
  }finally{
   await db.platformAuditLog.deleteMany({where:{source_id:{in:[...all]}}}).catch(()=>undefined);
   await db.platformOperationalEvent.deleteMany({where:{created_at:{gte:new Date('2001-01-01'),lt:new Date('2001-03-01')}}});
+  await db.checkoutOrder.deleteMany({where:{member_id:scope,membership_id:scope}});
   if(saved)await db.platformJob.update({where:{id:clock},data:saved});else await db.platformJob.deleteMany({where:{id:clock}});
  }
 });
