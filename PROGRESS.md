@@ -4650,3 +4650,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 ## 2026-12-11 본인인증 안내 운영 승격 준비
 - 사용자 "이거 운영에 배포해": 기존회원 본인인증 기능이 운영에 없으므로 member-verify 연결/상태응답을 필수 의존성으로 포함, UI 안내+이미지헤더를 함께 출시. 다른 dev 변경 제외, origin/prod8fec90c에 d002f33만 cherry-pick. 새 DB마이그레이션/환경설정 없음.
 - Nest build 종료0. 격리3307 E2E DB 잠금 후 member-identity-link·platform-kcp-signup 2/2 통과(PortOne fetch 대역, 실제 공급사 호출0), 미로그인목적거절/미성년거절/인증연결/기존인증재시도거절/다른계정CI재사용거절 포함. 기존 가입KCP 전화검증/폴백회귀 통과. OWASP API1:2023 객체권한 기준 공식문서 재확인(2026-12-11): https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ . 실제PASS완료는 미검증. 증거 .local/qa-member-identity/build.log·tests.log. 운영 api→front 순차배포 예정.
+
+## 2026-12-11 콩 기능 콘솔 스위치·상점 교환 배너
+- 사용자 결정: 콘솔 스위치는 "화면 노출만"(기본 켜짐). 끄면 bootstrap beanSupport=false·새 충전 503 BEANS_PAUSED, 잔액·환불·정산·지급은 유지. BEAN_LEDGER_ENABLED=true 일 때만 의미.
+- 서버 b0a913f(dev)·0ac62bc(prod 브랜치 미푸시), 콘솔 b66827a(dev)·d2874a3(prod 미푸시), 화면 배너 675c09ff·a96df3ac(dev) → prod 2111046 푸시.
+- 검증: tests/bean-visibility.test.cjs 통과 1/1, 대조(게이트 제거) 실패 확인. platform-bean-charge-limit 1/6 실패는 변경 전과 동일(무통장 전용 정책, 기존).
+- dev 배포 완료(admin/bean-visibility 401). 콘솔 화면은 로그인 필요로 미확인.
+- 운영 보류: (1) 화면 배포가 devbox 디스크 부족(7.8GB)으로 사전검사 중단 — 이미지 정리 승인 대기. (2) API는 origin/prod 에 운영 보류 중인 NestJS 11·Prisma 7·Node 22.24 커밋이 있어 지금 빌드하면 함께 나감 → 사용자 결정 필요. 콘솔은 API 뒤에 배포.
