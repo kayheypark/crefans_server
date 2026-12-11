@@ -274,10 +274,10 @@ add('get','admin/events','관리자','이벤트 공개 상태',{response:list(ob
 add('put','admin/events/{id}','관리자','이벤트 공개 여부 변경',{body:object({visible:bool},['visible']),response:object({visible:bool})});
 add('get','admin/portone-card','관리자','포트원 카드 결제 사용 여부 조회',{response:object({enabled:bool},['enabled']),description:'settings.view. 2026-12-02 사용자 결정(12-06 재확정): 운영자가 끄기 전까지 켜짐.'});
 add('put','admin/portone-card','관리자','포트원 카드 결제 긴급 중지/재개',{body:object({enabled:bool},['enabled']),response:object({enabled:bool},['enabled']),description:'settings.update. 끄면 상품 목록의 카드 표시(portOneCard)가 꺼지고 새 카드 주문·결제창은 409 CARD_PAYMENT_PAUSED. 이미 결제한 주문의 승인 확인·조회·환불은 계속 동작. 감사 기록 admin.portone_card_changed.'});
-add('get','beans/exchange','콩','네이버페이 포인트 교환 상태·내 교환 내역',{response:json,description:'2026-12-11: 이벤트 콩 13콩 → 1,000원, 1인 1회. 지급된 건만 couponCode 포함.'});
+add('get','beans/exchange','콩','네이버페이 포인트 교환 상태·내 교환 내역',{response:json,description:'2026-12-11: 이벤트 콩 13콩 → 1,000원, 1인 1회. availableAt은 지급 가능 시각(KST 기준 다음 영업일 같은 시각). 지급된 건만 couponCode 포함.'});
 add('post','beans/exchange','콩','네이버페이 포인트 교환 신청',{body:object({requestId:str()},['requestId']),response:json,description:'이벤트(프로모션) 콩만 차감. 409 BEAN_EXCHANGE_USED/INSUFFICIENT_BEANS, 503 BEANS_PAUSED.'});
 add('get','admin/beans/exchanges','관리자','포인트 교환 신청 목록',{response:json,description:'beans.view. ?status=requested|fulfilled|rejected'});
-add('post','admin/beans/exchanges/{id}/fulfill','관리자','포인트 교환 쿠폰번호 입력(지급)',{body:object({couponCode:str()},['couponCode']),response:json,description:'beans.update. 회원 알림 발송.'});
+add('post','admin/beans/exchanges/{id}/fulfill','관리자','포인트 교환 쿠폰번호 입력(지급)',{body:object({couponCode:str()},['couponCode']),response:json,description:'beans.update. 지급 가능 시각 이전은 409 BEAN_EXCHANGE_NOT_READY. 지급 후 회원 알림 발송.'});
 add('post','admin/beans/exchanges/{id}/reject','관리자','포인트 교환 반려(콩 반환)',{body:object({reason:str()},['reason']),response:json,description:'beans.update. 같은 lot 으로 콩 반환, 다시 신청 가능.'});
 add('get','admin/bean-visibility','관리자','콩 기능 화면 노출 조회',{response:object({visible:bool},['visible']),description:'settings.view. 2026-12-11 사용자 결정: 운영자가 끄기 전까지 켜짐(BEAN_LEDGER_ENABLED=true일 때만 의미).'});
 add('put','admin/bean-visibility','관리자','콩 기능 화면 노출 켜기/끄기',{body:object({visible:bool},['visible']),response:object({visible:bool},['visible']),description:'settings.update. 끄면 bootstrap beanSupport=false, 새 충전(POST beans/charges)은 503 BEANS_PAUSED. 기존 잔액·결제 확인·환불·정산·지급은 계속 동작.'});

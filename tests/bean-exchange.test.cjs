@@ -27,10 +27,27 @@ test('event beans → Naver Pay points: 13 beans once per member, reject returns
  await assert.rejects(beans.fulfillExchange(admin,first.id,{couponCode:'X'}),code('BEAN_EXCHANGE_DONE'));
  const again=await beans.requestExchange(fan,{requestId:randomUUID()});
  await assert.rejects(beans.fulfillExchange({...admin,role:'ADMIN',permissions:{beans:{view:true}}},again.id,{couponCode:'X'}),code('ADMIN_PERMISSION_REQUIRED'));
+ await assert.rejects(beans.fulfillExchange(admin,again.id,{couponCode:'EARLY'}),code('BEAN_EXCHANGE_NOT_READY'));
+ assert.equal((await beans.exchangeStatus(fan)).exchanges[0].couponCode,null);
+ // Preserve the fixture's request order while moving both requests beyond the waiting period.
+ for(const [row,days] of [[first,15],[again,14]])await db.beanExchange.update({where:{id:row.id},data:{created_at:new Date(Date.now()-days*86400000)}});
  const done=await beans.fulfillExchange(admin,again.id,{couponCode:'SYNTH-COUPON-0001'});assert.equal(done.couponCode,'SYNTH-COUPON-0001');
  const mine=await beans.exchangeStatus(fan);assert.equal(mine.used,true);assert.equal(mine.exchanges[0].couponCode,'SYNTH-COUPON-0001');assert.equal(mine.exchanges[1].status,'rejected');
  assert.equal((await beans.adminExchanges(admin,'fulfilled')).items.filter(i=>i.memberId===fan).length,1);
  assert.equal(await db.memberNotification.count({where:{member_id:fan}}),2,'reject and fulfil each notify the member');
  const ledger=await beans.reconcileLedger(),mineAccounts=(await db.beanAccount.findMany({where:{wallet:{owner_key:{in:ids.map(id=>'member:'+id)}}}})).map(a=>a.id),mineMoves=(await db.beanMovement.findMany({where:{reference_id:{in:[first.id,again.id]}}})).map(m=>m.id);
  assert.equal(mineMoves.length,3,'request, reject, request');assert.deepEqual(ledger.lots.filter(id=>mineAccounts.includes(id)),[],'member lots match accounts');assert.deepEqual(ledger.accounts.filter(id=>mineAccounts.includes(id)),[]);assert.deepEqual(ledger.movements.filter(id=>mineMoves.includes(id)),[],'each movement nets to zero');
+});
+
+test('exchange delivery follows the KST calendar at the original time',()=>{
+ const {exchangeAvailableAt}=require('../dist/src/platform/bean-exchange');
+ for(const [from,to] of [
+  ['2026-12-11','2026-12-14'],['2026-12-12','2026-12-14'],
+  ['2026-12-24','2026-12-28'],['2026-12-31','2027-01-04'],
+  ['2027-02-05','2027-02-10'],['2027-03-02','2027-03-03'],
+ ])for(const time of ['00:01:02','18:46:00','23:59:59']){
+  const kst=date=>new Date(date+'T'+time+'+09:00');
+  assert.equal(+exchangeAvailableAt(kst(from)),+kst(to));
+ }
+ assert.equal(exchangeAvailableAt(new Date('2027-12-31T00:01:00+09:00')),null);
 });
