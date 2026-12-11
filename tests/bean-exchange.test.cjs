@@ -1,5 +1,5 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
-// 2026-12-11 user decision: 이벤트 콩 13콩 → 네이버페이 포인트 1,000원, 1인 1회, 쿠폰번호 수기 입력. 격리 e2e DB.
+// 2026-12-11 user decision: 프로모션콩 13개 → 네이버페이 포인트 1,000원, 1인 1회, 쿠폰번호 수기 입력. 격리 e2e DB.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');

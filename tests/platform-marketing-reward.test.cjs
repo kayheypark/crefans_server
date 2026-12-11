@@ -45,7 +45,7 @@ test('signup consent credits 10 promotion beans once: 30-day lot, balanced ledge
 test('signup without consent grants nothing; first later settings ON grants once with the toast message; off→on again does not',async()=>{
  const member=await signup(false);assert.equal(await grants(member),0);assert.equal(await spendable(member),0);
  assert.deepEqual((await service.bootstrap(member)).marketingReward,{beans:10,validDays:30,eligible:true});
- const result=await toggle(member,true);assert.equal(result.message,'설정을 저장했어요. 프로모션 콩 10개를 넣어드렸어요.');assert.equal(result.marketingReward.beans,10);assert.ok(Date.parse(result.marketingReward.expiresAt)>Date.now()+29*86400000);
+ const result=await toggle(member,true);assert.equal(result.message,'설정을 저장했어요. 프로모션콩 10개를 넣어드렸어요.');assert.equal(result.marketingReward.beans,10);assert.ok(Date.parse(result.marketingReward.expiresAt)>Date.now()+29*86400000);
  assert.equal(await spendable(member),10);
  await toggle(member,false);const again=await toggle(member,true);assert.equal(again.marketingReward,undefined);assert.equal(await grants(member),1);assert.equal(await spendable(member),10);
 });
