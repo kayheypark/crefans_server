@@ -1,3 +1,10 @@
+## 2026-12-11 보안점검 잔여 조치 (sec-rest 세션)
+- 726fb54 id_token HttpOnly, df6b65a 잘못된 JSON 에 일반 문구(code 없는 BadRequestException), 3b771c5 uuid 11.1.1(+개발 의존성 audit fix), 4efe345 infra/platform/Caddyfile 을 운영본(sha256 a4fc9805…)과 맞춤.
+- 검증: tests/platform-security-1211.test.cjs 2/2(Nest 10·11 모두 대조: 변경 전 빌드/필터 조건 제거 시 실패). signup-welcome·security·auth 통과. platform-openapi 7건 실패는 변경 전 origin/prod 에서도 같은 7건(Nest 11 이전 후 기존). local-members 는 *_test DB 필요로 미실행.
+- `npm audit --omit=dev` 0건(Nest 11 위). 전체 Moderate 3(@nestjs/cli 12 강제 업그레이드 필요).
+- 운영 Caddyfile(직접 적용): apex HSTS includeSubDomains(preload 없음), CSP Report-Only connect-src·frame-src 에 *.iamport.co·service.iamport.kr. 백업 devbox ~/crefans-recovery/2026-12-11/caddy-hsts-csp/Caddyfile.before. CSP 강제는 결제·본인인증 확인 전이라 보류.
+- 운영 API 배포: 아직. NestJS 11·Prisma 7 세션의 운영 배포와 함께 할지 조율 중.
+
 ## 2026-12-11 보안점검 1번: NestJS 11·Express 5·Prisma 7 (dev 반영·운영 보류, 사용자 "다 진행하라니까")
 - 버전: @nestjs/common·core·platform-express 11.2.12(CVE-2026-35515 는 11.1.18+), swagger 11.4.8, express 5.2.1, @prisma/client·prisma·@prisma/adapter-mariadb 7.10.1. 커밋 dev 98aa12e·8079acf, prod 159a776·2fd3c15.
 - Prisma 7 규칙: schema 의 url 금지 → 루트 `prisma.config.ts`(DATABASE_URL, seed). .env 자동 로드 없음. PrismaClient 는 어댑터 필수 → **`src/prisma/create-client.ts` 의 `createPrismaClient(url?)`/`prismaAdapter()` 만 쓴다**(new PrismaClient() 는 실행 시 오류). Prisma 6 풀 기본값(CPU*2+1, connect 5s, idle 300s)과 주소의 connection_limit·pool_timeout 등을 옮김. 임시 폴더에서 migrate 하는 테스트는 `--config path.resolve('prisma.config.ts')` 필요. Decimal 은 `@prisma/client/runtime/client`. Prisma CLI 는 Node 22.12+(맥 기본 22.7 불가, ~/.nvm 22.23.4 사용). Dockerfile 에 `COPY prisma.config.ts ./`.
