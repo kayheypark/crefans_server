@@ -1,0 +1,34 @@
+// 2026-12-11: a member who joined before PASS was required attaches a PASS result to the signed-in account (purpose member-verify).
+require('reflect-metadata');
+const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {PrismaClient}=require('@prisma/client'),{ConfigService}=require('@nestjs/config');
+const {IdentityProvider}=require('../dist/src/platform/identity-provider'),{PaymentProvider}=require('../dist/src/platform/payment-provider');
+const hasCode=expected=>error=>error.getResponse?.().code===expected;
+test('member-verify links PASS once to an unverified adult account and refuses minors, reuse and repeats',async t=>{
+ assert.equal(process.env.CREFANS_E2E,'true');
+ const source=new URL(process.env.DATABASE_URL);assert.equal(source.host,'127.0.0.1:3307');source.pathname='/crefans_platform_e2e';
+ const db=new PrismaClient({datasources:{db:{url:source.href}}});
+ const config=new ConfigService({SIGNUP_IDENTITY_MODE:'required',LOCAL_AUTH_SECRET:'fixture',DATA_ENCRYPTION_KEY:'f'.repeat(64),PORTONE_IDENTITY_STORE_ID:'store-test',PORTONE_KCP_IDENTITY_CHANNEL_KEY:'channel-test',PORTONE_API_SECRET:'test-only'});
+ const verification={id:'',status:'VERIFIED',channel:{key:'channel-test',type:'LIVE',pgProvider:'KCP_V2'},verifiedCustomer:{ci:randomUUID(),name:'기존회원',birthDate:'2010-01-01',phoneNumber:'+821012345678'}};
+ t.mock.method(global,'fetch',async url=>{assert.equal(new URL(url).hostname,'api.portone.io');return{ok:true,json:async()=>verification};});
+ const ids=[randomUUID(),randomUUID()],attempts=[];
+ for(const id of ids)await db.member.create({data:{id,email:id+'@example.invalid',name:'기존회원',nickname:'기존회원',preferred_username:'u'+id.slice(0,12)}});
+ t.after(async()=>{try{await db.identityProof.deleteMany({where:{attempt_id:{in:attempts}}});await db.identityAttempt.deleteMany({where:{id:{in:attempts}}});await db.member.deleteMany({where:{id:{in:ids}}});}finally{await db.$disconnect();}});
+ const service={db,member:id=>db.member.findUniqueOrThrow({where:{id}})};
+ const identity=new IdentityProvider(config,service,new PaymentProvider(config));
+ const start=async member=>{const a=await identity.start('member-verify',member);attempts.push(a.attemptId);verification.id=a.portOne.identityVerificationId;return a;};
+ await assert.rejects(identity.start('member-verify'),hasCode('INVALID_PURPOSE'));
+ let a=await start(ids[0]);
+ await assert.rejects(identity.status(a.attemptId,a.state,true),hasCode('MINIMUM_AGE_REQUIRED'));
+ assert.equal((await db.member.findUnique({where:{id:ids[0]}})).identity_hash,null,'minor result is not linked');
+ verification.verifiedCustomer.birthDate='2000-01-01';
+ const done=await identity.status(a.attemptId,a.state,true);
+ assert.equal(done.status,'verified');
+ const linked=(await db.member.findUnique({where:{id:ids[0]}})).identity_hash;
+ assert.match(linked,/^[a-f0-9]{64}$/);
+ await assert.rejects(identity.start('member-verify',ids[0]),hasCode('ALREADY_VERIFIED'));
+ a=await start(ids[1]);
+ await assert.rejects(identity.status(a.attemptId,a.state,true),hasCode('IDENTITY_IN_USE'));
+ assert.equal((await db.member.findUnique({where:{id:ids[1]}})).identity_hash,null,'same person on a second account is not linked');
+ assert.equal((await db.member.findUnique({where:{id:ids[0]}})).identity_hash,linked);
+});
