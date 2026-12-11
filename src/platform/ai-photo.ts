@@ -38,7 +38,7 @@ import {reject} from './http';
 import {contentDigest} from './audit';
 import {requestContext} from './request-context';
 import {PlatformOperationsService} from './operations.service';
-import {guestBaseCredits,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX,GUEST_HOURLY_TOTAL,GUEST_IP_HOURLY,guestHourlyCap,guestNextHour} from './guest-policy';
+import {guestBaseCredits,GUEST_POST_REWARD,GUEST_SHOP_REWARD,guestShopRewardClaimed,GUEST_COUPANG_REWARD,guestCoupangRewardClaimed,guestDailyCap,GUEST_DAILY_TOTAL,GUEST_IP_DAILY,guestPostRewardTotal,guestShareRewardTotal,guestQuotaEpoch,guestQuotaKey,guestHeartRewardTotal,guestDetailedReviewReward,GUEST_HEART_DAILY_MAX,GUEST_HOURLY_TOTAL,GUEST_IP_HOURLY,guestHourlyCap,guestNextHour} from './guest-policy';
 import {aiFailureTrace,diagnosticId,recordAiFailure,recordAiRequest,traceAiEvent,AiFailureTrace} from './ai-photo-failures';
 import {aiPhotoAllowed} from './ai-photo-grants';
 import {backgroundReferenceId,readBackgroundReference} from './ai-photo-background-references';
@@ -164,11 +164,11 @@ export class AiPhotoService{
  private async usedIn(key:string,seconds:number){const row=await this.service.db.authRateBucket.findUnique({where:{id:this.bucket(key,seconds)}});return row?.count??0;}
  async guestQuota(id:string){
   const db=this.service.db;
-  const [epoch,postRewardTotal,shareRewardTotal,heartReward,shopRewardClaimed,detailedReviewReward,timingReward,baseCredits]=await Promise.all([guestQuotaEpoch(db),guestPostRewardTotal(db,id),guestShareRewardTotal(db,id),guestHeartRewardTotal(db,id),guestShopRewardClaimed(db,id),guestDetailedReviewReward(db,id),timingRewardTotal(db,id),guestBaseCredits(db)]);
-  const limit=baseCredits+postRewardTotal+shareRewardTotal+(shopRewardClaimed?GUEST_SHOP_REWARD:0)+heartReward+detailedReviewReward+timingReward;
+  const [epoch,postRewardTotal,shareRewardTotal,heartReward,shopRewardClaimed,detailedReviewReward,timingReward,baseCredits,coupangRewardClaimed]=await Promise.all([guestQuotaEpoch(db),guestPostRewardTotal(db,id),guestShareRewardTotal(db,id),guestHeartRewardTotal(db,id),guestShopRewardClaimed(db,id),guestDetailedReviewReward(db,id),timingRewardTotal(db,id),guestBaseCredits(db),guestCoupangRewardClaimed(db,id)]);
+  const limit=baseCredits+postRewardTotal+shareRewardTotal+(shopRewardClaimed?GUEST_SHOP_REWARD:0)+(coupangRewardClaimed?GUEST_COUPANG_REWARD:0)+heartReward+detailedReviewReward+timingReward;
   // 2026-11-20 user decision: the guest allowance is daily (same 09:00 KST window as members).
   const used=await this.usedIn(guestQuotaKey('ai-photo:guest:',id,epoch),DAY);
-  return{limit,remaining:Math.max(0,limit-used),postReward:postRewardTotal||GUEST_POST_REWARD,postRewardClaimed:postRewardTotal>0,shareRewardClaimed:shareRewardTotal>0,shopRewardClaimed,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,timingReward,epoch};
+  return{limit,remaining:Math.max(0,limit-used),postReward:postRewardTotal||GUEST_POST_REWARD,postRewardClaimed:postRewardTotal>0,shareRewardClaimed:shareRewardTotal>0,shopRewardClaimed,coupangRewardClaimed,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,timingReward,epoch};
  }
  async guestRemaining(id:string){return (await this.guestQuota(id)).remaining;}
  // 2026-11-16 user decision: every AI photo failure goes to Telegram (operations alert queue), user-caused ones included.
