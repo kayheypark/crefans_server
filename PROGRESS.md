@@ -4574,3 +4574,5 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 서버: `GUEST_COUPANG_REWARD=1`, `grantGuestCoupangReward`(auth_rate_buckets 일 단위 키), `POST /guest/ai-photo/coupang-click`, 감사 `guest.coupang_link_reward`, 세션 `coupangRewardClaimed/coupangReward`, 잔액 합산.
 - 검증: `tests/platform-guest.test.cjs` 새 테스트 통과(변경 전 코드에서 실패). 같은 파일 의상 링크 테스트와 `platform-openapi` 7건 실패는 변경 전 origin/dev에서도 동일(기존 실패).
 - 위험: 쿠팡은 '플로팅 배너'도 금지한 것으로 보도됨. 링크 자체는 고정 버튼이 아닌 안내 창 안에 있으나 보상형 클릭 유도 위험은 사용자가 감수(11-22 결정과 같은 계열). 약관·처리방침의 보상 문구는 손대지 않음.
+- 2026-12-11 운영 배포(사용자 "운영배포해"): 쿠팡 +1 보상 서버 ba7a7e5만 prod cherry-pick(7577634) → api coupang-guide-1211 exit 0, 운영 /guest/session coupangReward=1 확인. 프론트 5커밋 cherry-pick → front coupang-guide-1211 exit 0, 운영 /service/try 번들에 새 문구 1건 확인. prod→dev 병합 트리 동일.
+- 2026-12-11 쿠팡 클릭 텔레그램 알림(사용자 요청, 분류 구분): `POST /telemetry/coupang {where:guide|result|banner}` → `coupang.clicked`(분류: +1 안내 쿠팡 버튼 / 사진 결과 하단 쿠팡 의상 링크 / 쿠팡 다이나믹 배너), 접속 IP 포함, 하루 200건 후 `coupang.cap` 1회(IP 없음), 봇 제외. `src/platform/coupang-alert.ts`, 허용 키 '분류'·'오늘 쿠팡 클릭'. 검증: `tests/coupang-alert.test.cjs` 3/3(변경 전 모듈 없음으로 실패). `platform-share` 2번 실패는 변경 전에도 동일. 개발만, 운영 미배포.

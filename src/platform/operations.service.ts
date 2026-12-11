@@ -25,9 +25,9 @@ const labels:Record<string,string>={'creator.partner_requested':'파트너 계�
  'media.watermark_failed':'워터마크 변환 실패 건 남아 있음','media.watermark_stuck':'워터마크 변환 멈춤','media.watermark_skipped':'워터마크 건너뜀(핸들 형식 확인 필요)','media.transcode_stuck':'아이폰 영상 변환 30분 넘게 대기','media.transcode_failed':'아이폰 영상 변환 실패(최근 1시간)',
  'audit.retention_lagging':'요청 감사 로그 보관기한 파기 지연','alerts.backlog':'운영 알림 15분 넘게 미전송','worker.stalled':'배치 15분 넘게 멈춤 — 프로세스 재시작',
  'admin.inquiry_replied':'운영자 문의 답변','admin.report_resolved':'운영자 신고 처리','admin.document_saved':'운영자 공지·FAQ 저장','operations.daily_digest':'운영 일일 요약',
- 'funnel.landing_view':'랜딩 방문','share.clicked':'공유 버튼','share.cap':'오늘 공유 알림 상한 도달(200건) — 오늘 남은 공유는 알림 안 보냄','funnel.landing_test':'랜딩 방문','funnel.landing_cap':'오늘 랜딩 알림 상한 도달 — 오늘 남은 방문은 집계만 하고 알림 안 보냄',
+ 'funnel.landing_view':'랜딩 방문','share.clicked':'공유 버튼','coupang.clicked':'쿠팡 클릭','coupang.cap':'오늘 쿠팡 클릭 알림 상한 도달(200건) — 오늘 남은 클릭은 알림 안 보냄','share.cap':'오늘 공유 알림 상한 도달(200건) — 오늘 남은 공유는 알림 안 보냄','funnel.landing_test':'랜딩 방문','funnel.landing_cap':'오늘 랜딩 알림 상한 도달 — 오늘 남은 방문은 집계만 하고 알림 안 보냄',
 };
-const allowed=new Set(['mediaId','storageErrorCode','httpStatus','limit','calls','estimatedUsd','thresholdUsd','ip','stage','provider','actor','count','blockedUntil','rule','action','status','method','route','errorType','errorCode','job','runs','failedRuns','processed','durationMs','used','mode','style','kinds','presets','costumeIds','references','failures','activity','fingerprint','release','사용률','여유','전체','기준','검사시각','방문 시각(KST)','마감 시간대(KST)','랜딩','유입','기기','오늘 랜딩 방문','사유','시각(KST)','위치','방식','결과','게시물','오늘 공유','태그 추가','태그 해제','현재 태그']);
+const allowed=new Set(['mediaId','storageErrorCode','httpStatus','limit','calls','estimatedUsd','thresholdUsd','ip','stage','provider','actor','count','blockedUntil','rule','action','status','method','route','errorType','errorCode','job','runs','failedRuns','processed','durationMs','used','mode','style','kinds','presets','costumeIds','references','failures','activity','fingerprint','release','사용률','여유','전체','기준','검사시각','방문 시각(KST)','마감 시간대(KST)','랜딩','유입','기기','오늘 랜딩 방문','사유','시각(KST)','위치','방식','결과','게시물','오늘 공유','오늘 쿠팡 클릭','분류','태그 추가','태그 해제','현재 태그']);
 function metadata(data:Record<string,unknown>){
  const result:Record<string,any>={};
  for(const [key,value] of Object.entries(data)){
@@ -44,13 +44,13 @@ function metadata(data:Record<string,unknown>){
  * Operators find the raw value through 기록 ID in the console log. */
 // 2026-11-18 user decision: bank transfer alerts (bank_transfer.*) do not carry the buyer's IP either; the console log keeps it.
 // 2026-11-18 랜딩 방문 알림 상한 알림은 IP 없음. 방문 알림 자체는 같은 날 사용자 지시로 접속 IP 포함(아래 LANDING_TYPES).
-const NO_IP_TYPES=new Set(['ai-photo.low_success_changed','share.cap','ai-photo.provider_cap','ai-photo.cost_warning','ai-photo.cost_critical','funnel.landing_cap']),noIp=(type:string)=>NO_IP_TYPES.has(type)||type.startsWith('bank_transfer.');
+const NO_IP_TYPES=new Set(['ai-photo.low_success_changed','share.cap','coupang.cap','ai-photo.provider_cap','ai-photo.cost_warning','ai-photo.cost_critical','funnel.landing_cap']),noIp=(type:string)=>NO_IP_TYPES.has(type)||type.startsWith('bank_transfer.');
 // 2026-11-18 user decision: landing alerts show only the trusted client IP, marked (집) when it is in OWNER_HOME_IPS (comma-separated).
 // 2026-11-18 user decision ("이미지 생성 실패 모두 아이피를 텔레그램으로"): every ai-photo.failed shows the client IP the same way
 // (privacy policy 9조: 운영 오류 알림에 접속 IP 포함). Cost alerts still carry none.
 // 2026-11-21 user request: ai-photo.succeeded shows the client IP the same way as failures.
 // 2026-11-19: 공유 버튼 알림도 랜딩 알림처럼 접속 IP만 표시한다(같은 방문자를 랜딩 알림과 맞춰 보기 위해).
-const CLIENT_IP_TYPES=new Set(['member.login','member.logout','funnel.landing_view','funnel.landing_test','ai-photo.failed','ai-photo.succeeded','share.clicked']);
+const CLIENT_IP_TYPES=new Set(['member.login','member.logout','funnel.landing_view','funnel.landing_test','ai-photo.failed','ai-photo.succeeded','share.clicked','coupang.clicked']);
 // 2026-11-23 user decision (랜딩 감시 + 긴급 알림 우선): these go out before any older routine alert (landing, share, AI success...).
 // Payment, worker, disk, AI provider cap/cost, security and the outbox backlog itself. Within each group the oldest goes first.
 export const URGENT_ALERT_TYPES=['payment.stuck','refund.stuck','beans.charge_stuck','payment.reconciliation_required','beans.charge_disputed','beans.ledger_mismatch','ai_subscription.charge_uncertain','worker.stale','worker.stalled','worker.error','process.error','disk.warning','disk.critical','ai-photo.provider_cap','ai-photo.cost_critical','security.injection_detected','security.ip_blocked','alerts.backlog'];
