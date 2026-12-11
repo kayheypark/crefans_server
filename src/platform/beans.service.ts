@@ -207,7 +207,7 @@ if(!await this.service.access(post,member,tx))reject(403,'POST_ACCESS_REQUIRED',
   const used=await this.promotionUsedToday(tx);
   if(used+q>PROMOTION_DAILY_LIMIT)reject(409,'PROMOTION_DAILY_LIMIT',`오늘 남은 프로모션콩 지급 한도는 ${Math.max(0,PROMOTION_DAILY_LIMIT-used).toLocaleString('ko-KR')}콩입니다(하루 ${PROMOTION_DAILY_LIMIT.toLocaleString('ko-KR')}콩).`);
   const g=await tx.beanPromotion.create({data:{request_key:key,member_id:member,quantity:q,reason,actor_id:admin.user_sub}});await this.move(tx,`promotion:${g.id}`,'promotion',admin.user_sub,reason,g.id,[{member:'company',bucket:'stock',delta:-q},{member,bucket:'promotion',delta:q}]);await tx.beanLot.create({data:{member_id:member,bucket:'promotion',grant_id:g.id,available:q,release_at:new Date(),expires_at:validUntil(new Date())}});await refreshMemberBalance(tx,member,['beans']);await tx.memberNotification.create({data:{
-   member_id:member,type:'bean-promotion',text:`운영자가 프로모션콩 ${q.toLocaleString('ko-KR')}개를 지급했어요.`,path:'/beans'
+   member_id:member,type:'bean-promotion',text:`운영자가 프로모션콩 ${q.toLocaleString('ko-KR')}개를 보냈어요.${input.showReasonToMember===true?'\n지급 사유: '+reason:''}`,path:'/beans'
   }});
   await this.event(tx,'beans.promotion',g.id,member);return g;});}
  // Both earned types remain separate lots. Promotional grants are company funded, never PG receipts.

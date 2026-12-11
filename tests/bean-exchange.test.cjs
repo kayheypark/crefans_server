@@ -17,11 +17,13 @@ after(async()=>{try{
  await db.memberPhone.deleteMany({where:{member_id:{in:ids}}});await db.member.deleteMany({where:{id:{in:ids}}});
 }finally{await db.$disconnect();await release?.();}});
 test('event beans → Naver Pay points: repeatable within balance, reject returns beans, coupon shown only after fulfilment',async()=>{
- const grant={memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'};
+ const reason='가'.repeat(499)+'끝';
+ const grant={memberId:fan,quantity:20,requestId:randomUUID(),reason,showReasonToMember:true};
  await beans.grant(admin,grant);
  await beans.grant(admin,grant);
- assert.deepEqual(await db.memberNotification.findMany({where:{member_id:fan,type:'bean-promotion'},select:{text:true,path:true,read_at:true}}),[{text:'운영자가 프로모션콩 20개를 지급했어요.',path:'/beans',read_at:null}]);
+ assert.deepEqual(await db.memberNotification.findMany({where:{member_id:fan,type:'bean-promotion'},select:{text:true,path:true,read_at:true}}),[{text:`운영자가 프로모션콩 20개를 보냈어요.\n지급 사유: ${reason}`,path:'/beans',read_at:null}]);
  await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
+ assert.equal((await db.memberNotification.findFirstOrThrow({where:{member_id:poor,type:'bean-promotion'}})).text,'운영자가 프로모션콩 12개를 보냈어요.');
  assert.equal((await beans.exchangeStatus(fan)).promotionBeans,20);
  await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('IDENTITY_REQUIRED'));
  for(const id of ids)await db.member.update({where:{id},data:{identity_hash:id.replace(/-/g,'').repeat(2)}});
