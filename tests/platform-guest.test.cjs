@@ -79,6 +79,25 @@ test('AI result share grants one credit at the first share of the guest\'s own r
  assert.equal(typeof guestsService.shareVisit,'undefined','visits no longer pay');
 });
 
+// 2026-12-11 user decision: the +1 floating guide's Coupang link pays one credit once a day, separate from the 3-credit costume link.
+test('+1 guide Coupang link grants one credit once a day and stacks with the costume link reward',async()=>{
+ const owner=await startGuest();
+ const realNow=Date.now,day=Math.floor(realNow()/86400000);
+ try{
+  Date.now=()=>day*86400000+3600000;
+  let s=await guestsService.status(owner.req,id=>photos.guestQuota(id));assert.equal(s.coupangRewardClaimed,false);assert.equal(s.coupangReward,1);
+  const twice=await Promise.all([guestsService.coupangClick(owner.req),guestsService.coupangClick(owner.req)]);
+  assert.equal(twice.filter(r=>r.granted).length,1,'concurrent clicks pay once');
+  let q=await photos.guestQuota(owner.id);assert.equal(q.remaining,4);assert.equal(q.coupangRewardClaimed,true);assert.equal(q.shopRewardClaimed,false,'separate from the costume link');
+  assert.deepEqual(await guestsService.shopClick(owner.req),{granted:true});assert.equal((await photos.guestQuota(owner.id)).remaining,7,'stacks with the costume link');
+  assert.equal(await db.platformAuditLog.count({where:{entity_id:owner.id,action:'guest.coupang_link_reward'}}),1);
+  Date.now=()=>(day+1)*86400000+60000;
+  q=await photos.guestQuota(owner.id);assert.equal(q.coupangRewardClaimed,false);assert.equal(q.remaining,3);
+  assert.deepEqual(await guestsService.coupangClick(owner.req),{granted:true},'again the next day');
+ }finally{Date.now=realNow;}
+ await assert.rejects(guestsService.coupangClick({headers:{},cookies:{}}),e=>e.getStatus?.()>=400);
+});
+
 // 2026-11-22 user decision: opening the Coupang costume link pays three credits once per browser a day, independent of the share reward.
 test('Coupang costume link click grants three credits once a day; it stacks with the share reward and resets at 09:00 KST',async()=>{
  const owner=await startGuest(),result=await upload(owner.id,{aiGenerated:true});

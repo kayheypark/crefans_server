@@ -7,7 +7,7 @@ import {createHash,createHmac} from 'node:crypto';
 // - Legacy guest posts show in the whole feed for 24 hours, then nobody but the same browser can open them.
 // - Signing in (or signing up) on the same browser moves the guest posts and photos to that account.
 // - AI credits: three per visitor plus a one-time publishing reward. Network and service caps count requests.
-export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=1,GUEST_SHARE_REWARD=1,GUEST_SHOP_REWARD=3,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
+export const GUEST_COOKIE='cf_guest',GUEST_PREFIX='guest:',GUEST_POST_HOURS=24,GUEST_AI_LIMIT=3,GUEST_POST_REWARD=1,GUEST_SHARE_REWARD=1,GUEST_SHOP_REWARD=3,GUEST_COUPANG_REWARD=1,GUEST_IP_DAILY=10,GUEST_DAILY_TOTAL=200;
 // 2026-12-08 user decision: guest generations are also paced per hour (KST o'clock windows) so a burst cannot use up the
 // day: all guests share an operator-set hourly cap (default 20) and one network may make 5 an hour.
 export const GUEST_HOURLY_TOTAL=20,GUEST_IP_HOURLY=5,GUEST_HOURLY_KEY='ai_photo_guest_hourly_cap';
@@ -96,6 +96,18 @@ export async function guestShopRewardClaimed(db:any,id:string,now=Date.now()):Pr
 export async function grantGuestShopReward(tx:any,id:string,now=Date.now()):Promise<boolean>{
  const inserted=await tx.$executeRaw`INSERT IGNORE INTO auth_rate_buckets (id,count,expires_at)
    VALUES (${shopRewardId(id,now)},${GUEST_SHOP_REWARD},${nextRefill(now)})`;
+ return inserted===1;
+}
+
+// 2026-12-11 user decision: the +1 floating guide also offers "쿠팡 링크 보고 이용권 1장", once per browser a day,
+// separate from (and stacking with) the 3-credit costume link reward above.
+const coupangRewardId=(id:string,now=Date.now())=>digest('ai-photo:guest-coupang-reward:'+guestRewardDay(now)+':'+id);
+export async function guestCoupangRewardClaimed(db:any,id:string,now=Date.now()):Promise<boolean>{
+ return !!await db.authRateBucket.findUnique({where:{id:coupangRewardId(id,now)},select:{id:true}});
+}
+export async function grantGuestCoupangReward(tx:any,id:string,now=Date.now()):Promise<boolean>{
+ const inserted=await tx.$executeRaw`INSERT IGNORE INTO auth_rate_buckets (id,count,expires_at)
+   VALUES (${coupangRewardId(id,now)},${GUEST_COUPANG_REWARD},${nextRefill(now)})`;
  return inserted===1;
 }
 

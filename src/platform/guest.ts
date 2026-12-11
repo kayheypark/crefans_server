@@ -17,7 +17,7 @@ import {reject} from './http';
 import {requestContext} from './request-context';
 import {LocalMemberService} from '../auth/local/local-member.service';
 
-import {guestBaseCredits,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHOP_REWARD,grantGuestShopReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
+import {guestBaseCredits,GUEST_CONSENT_VERSION,GUEST_COOKIE,GUEST_POST_REWARD,GUEST_REPLAY_CONSENT_VERSION,GUEST_SHOP_REWARD,grantGuestShopReward,GUEST_COUPANG_REWARD,grantGuestCoupangReward,guestCutoff,guestFromRequest,guestIdFromToken,guestIpHash,GUEST_HEART_DAILY_MAX,GUEST_HEART_REWARD} from './guest-policy';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export * from './guest-policy';
 const COOKIE_DAYS=30;
@@ -37,14 +37,14 @@ export class GuestService{
   // 2026-11-19 user decision: part of the single required trial consent (privacy 17항, 2026-11-19.guest-replay.1), always offered.
   return GUEST_REPLAY_CONSENT_VERSION;
  }
- async status(req:any,quota:(id:string)=>Promise<{limit:number;remaining:number;postRewardClaimed:boolean;postReward?:number;shareRewardClaimed:boolean;shopRewardClaimed?:boolean;heartReward?:number;heartRewardMax?:number}>){
+ async status(req:any,quota:(id:string)=>Promise<{limit:number;remaining:number;postRewardClaimed:boolean;postReward?:number;shareRewardClaimed:boolean;shopRewardClaimed?:boolean;coupangRewardClaimed?:boolean;heartReward?:number;heartRewardMax?:number}>){
   const id=guestFromRequest(req);
   const replayConsentVersion=this.replayConsentVersion();
   const base=id?0:await guestBaseCredits(this.service.db);
-  const {limit,remaining,postRewardClaimed,postReward=GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:base,remaining:base,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
+  const {limit,remaining,postRewardClaimed,postReward=GUEST_POST_REWARD,shareRewardClaimed,shopRewardClaimed=false,coupangRewardClaimed=false,heartReward=0}=id?await quota(id):{limit:base,remaining:base,postRewardClaimed:false,shareRewardClaimed:false,heartReward:0};
   // 2026-11-19 user decision: replay unmasking on the trial screens only for a browser that recorded the replay consent (privacy 17항).
   const replayConsented=id?(await this.service.db.platformAuditLog.count({where:{entity_id:id,action:'guest.replay_consented'}}))>0:false;
-  return{active:!!id,...(id?{authorId:id}:{}),consentVersion:GUEST_CONSENT_VERSION,postHours:null,limit,remaining,postRewardClaimed,postReward,shareRewardClaimed,shopRewardClaimed,shopReward:GUEST_SHOP_REWARD,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,heartRewardEach:GUEST_HEART_REWARD,replayConsented,...(replayConsentVersion?{replayConsentVersion}:{})};
+  return{active:!!id,...(id?{authorId:id}:{}),consentVersion:GUEST_CONSENT_VERSION,postHours:null,limit,remaining,postRewardClaimed,postReward,shareRewardClaimed,shopRewardClaimed,shopReward:GUEST_SHOP_REWARD,coupangRewardClaimed,coupangReward:GUEST_COUPANG_REWARD,heartReward,heartRewardMax:GUEST_HEART_DAILY_MAX,heartRewardEach:GUEST_HEART_REWARD,replayConsented,...(replayConsentVersion?{replayConsentVersion}:{})};
  }
  async start(req:any,res:any,input:any){
   if(input?.consent!==true||input?.version!==GUEST_CONSENT_VERSION)reject(400,'GUEST_CONSENT_REQUIRED','체험 안내를 확인하고 동의해 주세요.');
@@ -72,6 +72,16 @@ export class GuestService{
   const granted=await this.service.db.$transaction(async tx=>{
    const done=await grantGuestShopReward(tx,id);
    if(done)await appendAudit(tx,{category:'business',action:'guest.costume_shop_reward',entityId:id,data:{amount:GUEST_SHOP_REWARD}});
+   return done;
+  });
+  return{granted};
+ }
+ // 2026-12-11 user decision: opening the Coupang link from the +1 floating guide pays GUEST_COUPANG_REWARD once a day.
+ async coupangClick(req:any){
+  const id=this.require(req);
+  const granted=await this.service.db.$transaction(async tx=>{
+   const done=await grantGuestCoupangReward(tx,id);
+   if(done)await appendAudit(tx,{category:'business',action:'guest.coupang_link_reward',entityId:id,data:{amount:GUEST_COUPANG_REWARD}});
    return done;
   });
   return{granted};
@@ -121,6 +131,7 @@ export class GuestController{
  @Post('replay-session') replaySession(@Req() req:any,@Body() body:any){return this.guests.replaySession(req,body?.sessionId,body?.distinctId);}
  @Post('ai-photo/share-done') shareDone(@Req() req:any,@Body() body:any){return this.guests.shareDone(req);}
  @Post('ai-photo/shop-click') shopClick(@Req() req:any){return this.guests.shopClick(req);}
+ @Post('ai-photo/coupang-click') coupangClick(@Req() req:any){return this.guests.coupangClick(req);}
  // 2026-11-21: server-verified waiting game for visitors (30 hearts → 0.5 credit, 3 a day per browser and per network).
  @Post('ai-photo/hearts') hearts(@Req() req:any,@Body() body:any){return this.photos.guestHearts(this.guests.require(req),body);}
  // 2026-11-21: a review instead of the game, once a KST day after a first successful photo.

@@ -4568,3 +4568,9 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 수정(`admin-ai-trials.ts` aiTrialMedia): 미디어를 PK로 먼저 읽고, 체험 자신의 사진이면 연결 조회 없음. 회원 사진일 때만 entity_id(인덱스)=회원으로 연결 확인, 연결 시각 이후 사진은 404(기존 규칙 동일).
 - 검증: 새 tests/admin-trial-media.test.cjs 2/2(옛 코드 대조 2건 실패), platform-guest "admin AI trial" e2e 4/4, nest build 0.
 - 남음: 상세(aiTrialDetail)·공식 댓글의 같은 조회는 화면당 1회라 그대로. 운영 미배포.
+
+## 2026-12-11 비회원 +1 안내에 쿠팡 링크 이용권 1장
+- 사용자 결정: 결과를 쿠팡 클릭 뒤에만 보이게 하는 강제 클릭은 하지 않음(쿠팡 파트너스 2025-01 '더보기 배너' 금지 보도 확인). 대신 +1 플로팅 버튼 안내 창에 "쿠팡 링크 보고 이용권 1장" 추가, 결과 화면 의상 링크 3장 보상과 별개(중복 가능), 브라우저당 하루 1번.
+- 서버: `GUEST_COUPANG_REWARD=1`, `grantGuestCoupangReward`(auth_rate_buckets 일 단위 키), `POST /guest/ai-photo/coupang-click`, 감사 `guest.coupang_link_reward`, 세션 `coupangRewardClaimed/coupangReward`, 잔액 합산.
+- 검증: `tests/platform-guest.test.cjs` 새 테스트 통과(변경 전 코드에서 실패). 같은 파일 의상 링크 테스트와 `platform-openapi` 7건 실패는 변경 전 origin/dev에서도 동일(기존 실패).
+- 위험: 쿠팡은 '플로팅 배너'도 금지한 것으로 보도됨. 링크 자체는 고정 버튼이 아닌 안내 창 안에 있으나 보상형 클릭 유도 위험은 사용자가 감수(11-22 결정과 같은 계열). 약관·처리방침의 보상 문구는 손대지 않음.
