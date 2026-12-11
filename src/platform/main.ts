@@ -8,6 +8,7 @@ import {EnvelopeInterceptor,PlatformExceptionFilter,fail} from './http';
 import {installPlatformOpenApi} from './openapi';
 async function bootstrap(){
  const app=await NestFactory.create(PlatformModule,{logger:['error','warn','log'],bodyParser:true,rawBody:true});
+ app.getHttpAdapter().getInstance().disable('x-powered-by');
  const operations=app.get(PlatformOperationsService),security=app.get(PlatformSecurityService);
  app.use((req,res,next)=>{void security.middleware(req,res,next).catch(error=>{void operations.error('http.error',error);res.status(503).json(fail('보안 검증을 완료하지 못했습니다.','SECURITY_UNAVAILABLE'));});});
  operations.installFatalHandlers();operations.startWatchdog();app.enableShutdownHooks();
