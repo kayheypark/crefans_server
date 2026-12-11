@@ -8,12 +8,18 @@ import {digest} from '../auth/local/credentials';
 import {identityChannel,kcpIdentityId,lookupPortOneIdentity} from './inicis-identity';
 import {memberPhoneHash,normalizePhone} from './phone-verification';
 import {reject,text} from './http';
+import {appendAudit} from './audit';
+// 2026-12-11 user request (기존 회원 실명인증, 설정 줄 + 로그인 후 안내 모달): a member who joined before PASS became required
+// (2026-12-03) runs the same PASS check and the result is attached to the signed-in account. Same rules as signup: age 19+,
+// one identity per active account (IDENTITY_IN_USE → the operator reviews), and the account must not already have one.
+export const MEMBER_VERIFY='member-verify';
 /** Provider-neutral PASS adapter boundary. A contracted vendor bridge must implement docs/provider-contracts.md. */
 @Injectable()
 export class IdentityProvider {
  constructor(private config:ConfigService,private service:PlatformService,private encryption:PaymentProvider){}
  async start(purpose:string,member?:string){
-   if(!['signup','withdrawal-pin'].includes(purpose)||purpose==='withdrawal-pin'&&!member)reject(400,'INVALID_PURPOSE','본인인증 목적을 확인해주세요.');
+   if(!['signup','withdrawal-pin',MEMBER_VERIFY].includes(purpose)||purpose!=='signup'&&!member)reject(400,'INVALID_PURPOSE','본인인증 목적을 확인해주세요.');
+   if(purpose===MEMBER_VERIFY&&(await this.service.member(member!)).identity_hash)reject(409,'ALREADY_VERIFIED','이미 본인인증을 마친 계정이에요.');
    const endpoint=this.config.get<string>('PASS_ADAPTER_URL'),secret=this.config.get<string>('PASS_ADAPTER_SECRET');
    const channel=identityChannel(this.config);
    if(!channel&&(!endpoint||!secret))reject(503,'PASS_NOT_CONFIGURED','PASS 본인인증 공급자 설정이 필요합니다.');
@@ -34,7 +40,9 @@ export class IdentityProvider {
  private async finish(attempt:{id:string;purpose:string;member_id:string|null;provider_reference:string|null},body:{adultVerified?:boolean;identity?:string;name?:string;phoneNumber?:string}){
    // The signed bridge result must mean age 19 after the birthday, not the calendar-year youth exemption.
    if(attempt.purpose==='signup'&&body.adultVerified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 가입할 수 있습니다.');
-   const identity=createHmac('sha256',this.config.get('LOCAL_AUTH_SECRET')).update(text(body.identity,1000)).digest('hex');if(attempt.member_id){const member=await this.service.member(attempt.member_id);if(member.identity_hash!==identity)reject(403,'IDENTITY_MISMATCH','계정 소유자의 본인인증이 필요합니다.');}
+   if(attempt.purpose===MEMBER_VERIFY&&body.adultVerified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 이용할 수 있어요. 고객센터로 문의해 주세요.');
+   const identity=createHmac('sha256',this.config.get('LOCAL_AUTH_SECRET')).update(text(body.identity,1000)).digest('hex');if(attempt.member_id&&attempt.purpose!==MEMBER_VERIFY){const member=await this.service.member(attempt.member_id);if(member.identity_hash!==identity)reject(403,'IDENTITY_MISMATCH','계정 소유자의 본인인증이 필요합니다.');}
+   if(attempt.purpose===MEMBER_VERIFY){const other=await this.service.db.member.findUnique({where:{identity_hash:identity},select:{id:true}});if(other&&other.id!==attempt.member_id)reject(409,'IDENTITY_IN_USE','다른 계정에서 이미 본인인증한 정보예요. 고객센터로 문의해 주세요.');}
    let signupPhone:string|null=null;
    if(attempt.purpose==='signup'){
      const kcp=attempt.provider_reference===kcpIdentityId(attempt.id);
@@ -46,7 +54,7 @@ export class IdentityProvider {
        if(await db.memberPhone.findUnique({where:{phone_hash:memberPhoneHash(this.config,signupPhone)},select:{member_id:true}}))reject(409,'PHONE_IN_USE','이미 다른 계정에서 확인한 번호예요.');
      }
    }
-   const proof=randomBytes(32).toString('base64url');await this.service.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM identity_attempts WHERE id=${attempt.id} FOR UPDATE`;const current=await tx.identityAttempt.findUniqueOrThrow({where:{id:attempt.id}});if(current.status==='verified')return;if(current.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인확인 요청이 만료되었습니다.');await tx.identityProof.create({data:{token_hash:digest(proof),provider_reference:current.provider_reference!,identity_hash:identity,verified_name:text(body.name,80),signup_phone_encrypted:signupPhone?this.encryption.encrypt(signupPhone):null,adult_verified:body.adultVerified===true,member_id:attempt.member_id,purpose:attempt.purpose,attempt_id:attempt.id,expires_at:new Date(Date.now()+1800000)}});await tx.identityAttempt.update({where:{id:attempt.id},data:{status:'verified',proof_encrypted:this.encryption.encrypt(proof)}});});return{message:'본인인증 결과를 확인했습니다.'};
+   const proof=randomBytes(32).toString('base64url');await this.service.db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM identity_attempts WHERE id=${attempt.id} FOR UPDATE`;const current=await tx.identityAttempt.findUniqueOrThrow({where:{id:attempt.id}});if(current.status==='verified')return;if(current.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인확인 요청이 만료되었습니다.');await tx.identityProof.create({data:{token_hash:digest(proof),provider_reference:current.provider_reference!,identity_hash:identity,verified_name:text(body.name,80),signup_phone_encrypted:signupPhone?this.encryption.encrypt(signupPhone):null,adult_verified:body.adultVerified===true,member_id:attempt.member_id,purpose:attempt.purpose,attempt_id:attempt.id,expires_at:new Date(Date.now()+1800000)}});await tx.identityAttempt.update({where:{id:attempt.id},data:{status:'verified',proof_encrypted:this.encryption.encrypt(proof)}});if(attempt.purpose===MEMBER_VERIFY&&attempt.member_id){const linked=await tx.member.updateMany({where:{id:attempt.member_id,identity_hash:null},data:{identity_hash:identity}});if(linked.count!==1)reject(409,'ALREADY_VERIFIED','이미 본인인증을 마친 계정이에요.');await appendAudit(tx,{category:'business',action:'member.identity_linked',entityId:attempt.member_id,data:{purpose:MEMBER_VERIFY}});}});return{message:'본인인증 결과를 확인했습니다.'};
  }
  async status(id:string,state:string,complete=false):Promise<{status:string;proof:string|null;message:string;verifiedName?:string;verifiedPhone?:string}>{const attempt=await this.service.db.identityAttempt.findUnique({where:{id}});if(!attempt||attempt.state_hash!==digest(text(state,100))||attempt.expires_at<=new Date())reject(403,'INVALID_ATTEMPT','본인인증 요청을 확인해주세요.');if(complete&&attempt.status==='pending'&&(attempt.provider_reference==='crefans-id-'+attempt.id||attempt.provider_reference===kcpIdentityId(attempt.id))){
     await this.finish(attempt,await lookupPortOneIdentity(this.config,attempt.provider_reference));
