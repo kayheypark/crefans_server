@@ -1,4 +1,4 @@
-// 2026-12-11 user decision: 프로모션콩 13개 = 네이버페이 포인트 1,000원, 1인 1회, 쿠폰번호는 운영자가 콘솔에 수기 입력.
+// 2026-12-11 user decision: 프로모션콩 13개 = 네이버페이 포인트 1,000원, 쿠폰번호는 운영자가 콘솔에 수기 입력.
 export const BEAN_EXCHANGE={quantity:13,pointWon:1000} as const;
 // KST public holidays from the Korean almanac, via https://holidays.hyunbin.page/basic.json.
 // Extend the calendar before accepting exchanges whose delivery falls in a new year.

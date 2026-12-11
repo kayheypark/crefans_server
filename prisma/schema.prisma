@@ -1674,7 +1674,7 @@ model BeanTipAllocation {
  @@index([tip_id])
  @@map("bean_tip_allocations")
 }
-/// 2026-12-11: 이벤트 콩 → 네이버페이 포인트 교환. active_key=member_id while requested/fulfilled (1인 1회), null once rejected.
+/// 2026-12-11: 이벤트 콩 → 네이버페이 포인트 교환. active_key is a legacy marker; new exchanges leave it null.
 model BeanExchange {
  id String @id @default(uuid())
  request_key String @unique

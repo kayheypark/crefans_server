@@ -1,5 +1,5 @@
 require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
-// 2026-12-11 user decision: 프로모션콩 13개 → 네이버페이 포인트 1,000원, 1인 1회, 쿠폰번호 수기 입력. 격리 e2e DB.
+// 2026-12-11 user decision: 프로모션콩 13개 → 네이버페이 포인트 1,000원, 쿠폰번호 수기 입력. 격리 e2e DB.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
 assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
 const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
@@ -16,7 +16,7 @@ after(async()=>{try{
  await db.memberNotification.deleteMany({where:{member_id:{in:ids}}});await db.memberNotice.deleteMany({where:{member_id:{in:ids}}});await db.platformAuditLog.deleteMany({where:{occurred_at:{gte:started},action:{in:['admin.bean_exchange_fulfilled','admin.bean_exchange_rejected']}}});
  await db.memberPhone.deleteMany({where:{member_id:{in:ids}}});await db.member.deleteMany({where:{id:{in:ids}}});
 }finally{await db.$disconnect();await release?.();}});
-test('event beans → Naver Pay points: 13 beans once per member, reject returns beans, coupon shown only after fulfilment',async()=>{
+test('event beans → Naver Pay points: repeatable within balance, reject returns beans, coupon shown only after fulfilment',async()=>{
  await beans.grant(admin,{memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'});await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
  assert.equal((await beans.exchangeStatus(fan)).promotionBeans,20);
  await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('IDENTITY_REQUIRED'));
@@ -27,7 +27,7 @@ test('event beans → Naver Pay points: 13 beans once per member, reject returns
  await assert.rejects(beans.requestExchange(poor,{requestId:randomUUID()}),code('INSUFFICIENT_BEANS'),'12 event beans are not enough');
  const key=randomUUID(),first=await beans.requestExchange(fan,{requestId:key});assert.equal(first.status,'requested');assert.equal(first.couponCode,null);assert.equal(await promo(fan),7);
  assert.equal((await beans.requestExchange(fan,{requestId:key})).id,first.id,'same request is idempotent');
- await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('BEAN_EXCHANGE_USED'),'1인 1회');
+ await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('INSUFFICIENT_BEANS'),'remaining balance is 7');
  await beans.rejectExchange(admin,first.id,{reason:'Synthetic'});assert.equal(await promo(fan),20,'rejected beans go back');
  await assert.rejects(beans.fulfillExchange(admin,first.id,{couponCode:'X'}),code('BEAN_EXCHANGE_DONE'));
  await beans.grant(admin,{memberId:fan,quantity:110,requestId:randomUUID(),reason:'Synthetic exchange'});
@@ -39,9 +39,18 @@ test('event beans → Naver Pay points: 13 beans once per member, reject returns
  // Preserve the fixture's request order while moving both requests beyond the waiting period.
  for(const [row,days] of [[first,15],[again,14]])await db.beanExchange.update({where:{id:row.id},data:{created_at:new Date(Date.now()-days*86400000)}});
  const done=await beans.fulfillExchange(admin,again.id,{couponCode:'SYNTH-COUPON-0001'});assert.equal(done.couponCode,'SYNTH-COUPON-0001');
- const mine=await beans.exchangeStatus(fan);assert.equal(mine.used,true);assert.equal(mine.exchanges[0].couponCode,'SYNTH-COUPON-0001');assert.equal(mine.exchanges[1].status,'rejected');
+ const mine=await beans.exchangeStatus(fan);assert.equal(mine.used,false);assert.equal(mine.exchanges[0].couponCode,'SYNTH-COUPON-0001');assert.equal(mine.exchanges[1].status,'rejected');
  assert.equal((await beans.adminExchanges(admin,'fulfilled')).items.filter(i=>i.memberId===fan).length,1);
  assert.equal(await db.memberNotification.count({where:{member_id:fan}}),2,'reject and fulfil each notify the member');
+ // A pending or fulfilled row created under the previous cap must not prevent another exchange.
+ await db.beanExchange.update({where:{id:again.id},data:{active_key:fan}});
+ await beans.grant(admin,{memberId:fan,quantity:39,requestId:randomUUID(),reason:'Synthetic repeat'});
+ const retryKey=randomUUID();
+ const [a,b]=await Promise.all([1,2].map(()=>beans.requestExchange(fan,{requestId:retryKey})));
+ assert.equal(a.id,b.id);assert.equal(await promo(fan),26);
+ const next=await beans.requestExchange(fan,{requestId:randomUUID(),pointWon:2000});
+ assert.notEqual(next.id,a.id);assert.equal(await promo(fan),0);
+ await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('INSUFFICIENT_BEANS'));
  const ledger=await beans.reconcileLedger(),mineAccounts=(await db.beanAccount.findMany({where:{wallet:{owner_key:{in:ids.map(id=>'member:'+id)}}}})).map(a=>a.id),mineMoves=(await db.beanMovement.findMany({where:{reference_id:{in:[first.id,again.id]}}})).map(m=>m.id);
  assert.equal(mineMoves.length,3,'request, reject, request');assert.deepEqual(ledger.lots.filter(id=>mineAccounts.includes(id)),[],'member lots match accounts');assert.deepEqual(ledger.accounts.filter(id=>mineAccounts.includes(id)),[]);assert.deepEqual(ledger.movements.filter(id=>mineMoves.includes(id)),[],'each movement nets to zero');
 });

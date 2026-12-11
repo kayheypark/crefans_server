@@ -19,7 +19,7 @@ export class BeansController {
  @Get('events/promotion-beans') promotionEvent(@Req() r:any){return this.beans.promotionEvent(r.user.sub);}
  @Post('events/promotion-beans/claim') claimPromotionEvent(@Req() r:any,@Body() b:any){return this.beans.claimPromotionEvent(r.user.sub,b);}
  @Get('beans/wallet') wallet(@Req() r:any,@Query() query:any){return this.beans.wallet(r.user.sub,query.page,query);}
- // 2026-12-11: 프로모션콩 → 네이버페이 포인트 교환(1인 1회).
+ // 2026-12-11: 프로모션콩 → 네이버페이 포인트 교환.
  @Get('beans/exchange') exchange(@Req() r:any){return this.beans.exchangeStatus(r.user.sub);}
  @Post('beans/exchange') requestExchange(@Req() r:any,@Body() b:any){return this.beans.requestExchange(r.user.sub,b);}
  @Post('beans/charges') create(@Req() r:any,@Body() b:any){return this.beans.createCharge(r.user.sub,b);}
