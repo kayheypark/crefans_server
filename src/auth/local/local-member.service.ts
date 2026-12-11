@@ -100,8 +100,9 @@ export class LocalMemberService implements OnModuleInit {
     return { accessToken: `la.${randomBytes(32).toString("base64url")}`, refreshToken: `lr.${randomBytes(32).toString("base64url")}` };
   }
   private idToken(member: Member) {
-    return new JwtService().sign({ sub: member.id, email: member.email, email_verified: member.email_verified,
-      name: member.name, nickname: member.nickname, preferred_username: member.preferred_username,
+    // Readable by page scripts, so it carries no email or real name.
+    return new JwtService().sign({ sub: member.id, email_verified: member.email_verified,
+      nickname: member.nickname, preferred_username: member.preferred_username,
       "cognito:username": member.cognito_username || member.id, token_use: "id",
     }, { secret: this.secret, algorithm: "HS256", issuer: "crefans-local", audience: "crefans-web", expiresIn: "1h" });
   }

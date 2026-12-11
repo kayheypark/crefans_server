@@ -68,6 +68,8 @@ test('signup, email confirmation, guards, token rotation, global logout', async 
   const info = await facade.getUserInfo(tokens.accessToken);
   assert.equal(info.attributes.sub, signup.userSub);
   assert.equal(JSON.parse(Buffer.from(tokens.idToken.split('.')[1], 'base64url')).sub, signup.userSub);
+  const idClaims = JSON.parse(Buffer.from(tokens.idToken.split('.')[1], 'base64url'));
+  assert.equal('email' in idClaims || 'name' in idClaims, false, 'id_token is script-readable and must not carry email or name');
   await assert.rejects(() => local.validateToken(tokens.idToken));
   const request = { cookies: { access_token: tokens.accessToken }, headers: {} };
   const context = { switchToHttp: () => ({ getRequest: () => request }) };
