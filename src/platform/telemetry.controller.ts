@@ -5,6 +5,7 @@ import {PlatformOptionalAuthGuard} from './platform-auth.guard';
 import {reportClientError} from './client-errors';
 import {reportFunnelStep} from './funnel-stats';
 import {reportShare} from './share-alert';
+import {reportCoupangClick} from './coupang-alert';
 import {PlatformOperationsService} from './operations.service';
 @Controller('telemetry') @UseGuards(PlatformOptionalAuthGuard)
 export class PlatformTelemetryController{
@@ -15,4 +16,6 @@ export class PlatformTelemetryController{
  @Post('funnel') funnel(@Body() body:any,@Req() req:any,@Headers('user-agent') userAgent?:string){return reportFunnelStep(this.db,body,{operations:this.operations,userAgent,member:!!req.user});}
  // 2026-11-19: every share button press → immediate 공유 Telegram alert (allow-listed labels only).
  @Post('share') share(@Body() body:any,@Headers('user-agent') userAgent?:string){return reportShare(this.db,this.operations,body,userAgent);}
+ // 2026-12-11: Coupang clicks (+1 guide button, result costume link, dynamic banner) alert Telegram at once.
+ @Post('coupang') coupang(@Body() body:any,@Headers('user-agent') userAgent?:string){return reportCoupangClick(this.db,this.operations,body,userAgent);}
 }
