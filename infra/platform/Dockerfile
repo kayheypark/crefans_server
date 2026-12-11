@@ -7,6 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
 COPY package*.json ./
 RUN npm ci
 COPY prisma ./prisma
+# Prisma 7: DB 주소·마이그레이션 경로는 prisma.config.ts 에서 읽는다(migrate deploy 에 필요).
+COPY prisma.config.ts ./
 RUN npx prisma generate
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
