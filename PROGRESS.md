@@ -1,3 +1,8 @@
+## 2026-12-11 보안점검 조치 운영 배포 (사용자 "배포해", "다 승인")
+- crefans-api:security-1211 운영 교체 완료(16:20~16:21). 교체 후 검사 통과, 보고서 /Users/ethan/repository/outputs/security-check-2026-12-11-crefans/README.md 7장.
+- devbox docker 공간 부족으로 1차 중단 → 사용자 승인 후 미사용 이미지 6개(playwright v1.65.1, caddy 2.11.7, node 20, hello-world, crefans-admin:deleted-post-view-1210, crefans-front:security-1211) 삭제·빌드 캐시 정리 후 재배포.
+- 같은 날 운영 Caddyfile 재시도·보안 헤더·CSP Report-Only, Caddy 2.11.9 교체(백업 devbox ~/crefans-recovery/2026-12-11/).
+
 ## 2026-12-09 익명 채팅 운영 보완: 기본 꺼짐·신고·차단·운영자 삭제 (개발 반영·운영 미배포)
 - 결정(2026-12-09 사용자 "네, 만들어"): 운영 출시 전 보완 4가지 — ① 익명 채팅 기본 꺼짐(설정 행 없는 크리에이터는 enabled/active false, 기존 설정 행은 그대로) ② 누구나 메시지 신고(기존 user_reports, target_type CHAT_MESSAGE, 익명 신고자는 `chat-alias:<별칭 id>`, 대기 중 중복 무시, IP 해시 시간당 10건) ③ 크리에이터가 익명 작성자(방별 별칭) 차단·해제(`creator_chat_aliases.blocked_at`) ④ 관리자 신고 처리 시 메시지 삭제, 콘텐츠 화면 '익명 채팅' 조회·삭제(사유 필수, moderation_actions `chat.removed`·감사 로그).
 - 한계: 차단은 쿠키 별칭 기준이라 쿠키를 지우면 새 별칭으로 우회 가능. 메시지에 IP·회원 ID는 저장하지 않음. 약관(삭제·임시조치 절차)·처리방침(채팅 쿠키 식별자) 반영 여부는 사용자 확인 사항(직접 수정하지 않음). 운영 미배포.
