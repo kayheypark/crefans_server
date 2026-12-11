@@ -4,6 +4,14 @@
 - 배포 도구(.local, 맥·devbox 동일, 백업 bin/api.sh.bak-fullbuild-20261211): Dockerfile Node 버전·package-lock 이 운영 기준 이미지와 다르면 덮어쓰기 대신 전체 Dockerfile 빌드. 전체 빌드는 .d.ts 제외 manifest 대조 + node_modules 를 작업 폴더 npm ci 결과와 파일별 sha256 대조 + `dpkg -V`. 음성 대조: 손상 이미지에서 두 검사 모두 실패 확인. disk_preflight 12→8. 운영 api 이미지는 덮어쓰기 층이 쌓여 22.6GB(전체 빌드 시 약 2.2GB).
 - 운영 미배포 이유: devbox 빌드 중 데이터 손상 반복 — apt·bash·prisma·nest build 세그폴트, git 팩 CRC(디스크상 팩은 정상), npm tar 체크섬 오류, 완성 이미지 비트 반전 2건(typescript _tsc.js offset 5286829 0x20→0x22, libx265.so.199 dpkg md5 불일치). 사용자는 "메모리 문제없음"이라 했으나 원본 대조로 실증. 손상 이미지는 삭제, 운영 변경 없음. 증거: 보고서 outputs/security-check-2026-12-11-crefans/README.md 8장, 공유 노트 devbox-instability-1211.md.
 - 다음: devbox 메모리 점검(11-21 처럼 모듈별) 또는 다른 빌드 장소 결정 후 `devbox-release.sh api <tag>`(검증 통과 시에만 교체).
+## 2026-12-11 보안점검 조치 5·6번 (사용자 "모두 일괄 진행", 개발 반영·운영 미배포)
+- 보고서: /Users/ethan/repository/outputs/security-check-2026-12-11-crefans/README.md
+- 커밋 1f03a57: id_token(스크립트로 읽히는 쿠키)에서 email·name 제거(sub·email_verified·nickname·preferred_username만). HttpOnly 전환은 화면 useAuthSession·middleware가 쿠키를 읽어서 보류. 화면 /service 는 bootstrap API를 쓰므로 영향 없음, 옛 경로는 모두 307 이동 확인.
+- main.ts 에서 Express x-powered-by 끔.
+- 검증: tests/local-members.test.cjs 12/12 통과(로컬 crefans_auth_test DB), 변경 전 코드로 돌리면 추가한 검사 1건 실패(대조). dev 로그인 후 id_token 항목 이름: aud, cognito:username, email_verified, exp, iat, iss, nickname, preferred_username, sub, token_use. dev api 컨테이너 직접 요청에 X-Powered-By 없음.
+- 미조치: api 이미지는 운영 이미지 위에 덮어쓰는 방식이라 Node 22.24.0 으로 올리려면 전체 Dockerfile 빌드 절차 결정 필요. NestJS 11·Prisma 7·MySQL 8.4 는 별도 계획.
+- 운영 반영은 사용자 "배포" 승인 후.
+
 ## 2026-12-11 보안점검 조치 운영 배포 (사용자 "배포해", "다 승인")
 - crefans-api:security-1211 운영 교체 완료(16:20~16:21). 교체 후 검사 통과, 보고서 /Users/ethan/repository/outputs/security-check-2026-12-11-crefans/README.md 7장.
 - devbox docker 공간 부족으로 1차 중단 → 사용자 승인 후 미사용 이미지 6개(playwright v1.65.1, caddy 2.11.7, node 20, hello-world, crefans-admin:deleted-post-view-1210, crefans-front:security-1211) 삭제·빌드 캐시 정리 후 재배포.
