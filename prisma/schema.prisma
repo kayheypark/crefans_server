@@ -1674,6 +1674,26 @@ model BeanTipAllocation {
  @@index([tip_id])
  @@map("bean_tip_allocations")
 }
+/// 2026-12-11: 이벤트 콩 → 네이버페이 포인트 교환. active_key=member_id while requested/fulfilled (1인 1회), null once rejected.
+model BeanExchange {
+ id String @id @default(uuid())
+ request_key String @unique
+ member_id String
+ active_key String? @unique
+ quantity Int
+ point_won Int
+ status String @default("requested") @db.VarChar(20)
+ allocations Json
+ coupon_code String? @db.VarChar(200)
+ reject_reason String? @db.VarChar(500)
+ admin_id String?
+ created_at DateTime @default(now())
+ fulfilled_at DateTime?
+ rejected_at DateTime?
+ @@index([member_id,created_at])
+ @@index([status,created_at])
+ @@map("bean_exchanges")
+}
 model BeanPromotion {
  id String @id @default(uuid())
  request_key String @unique

@@ -1,0 +1,36 @@
+require('reflect-metadata');require('dotenv').config({path:'.local/platform.env',override:true});
+// 2026-12-11 user decision: 이벤트 콩 13콩 → 네이버페이 포인트 1,000원, 1인 1회, 쿠폰번호 수기 입력. 격리 e2e DB.
+const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('crypto'),{ConfigService}=require('@nestjs/config');
+assert.equal(process.env.CREFANS_E2E,'true');const source=process.env.DATABASE_URL;assert.match(source,/@127\.0\.0\.1:3307\/crefans_platform_dev$/);const url=new URL(source);url.pathname='/crefans_platform_e2e';process.env.DATABASE_URL=url.toString();
+const {BeansService}=require('../dist/src/platform/beans.service'),{PlatformService}=require('../dist/src/platform/service'),{PlatformFinanceService}=require('../dist/src/platform/finance.service');
+const db=require('../dist/src/prisma/create-client').createPrismaClient(),ids=[randomUUID(),randomUUID()],[fan,poor]=ids,adminId=randomUUID(),admin={id:adminId,is_active:true,role:'SUPER_ADMIN',user_sub:adminId},started=new Date();let release;
+const config=new ConfigService({BEAN_LEDGER_ENABLED:'true',BEAN_LIVE_PAYMENTS_APPROVED:'true',BETA_MODE:'false'}),provider={configForClient:()=>({clientKey:'live_ck_synthetic'}),lookup:async()=>null},service=new PlatformService(db,undefined,config),finance=new PlatformFinanceService(service,provider,config,{}),beans=new BeansService(service,finance,provider,{},config),code=c=>e=>e.getResponse?.().code===c;
+const promo=m=>db.beanLot.aggregate({_sum:{available:true},where:{member_id:m,bucket:'promotion'}}).then(r=>r._sum.available??0);
+before(async()=>{release=await require('./e2e-db-lock.cjs').lockE2EDatabase(source);const r=require('child_process').spawnSync(process.execPath,[require.resolve('prisma/build/index.js'),'migrate','deploy'],{env:process.env,encoding:'utf8'});assert.equal(r.status,0,r.stdout+r.stderr);for(const id of ids)await db.member.create({data:{id,email:id+'@example.invalid',name:'Synthetic',nickname:'Synthetic',preferred_username:id,email_verified:true}});});
+after(async()=>{try{
+ const wallets=await db.beanWallet.findMany({where:{owner_key:{in:ids.map(id=>'member:'+id)}}}),accounts=await db.beanAccount.findMany({where:{wallet_id:{in:wallets.map(w=>w.id)}}});
+ const movements=[...new Set((await db.beanEntry.findMany({where:{account_id:{in:accounts.map(a=>a.id)}}})).map(e=>e.movement_id))];
+ const companyEntries=await db.beanEntry.findMany({where:{movement_id:{in:movements},account_id:{notIn:accounts.map(a=>a.id)}}});
+ await db.$transaction(async tx=>{for(const e of companyEntries)await tx.beanAccount.update({where:{id:e.account_id},data:{balance:{decrement:e.delta}}});await tx.beanEntry.deleteMany({where:{movement_id:{in:movements}}});await tx.beanMovement.deleteMany({where:{id:{in:movements}}});});
+ await db.beanExchange.deleteMany({where:{member_id:{in:ids}}});await db.beanLot.deleteMany({where:{member_id:{in:ids}}});await db.beanPromotion.deleteMany({where:{member_id:{in:ids}}});await db.beanAccount.deleteMany({where:{wallet_id:{in:wallets.map(w=>w.id)}}});await db.beanWallet.deleteMany({where:{id:{in:wallets.map(w=>w.id)}}});
+ await db.memberNotification.deleteMany({where:{member_id:{in:ids}}});await db.memberNotice.deleteMany({where:{member_id:{in:ids}}});await db.platformAuditLog.deleteMany({where:{occurred_at:{gte:started},action:{in:['admin.bean_exchange_fulfilled','admin.bean_exchange_rejected']}}});
+ await db.member.deleteMany({where:{id:{in:ids}}});
+}finally{await db.$disconnect();await release?.();}});
+test('event beans → Naver Pay points: 13 beans once per member, reject returns beans, coupon shown only after fulfilment',async()=>{
+ await beans.grant(admin,{memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'});await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
+ assert.equal((await beans.exchangeStatus(fan)).promotionBeans,20);
+ await assert.rejects(beans.requestExchange(poor,{requestId:randomUUID()}),code('INSUFFICIENT_BEANS'),'12 event beans are not enough');
+ const key=randomUUID(),first=await beans.requestExchange(fan,{requestId:key});assert.equal(first.status,'requested');assert.equal(first.couponCode,null);assert.equal(await promo(fan),7);
+ assert.equal((await beans.requestExchange(fan,{requestId:key})).id,first.id,'same request is idempotent');
+ await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('BEAN_EXCHANGE_USED'),'1인 1회');
+ await beans.rejectExchange(admin,first.id,{reason:'Synthetic'});assert.equal(await promo(fan),20,'rejected beans go back');
+ await assert.rejects(beans.fulfillExchange(admin,first.id,{couponCode:'X'}),code('BEAN_EXCHANGE_DONE'));
+ const again=await beans.requestExchange(fan,{requestId:randomUUID()});
+ await assert.rejects(beans.fulfillExchange({...admin,role:'ADMIN',permissions:{beans:{view:true}}},again.id,{couponCode:'X'}),code('ADMIN_PERMISSION_REQUIRED'));
+ const done=await beans.fulfillExchange(admin,again.id,{couponCode:'SYNTH-COUPON-0001'});assert.equal(done.couponCode,'SYNTH-COUPON-0001');
+ const mine=await beans.exchangeStatus(fan);assert.equal(mine.used,true);assert.equal(mine.exchanges[0].couponCode,'SYNTH-COUPON-0001');assert.equal(mine.exchanges[1].status,'rejected');
+ assert.equal((await beans.adminExchanges(admin,'fulfilled')).items.filter(i=>i.memberId===fan).length,1);
+ assert.equal(await db.memberNotification.count({where:{member_id:fan}}),2,'reject and fulfil each notify the member');
+ const ledger=await beans.reconcileLedger(),mineAccounts=(await db.beanAccount.findMany({where:{wallet:{owner_key:{in:ids.map(id=>'member:'+id)}}}})).map(a=>a.id),mineMoves=(await db.beanMovement.findMany({where:{reference_id:{in:[first.id,again.id]}}})).map(m=>m.id);
+ assert.equal(mineMoves.length,3,'request, reject, request');assert.deepEqual(ledger.lots.filter(id=>mineAccounts.includes(id)),[],'member lots match accounts');assert.deepEqual(ledger.accounts.filter(id=>mineAccounts.includes(id)),[]);assert.deepEqual(ledger.movements.filter(id=>mineMoves.includes(id)),[],'each movement nets to zero');
+});

@@ -19,6 +19,9 @@ export class BeansController {
  @Get('events/promotion-beans') promotionEvent(@Req() r:any){return this.beans.promotionEvent(r.user.sub);}
  @Post('events/promotion-beans/claim') claimPromotionEvent(@Req() r:any,@Body() b:any){return this.beans.claimPromotionEvent(r.user.sub,b);}
  @Get('beans/wallet') wallet(@Req() r:any,@Query() query:any){return this.beans.wallet(r.user.sub,query.page,query);}
+ // 2026-12-11: 이벤트 콩 → 네이버페이 포인트 교환(1인 1회).
+ @Get('beans/exchange') exchange(@Req() r:any){return this.beans.exchangeStatus(r.user.sub);}
+ @Post('beans/exchange') requestExchange(@Req() r:any,@Body() b:any){return this.beans.requestExchange(r.user.sub,b);}
  @Post('beans/charges') create(@Req() r:any,@Body() b:any){return this.beans.createCharge(r.user.sub,b);}
  @Get('beans/charges/:id') charge(@Req() r:any,@Param('id') id:string){return this.beans.charge(r.user.sub,id);}
  @Post('beans/charges/:id/payment-window') window(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.paymentWindow(r.user.sub,id,b?.paymentTerms??null);}
@@ -38,6 +41,9 @@ export class BeansAdminController {
  constructor(private beans:BeansService){}
  @Get('overview') @Permit(['beans','view']) overview(@Req() r:any,@Query('page') page:string){return this.beans.adminData(r.admin,page);}
  @Get('wallets/:id') @Permit(['beans','view']) wallet(@Req() r:any,@Param('id') id:string,@Query('page') page:string){return this.beans.adminWallet(r.admin,id,page);}
+ @Get('exchanges') @Permit(['beans','view']) exchanges(@Req() r:any,@Query('status') status?:string){return this.beans.adminExchanges(r.admin,status);}
+ @Post('exchanges/:id/fulfill') @Permit(['beans','update']) fulfillExchange(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.fulfillExchange(r.admin,id,b);}
+ @Post('exchanges/:id/reject') @Permit(['beans','update']) rejectExchange(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.rejectExchange(r.admin,id,b);}
  @Post('promotions') @Permit(['beans','create']) grant(@Req() r:any,@Body() b:any){return this.beans.grant(r.admin,b);}
  @Post('charges/:id/receipt') @Permit(['beans','create']) receipt(@Req() r:any,@Param('id') id:string,@Body() b:any){return this.beans.receipt(r.admin,id,b);}
  // Company-fault refunds (waived:true) skip the 10% deduction after 7 days; the reason is kept with the refund movement.
