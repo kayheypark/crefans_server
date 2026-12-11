@@ -61,11 +61,14 @@ export function landingSource(input:any):LandingSource{
 }
 // Readable names for the sources the operator uses in links (2026-11-18). Unknown sources show the raw value only.
 // 2026-11-22 user request: visits through a shared AI result link (/s adds utm_source=crefans_share) are named in the alert.
-const SOURCE_NAMES:Record<string,string>={daangn:'당근',x:'X',instagram:'인스타그램',crefans_share:'공유받은 링크'};
+const SOURCE_NAMES:Record<string,string>={daangn:'당근',x:'X',instagram:'인스타그램',crefans_share:'공유받은 링크',chatgpt:'챗지피티','chatgpt.com':'챗지피티'};
+// 2026-12-11 user request: ChatGPT visits are named 챗지피티 first, like 인스타그램 — the ad (utm_source=chatgpt), ChatGPT's own
+// utm_source=chatgpt.com, or no UTM but a ChatGPT referrer (web chatgpt.com / chat.openai.com, Android app com.openai.chatgpt).
+const CHATGPT_HOSTS=new Set(['chatgpt.com','chat.openai.com','com.openai.chatgpt']);
 /** 2026-11-20 (AI 사진 체험 관리 유입 경로): the first page of the visit as a key, e.g. /service/landing-x → service:landing-x. */
 export function landingPathKey(value:unknown){return typeof value==='string'&&/^\/[a-z0-9/_-]{0,120}$/.test(value)?value.replace(/^\/+|\/+$/g,'').replace(/\//g,':')||'root':undefined;}
 export function landingFrom(source:LandingSource){
- const name=source.utmSource?SOURCE_NAMES[source.utmSource.toLowerCase()]:undefined;
+ const name=(source.utmSource?SOURCE_NAMES[source.utmSource.toLowerCase()]:undefined)??(source.referrerHost&&CHATGPT_HOSTS.has(source.referrerHost)?'챗지피티':undefined);
  return[name,source.referrerHost,...(['utmSource','utmMedium','utmCampaign','utmContent'] as const).map(key=>source[key]?`utm_${key.slice(3).toLowerCase()}=${source[key]}`:undefined)].filter(Boolean).join(' · ')||'직접 방문 또는 알 수 없음';
 }
 
