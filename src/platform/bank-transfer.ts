@@ -114,6 +114,7 @@ export class BankTransferService{
    if(row.status==='confirmed')return;if(row.status!=='awaiting')reject(409,'BANK_TRANSFER_CLOSED','기한이 지났거나 취소된 주문이에요. 구매자에게 새 주문을 요청하거나 입금액을 돌려주세요.');
    await handler.confirm(tx,row.order_id,receivedAt);
    await tx.bankTransferPayment.update({where:{id},data:{status:'confirmed',received_at:receivedAt,deposit_reference:reference,confirmed_at:new Date(),confirmed_by:admin.user_sub}});
+   await enqueueOperation(tx,'bank_transfer.confirmed',{targetId:id,kind:row.kind,amount:row.amount},'bank_transfer.confirmed:'+id);
    await appendAudit(tx,{category:'finance',action:'bank_transfer.confirmed',entityId:id,data:{kind:row.kind,orderId:row.order_id,amount:row.amount,reference}});
   },{isolationLevel:'ReadCommitted',timeout:20000});
   return this.view(await this.db.bankTransferPayment.findUnique({where:{id}}));}

@@ -6,12 +6,14 @@ import {PrismaService} from '../prisma/prisma.service';
 import {requestContext} from './request-context';
 import {costumeEnglishName} from './ai-photo-costume-references';
 import {createHmac,randomUUID} from 'crypto';
+import {MemberMailService} from '../auth/local/member-mail.service';
+import {flushOperatorEmail} from './operator-email';
 import {DEDUPE_TYPES,DIGEST_TYPE,digestOnly,digestText,runDailyDigest,testReconciliationCount,throttleError} from './operations-alert-policy';
 
 const labels:Record<string,string>={'creator.partner_requested':'파트너 계약 요청(콘솔 로그에서 크리에이터 확인 후 모두싸인 발송)','guest.ai_usage':'비회원 AI 체험 사용량','ai-photo.failed':'AI 사진 편집 실패','ai-photo.succeeded':'AI 사진 생성 성공','guest.ai_closed':'비회원 AI 체험 오늘 상한 도달','guest.ai_hour_closed':'비회원 AI 체험 이번 시간 상한 도달','auth.signup_mail_closed':'가입 인증 메일 오늘 상한 도달(SIGNUP_MAIL_DAILY_TOTAL)',
  'ai-photo.provider_cap':'AI 사진 공급사 호출 오늘 상한(900회) 도달 — 한국 시간 자정까지 생성 중단, 차감 없음','ai-photo.cost_warning':'AI 사진 오늘 예상 원가 주의($30 넘음)','ai-photo.cost_critical':'AI 사진 오늘 예상 원가 위험($60 넘음)',
  'creator.partner_ended':'파트너 계약 종료 — 미정산·미수금 통지됨, 기한(dueAt)까지 협의 없으면 확정 미정산 수익 전액 지급(계약 12조②)','beans.hold_review':'분쟁 결제로 크리에이터 콩 출금 보류 — 기한(dueAt)까지 결과 확인 후 해제 또는 미수금 처리, 크리에이터에게 결과 안내',
- 'ai_subscription.charge_uncertain':'💳 AI 이용권 구독 결제 결과 불명확 — 이니시스 거래조회로 승인 여부 확인 후 처리(자동 재청구 안 함)','bank_transfer.opened':'💳 무통장 입금 대기 주문 접수 (콘솔 입금 확인에서 은행 내역과 대조)','bank_transfer.deposit_reported':'💳 구매자가 입금했다고 알림 — 은행 내역 확인 후 콘솔에서 입금 확인','bank_transfer.expiring':'무통장 입금 기한 6시간 전 — 아직 입금 확인 안 됨','bank_transfer.expired':'무통장 입금 기한 만료로 자동 취소 (늦게 들어온 입금이 없는지 은행 내역 확인)','manual_refund.requested':'무통장 환불 이체 요청 (기한 안에 이체 후 콘솔에 완료 기록)','beans.charge_created':'콩 충전 주문','beans.charge_paid':'💳 콩 충전 완료','beans.tip':'콩 후원','beans.promotion':'프로모션콩 지급','beans.payout_requested':'후원콩 출금 접수','beans.payout_paid':'후원콩 은행 지급 완료','beans.payout_rejected':'후원콩 은행 반려','beans.charge_disputed':'💳 콩 충전 취소·차지백 감지','beans.ledger_mismatch':'콩 원장 대사 불일치','ai-photo.low_success_changed':'의상 "성공률 낮음" 태그 변경(최근 14일·5회 이상: 30% 미만 태그, 50% 이상 해제, 표기는 의상 id 성공/시도)',
+ 'ai_subscription.charge_uncertain':'💳 AI 이용권 구독 결제 결과 불명확 — 이니시스 거래조회로 승인 여부 확인 후 처리(자동 재청구 안 함)','bank_transfer.confirmed':'무통장 입금 확인 완료','bank_transfer.opened':'💳 무통장 입금 대기 주문 접수 (콘솔 입금 확인에서 은행 내역과 대조)','bank_transfer.deposit_reported':'💳 구매자가 입금했다고 알림 — 은행 내역 확인 후 콘솔에서 입금 확인','bank_transfer.expiring':'무통장 입금 기한 6시간 전 — 아직 입금 확인 안 됨','bank_transfer.expired':'무통장 입금 기한 만료로 자동 취소 (늦게 들어온 입금이 없는지 은행 내역 확인)','manual_refund.requested':'무통장 환불 이체 요청 (기한 안에 이체 후 콘솔에 완료 기록)','beans.charge_created':'콩 충전 주문','beans.charge_paid':'💳 콩 충전 완료','beans.tip':'콩 후원','beans.promotion':'프로모션콩 지급','beans.payout_requested':'후원콩 출금 접수','beans.payout_paid':'후원콩 은행 지급 완료','beans.payout_rejected':'후원콩 은행 반려','beans.charge_disputed':'💳 콩 충전 취소·차지백 감지','beans.ledger_mismatch':'콩 원장 대사 불일치','ai-photo.low_success_changed':'의상 "성공률 낮음" 태그 변경(최근 14일·5회 이상: 30% 미만 태그, 50% 이상 해제, 표기는 의상 id 성공/시도)',
  'worker.stale':'배치 실행 지연','operations.test':'운영 알림 연결 확인','shop.order_paid':'💳 AI 이용권 구매 완료','ai_subscription.paid':'💳 AI 이용권 구독 결제 완료','member.signup':'🎉 회원가입','beans.exchange_requested':'🎁 네이버페이 포인트 교환 신청 — 쿠폰 구매 후 콘솔 콩 › 포인트 교환에 쿠폰번호 입력','identity.signup_verified':'🪪 본인인증 완료 · 회원가입 중','identity.member_verified':'🪪 본인인증 완료 · 기존 회원','identity.withdrawal_verified':'🪪 본인인증 완료 · 출금 PIN','member.login':'회원 로그인','member.logout':'회원 로그아웃', 'subscription.started':'💳 멤버십 구독', 'subscription.payment_failed':'💳 멤버십 정기결제 실패','subscription.renewed':'💳 멤버십 정기 갱신', 'subscription.cancelled':'멤버십 구독 해지', 'subscription.resumed':'멤버십 자동 갱신 재개',
  'library.photo_added':'내 보관함에 사진이 추가됐어요','library.video_added':'내 보관함에 동영상이 추가됐어요','library.frame_added':'내 보관함에 동영상에서 추출한 사진이 추가됐어요',
  'content.created':'콘텐츠 등록','content.updated':'콘텐츠 수정','content.deleted':'콘텐츠 삭제',
@@ -105,9 +107,10 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
   process.once('uncaughtException',fatal);process.once('unhandledRejection',fatal);
  }
  private timer:NodeJS.Timeout;private watchdog:NodeJS.Timeout;private watching=false;private running:Promise<unknown>|undefined;
- constructor(private db:PrismaService,private config:ConfigService){}
- onModuleInit(){if(process.env.CREFANS_E2E==='true')return;this.timer=setInterval(()=>{if(!this.running)this.running=this.flush().catch(()=>console.error('operations_dispatch_failed')).finally(()=>{this.running=undefined;});},1200);this.timer.unref();}
- async onModuleDestroy(){clearInterval(this.timer);clearInterval(this.watchdog);await this.running;}
+ private mailing:Promise<unknown>|undefined;
+ constructor(private db:PrismaService,private config:ConfigService,private mail:MemberMailService){}
+ onModuleInit(){if(process.env.CREFANS_E2E==='true')return;this.timer=setInterval(()=>{if(!this.mailing)this.mailing=flushOperatorEmail(this.db,this.mail).catch(()=>console.error('operations_mail_dispatch_failed')).finally(()=>{this.mailing=undefined;});if(!this.running)this.running=this.flush().catch(()=>console.error('operations_dispatch_failed')).finally(()=>{this.running=undefined;});},1200);this.timer.unref();}
+ async onModuleDestroy(){clearInterval(this.timer);clearInterval(this.watchdog);await Promise.all([this.running,this.mailing]);}
 
  startWatchdog(){if(this.config.get('OPERATIONS_WATCHDOG_ENABLED')!=='true'||process.env.CREFANS_E2E==='true')return;this.watchdog=setInterval(()=>{if(!this.watching){this.watching=true;void this.checkWorkerHealth().catch(()=>console.error(JSON.stringify({event:'worker_watchdog_failed'}))).finally(()=>{this.watching=false;});}},60000);this.watchdog.unref();}
  async checkWorkerHealth(now=new Date()){
@@ -204,7 +207,7 @@ export class PlatformOperationsService implements OnModuleInit,OnModuleDestroy {
   const cutoff=new Date(now.getTime()-30*86400000);
   await this.db.platformJob.deleteMany({where:{id:{startsWith:'worker-run-'},completed_at:{lt:cutoff}}});
   await this.db.platformJob.deleteMany({where:{id:{startsWith:'alert-dedupe:'},completed_at:{lt:cutoff}}});
-  await this.db.platformOperationalEvent.deleteMany({where:{delivered_at:{not:null},created_at:{lt:cutoff}}});
+  await this.db.platformOperationalEvent.deleteMany({where:{delivered_at:{not:null},email_due_at:null,created_at:{lt:cutoff}}});
   await this.db.platformSecurityIp.deleteMany({where:{window_start:{lt:cutoff},OR:[{blocked_until:null},{blocked_until:{lt:cutoff}}]}});
  }
 }

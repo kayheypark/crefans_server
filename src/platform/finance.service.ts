@@ -154,7 +154,7 @@ export class PlatformFinanceService {
    const fees=Math.floor(o.amount*bps/10000);await tx.revenueEntry.create({data:{creator_id:p.creator_id,order_id:o.id,title:(o.snapshot as any).name,gross:o.amount,fees,net:o.amount-fees,available_at:new Date(now.getTime()+hold*86400000)}});
    // One 알림 center entry plus one queued mail per paid order (replaces the in-app-only notification; 2026-11-07).
    await noticePaymentCompleted(tx,{id:o.id,member_id:o.member_id,membership_id:p.id,amount:o.amount,renewal:!!o.subscription_id},{start,end,nextBilling:(o.subscription_id?sub.auto_renew:(o.snapshot as any).paymentMode!=='one-time')?end:null},now);
-   await enqueueOperation(tx,o.subscription_id?'subscription.renewed':'subscription.started',{memberId:o.member_id,creatorId:p.creator_id,subscriptionId:sub.id,orderId:o.id,planId:p.id},`subscription.paid:${o.id}`);
+   await enqueueOperation(tx,o.subscription_id?'subscription.renewed':'subscription.started',{paymentEnvironment:(o.snapshot as any)?.paymentEnvironment,amount:o.amount,memberId:o.member_id,creatorId:p.creator_id,subscriptionId:sub.id,orderId:o.id,planId:p.id},`subscription.paid:${o.id}`);
    await qualifyReferralReward(tx,o.member_id,'checkout',o.id,(o.snapshot as any).paymentEnvironment==='live');
   });
  }

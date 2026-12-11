@@ -1507,6 +1507,10 @@ model PlatformOperationalEvent {
  locked_until DateTime?
  delivered_at DateTime?
  last_error_code String? @db.VarChar(64)
+ email_due_at DateTime?
+ email_sent_at DateTime?
+ email_attempts Int @default(0)
+ @@index([email_due_at],map:"operations_email_due_idx")
  @@index([delivered_at,available_at,locked_until],map:"platform_operations_dispatch_idx")
  @@index([created_at])
  @@map("platform_operational_events")
