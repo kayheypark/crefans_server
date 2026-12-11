@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim
+FROM node:22.24.0-bookworm-slim
 WORKDIR /app
 ARG APP_RELEASE=unversioned
 ENV APP_RELEASE=$APP_RELEASE
