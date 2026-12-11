@@ -52,7 +52,6 @@ www.crefans.com {
     path /
     not host beta.crefans.com beta-origin.crefans.com
   }
-  # 2026-12-10: keep the query (utm_*) so the home visit alert shows where an ad click came from. Checked on caddy 2.11.7.
   redir @serviceRoot /service/feed{?query} 302
   @privateFiles path /.env /.env.* /.git /.git/* /runtime.env /compose.yml /compose.beta.yml /bootstrap-ubuntu.sh
   handle @privateFiles {
@@ -62,28 +61,41 @@ www.crefans.com {
   @previewLogin path /api/preview/v1/login
   handle @previewLogin {
     reverse_proxy frontend:3010 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
       header_up Host {$APP_DOMAIN}
     }
   }
   @platform path /api/v1/*
   handle @platform {
     reverse_proxy api:3001 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
       header_up X-Crefans-Client-IP {remote_host}
       header_up -CF-Connecting-IP
     }
   }
   handle {
-    reverse_proxy frontend:3010
+    reverse_proxy frontend:3010 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
+    }
   }
   # Only the service itself may frame its pages (design catalog previews). No script policy yet:
   # the payment SDK and media need a tested CSP before script-src is enforced.
   header {
     X-Content-Type-Options nosniff
     Referrer-Policy strict-origin-when-cross-origin
-    Strict-Transport-Security "max-age=31536000"
+    # 2026-12-11 보안점검 2번 잔여: 하위 도메인(www·admin·guide·business·www-stage·www-local·www-dev·admin-dev·beta) 모두 HTTPS 확인 후 includeSubDomains. preload 는 안 함. autodiscover 는 브라우저용 아님(메일 MX 는 Google).
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
     X-Frame-Options SAMEORIGIN
     Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+    # 2026-12-11 보안점검 3·6·7번
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()"
+    Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.ads-twitter.com https://bzrcdn.openai.com https://*.posthog.com https://t1.kakaocdn.net https://developers.kakao.com https://cdn.portone.io https://*.inicis.com https://*.kcp.co.kr; connect-src 'self' https://*.posthog.com https://*.portone.io https://*.iamport.co https://service.iamport.kr https://analytics.twitter.com https://*.twitter.com https://bzr.openai.com https://*.kakao.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src 'self' https://*.inicis.com https://*.kcp.co.kr https://*.portone.io https://*.iamport.co https://service.iamport.kr https://*.coupang.com https://coupa.ng; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https:"
     -Server
+    -Via
+    -X-Powered-By
   }
 }
 
@@ -100,6 +112,8 @@ www.crefans.com {
   @adminApi path /api/v1/admin /api/v1/admin/*
   handle @adminApi {
     reverse_proxy api:3001 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
       header_up X-Crefans-Client-IP {remote_host}
       header_up -CF-Connecting-IP
     }
@@ -109,7 +123,10 @@ www.crefans.com {
     respond 404
   }
   handle {
-    reverse_proxy admin:3002
+    reverse_proxy admin:3002 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
+    }
   }
   header {
     X-Content-Type-Options nosniff
@@ -118,7 +135,11 @@ www.crefans.com {
     Referrer-Policy same-origin
     Strict-Transport-Security "max-age=31536000"
     Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    # 2026-12-11 보안점검 3·6·7번
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()"
     -Server
+    -Via
+    -X-Powered-By
   }
 }
 
@@ -140,7 +161,11 @@ www.crefans.com {
     Referrer-Policy strict-origin-when-cross-origin
     Strict-Transport-Security "max-age=31536000"
     Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    # 2026-12-11 보안점검 3·6·7번
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()"
     -Server
+    -Via
+    -X-Powered-By
   }
 }
 
@@ -151,7 +176,10 @@ www.crefans.com {
   redir / /card?who=khpark 302
   @card path /card /_next/static/* /brand/business-cards/*
   handle @card {
-    reverse_proxy frontend:3010
+    reverse_proxy frontend:3010 {
+      lb_try_duration 30s
+      lb_try_interval 250ms
+    }
   }
   handle {
     respond 404
@@ -163,6 +191,10 @@ www.crefans.com {
     Referrer-Policy no-referrer
     Strict-Transport-Security "max-age=31536000"
     Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+    # 2026-12-11 보안점검 3·6·7번
+    Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), serial=(), hid=(), bluetooth=(), midi=()"
     -Server
+    -Via
+    -X-Powered-By
   }
 }
