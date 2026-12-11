@@ -14,18 +14,25 @@ after(async()=>{try{
  await db.$transaction(async tx=>{for(const e of companyEntries)await tx.beanAccount.update({where:{id:e.account_id},data:{balance:{decrement:e.delta}}});await tx.beanEntry.deleteMany({where:{movement_id:{in:movements}}});await tx.beanMovement.deleteMany({where:{id:{in:movements}}});});
  await db.beanExchange.deleteMany({where:{member_id:{in:ids}}});await db.beanLot.deleteMany({where:{member_id:{in:ids}}});await db.beanPromotion.deleteMany({where:{member_id:{in:ids}}});await db.beanAccount.deleteMany({where:{wallet_id:{in:wallets.map(w=>w.id)}}});await db.beanWallet.deleteMany({where:{id:{in:wallets.map(w=>w.id)}}});
  await db.memberNotification.deleteMany({where:{member_id:{in:ids}}});await db.memberNotice.deleteMany({where:{member_id:{in:ids}}});await db.platformAuditLog.deleteMany({where:{occurred_at:{gte:started},action:{in:['admin.bean_exchange_fulfilled','admin.bean_exchange_rejected']}}});
- await db.member.deleteMany({where:{id:{in:ids}}});
+ await db.memberPhone.deleteMany({where:{member_id:{in:ids}}});await db.member.deleteMany({where:{id:{in:ids}}});
 }finally{await db.$disconnect();await release?.();}});
 test('event beans → Naver Pay points: 13 beans once per member, reject returns beans, coupon shown only after fulfilment',async()=>{
  await beans.grant(admin,{memberId:fan,quantity:20,requestId:randomUUID(),reason:'Synthetic event'});await beans.grant(admin,{memberId:poor,quantity:12,requestId:randomUUID(),reason:'Synthetic event'});
  assert.equal((await beans.exchangeStatus(fan)).promotionBeans,20);
+ await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('IDENTITY_REQUIRED'));
+ for(const id of ids)await db.member.update({where:{id},data:{identity_hash:id.replace(/-/g,'').repeat(2)}});
+ await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('PHONE_REQUIRED'));
+ for(const id of ids)await db.memberPhone.create({data:{member_id:id,phone_hash:id.replace(/-/g,'').repeat(2),phone_encrypted:'synthetic',last_four:'0000'}});
+ await assert.rejects(beans.requestExchange(fan,{pointWon:1,requestId:randomUUID()}),code('INVALID_DENOMINATION'));
  await assert.rejects(beans.requestExchange(poor,{requestId:randomUUID()}),code('INSUFFICIENT_BEANS'),'12 event beans are not enough');
  const key=randomUUID(),first=await beans.requestExchange(fan,{requestId:key});assert.equal(first.status,'requested');assert.equal(first.couponCode,null);assert.equal(await promo(fan),7);
  assert.equal((await beans.requestExchange(fan,{requestId:key})).id,first.id,'same request is idempotent');
  await assert.rejects(beans.requestExchange(fan,{requestId:randomUUID()}),code('BEAN_EXCHANGE_USED'),'1인 1회');
  await beans.rejectExchange(admin,first.id,{reason:'Synthetic'});assert.equal(await promo(fan),20,'rejected beans go back');
  await assert.rejects(beans.fulfillExchange(admin,first.id,{couponCode:'X'}),code('BEAN_EXCHANGE_DONE'));
- const again=await beans.requestExchange(fan,{requestId:randomUUID()});
+ await beans.grant(admin,{memberId:fan,quantity:110,requestId:randomUUID(),reason:'Synthetic exchange'});
+ const again=await beans.requestExchange(fan,{pointWon:10000,requestId:randomUUID()});
+ assert.equal(again.quantity,130);assert.equal(again.pointWon,10000);assert.equal(await promo(fan),0);
  await assert.rejects(beans.fulfillExchange({...admin,role:'ADMIN',permissions:{beans:{view:true}}},again.id,{couponCode:'X'}),code('ADMIN_PERMISSION_REQUIRED'));
  await assert.rejects(beans.fulfillExchange(admin,again.id,{couponCode:'EARLY'}),code('BEAN_EXCHANGE_NOT_READY'));
  assert.equal((await beans.exchangeStatus(fan)).exchanges[0].couponCode,null);

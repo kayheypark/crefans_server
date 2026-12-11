@@ -1,3 +1,4 @@
+import {maskPhone} from './phone-verification';
 import {beanVisibility} from './bean-visibility';
 import {BEAN_EXCHANGE,exchangeAvailableAt,exchangeView} from './bean-exchange';
 import {eventIsVisible} from './event-visibility';
@@ -369,19 +370,31 @@ if(!await this.service.access(post,member,tx))reject(403,'POST_ACCESS_REQUIRED',
  // 2026-12-11 user decision: 프로모션콩 13개 → 네이버페이 포인트 1,000원, 1인 1회. Only promotion beans are used
  // (paid beans are never cashed out). The beans leave the member at request time into company 'exchanged'; the operator buys
  // the coupon and types its code in the console (fulfil), or rejects and the beans go back to the same lots.
+ private async exchangeRecipient(db:any,member:string){
+  const [account,phone]=await Promise.all([
+   db.member.findUniqueOrThrow({where:{id:member},select:{name:true,identity_hash:true}}),
+   db.memberPhone.findUnique({where:{member_id:member},select:{last_four:true,phone_encrypted:true}})
+  ]);
+  return{name:account.name,verified:!!account.identity_hash,phone:phone?.phone_encrypted&&phone.last_four?maskPhone(phone.last_four):null};
+ }
  async exchangeStatus(member:string){this.enabled();const rows=await this.db.beanExchange.findMany({where:{member_id:member},orderBy:{created_at:'desc'},take:20});const promotion=(await this.db.beanLot.aggregate({_sum:{available:true},where:{member_id:member,bucket:'promotion',frozen:false,available:{gt:0},OR:[{expires_at:null},{expires_at:{gt:new Date()}}]}}))._sum.available??0;
-  return{estimatedAvailableAt:exchangeAvailableAt(new Date()),quantity:BEAN_EXCHANGE.quantity,pointWon:BEAN_EXCHANGE.pointWon,promotionBeans:promotion,used:rows.some((r:any)=>r.active_key),exchanges:rows.map(exchangeView)};}
- async requestExchange(member:string,input:any){this.enabled();if(!(await beanVisibility(this.db)).visible)reject(503,'BEANS_PAUSED','콩 교환을 잠시 멈췄어요.');const key=text(input?.requestId,100),q=BEAN_EXCHANGE.quantity;return this.transaction(async tx=>{
-  await this.lock(tx,[member]);const old=await tx.beanExchange.findUnique({where:{request_key:key}});if(old){if(old.member_id!==member)reject(409,'BEAN_REQUEST_CONFLICT','다른 교환에 사용한 요청입니다.');return exchangeView(old);}
+  return{recipient:await this.exchangeRecipient(this.db,member),estimatedAvailableAt:exchangeAvailableAt(new Date()),quantity:BEAN_EXCHANGE.quantity,pointWon:BEAN_EXCHANGE.pointWon,promotionBeans:promotion,used:rows.some((r:any)=>r.active_key),exchanges:rows.map(exchangeView)};}
+ async requestExchange(member:string,input:any){this.enabled();if(!(await beanVisibility(this.db)).visible)reject(503,'BEANS_PAUSED','콩 교환을 잠시 멈췄어요.');const key=text(input?.requestId,100),pointWon=input?.pointWon===undefined?1000:input.pointWon;
+  if(![1000,2000,3000,5000,10000].includes(pointWon))reject(400,'INVALID_DENOMINATION','교환할 금액권을 선택해 주세요.');
+  const q=pointWon/1000*13;return this.transaction(async tx=>{
+  await this.lock(tx,[member]);const old=await tx.beanExchange.findUnique({where:{request_key:key}});if(old){if(old.member_id!==member||old.point_won!==pointWon)reject(409,'BEAN_REQUEST_CONFLICT','다른 교환에 사용한 요청입니다.');return exchangeView(old);}
   if(await tx.beanExchange.findUnique({where:{active_key:member}}))reject(409,'BEAN_EXCHANGE_USED','네이버페이 포인트 교환은 1인 1회만 할 수 있어요.');
+  const recipient=await this.exchangeRecipient(tx,member);
+  if(!recipient.verified)reject(403,'IDENTITY_REQUIRED','본인인증 후 교환할 수 있어요.');
+  if(!recipient.phone)reject(409,'PHONE_REQUIRED','쿠폰을 받을 휴대폰 번호를 확인해 주세요.');
   const lots=await tx.beanLot.findMany({where:{member_id:member,bucket:'promotion',frozen:false,available:{gt:0},OR:[{expires_at:null},{expires_at:{gt:new Date()}}]},orderBy:[{expires_at:'asc'},{created_at:'asc'},{id:'asc'}]});
   if(lots.reduce((n:number,l:any)=>n+l.available,0)<q)reject(409,'INSUFFICIENT_BEANS',`프로모션콩이 ${q}개 이상 있어야 교환할 수 있어요.`);
   let left=q;const allocations:{lotId:string;count:number}[]=[];for(const lot of lots){if(!left)break;const count=Math.min(lot.available,left);await tx.beanLot.update({where:{id:lot.id},data:{available:{decrement:count}}});allocations.push({lotId:lot.id,count});left-=count;}
   const requestedAt=new Date();
   if(!exchangeAvailableAt(requestedAt))reject(503,'BEAN_EXCHANGE_CALENDAR','교환 일정을 확인 중입니다.');
-  const row=await tx.beanExchange.create({data:{created_at:requestedAt,request_key:key,member_id:member,active_key:member,quantity:q,point_won:BEAN_EXCHANGE.pointWon,allocations}});
+  const row=await tx.beanExchange.create({data:{created_at:requestedAt,request_key:key,member_id:member,active_key:member,quantity:q,point_won:pointWon,allocations}});
   await this.move(tx,`bean-exchange:${row.id}`,'exchange',member,'네이버페이 포인트 교환 신청',row.id,[{member,bucket:'promotion',delta:-q},{member:'company',bucket:'exchanged',delta:q}]);
-  await refreshMemberBalance(tx,member,['beans']);await this.event(tx,'beans.exchange_requested',row.id,member,BEAN_EXCHANGE.pointWon);return exchangeView(row);
+  await refreshMemberBalance(tx,member,['beans']);await this.event(tx,'beans.exchange_requested',row.id,member,pointWon);return exchangeView(row);
  });}
  async adminExchanges(admin:any,status?:string){this.admin(admin,'view');const where=['requested','fulfilled','rejected'].includes(status||'')?{status}:{};const rows=await this.db.beanExchange.findMany({where,orderBy:{created_at:'desc'},take:200});const members=await this.db.member.findMany({where:{id:{in:[...new Set(rows.map((r:any)=>r.member_id))]}},select:{id:true,nickname:true,email:true}});const byId=new Map(members.map((m:any)=>[m.id,m]));
   return{items:rows.map((r:any)=>({...exchangeView(r),memberId:r.member_id,nickname:(byId.get(r.member_id) as any)?.nickname??null,email:(byId.get(r.member_id) as any)?.email??null,adminId:r.admin_id}))};}
