@@ -4597,3 +4597,10 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 2026-12-11 운영 배포(사용자 "운영배포해"): 쿠팡 +1 보상 서버 ba7a7e5만 prod cherry-pick(7577634) → api coupang-guide-1211 exit 0, 운영 /guest/session coupangReward=1 확인. 프론트 5커밋 cherry-pick → front coupang-guide-1211 exit 0, 운영 /service/try 번들에 새 문구 1건 확인. prod→dev 병합 트리 동일.
 - 2026-12-11 쿠팡 클릭 텔레그램 알림(사용자 요청, 분류 구분): `POST /telemetry/coupang {where:guide|result|banner}` → `coupang.clicked`(분류: +1 안내 쿠팡 버튼 / 사진 결과 하단 쿠팡 의상 링크 / 쿠팡 다이나믹 배너), 접속 IP 포함, 하루 200건 후 `coupang.cap` 1회(IP 없음), 봇 제외. `src/platform/coupang-alert.ts`, 허용 키 '분류'·'오늘 쿠팡 클릭'. 검증: `tests/coupang-alert.test.cjs` 3/3(변경 전 모듈 없음으로 실패). `platform-share` 2번 실패는 변경 전에도 동일. 개발만, 운영 미배포.
 - 2026-12-11 10:44 KST 쿠팡 클릭 알림 운영 배포(사용자 "운영 배포"): 서버 dd9c040을 prod에 cherry-pick(b0a2b4a, operations.service.ts는 운영에 홈 방문 줄이 없어 수동 반영) → api coupang-alert-1211 exit 0, 프론트 46ec445b → front coupang-alert-1211 exit 0. prod→dev 병합 트리 동일. 운영 확인: 잘못된 분류 400, 시험 클릭 1건(데스크톱, +1 안내 쿠팡 버튼, 운영자 시험) 기록·텔레그램 delivered_at 채워짐.
+
+## 2026-12-11 ChatGPT 광고 실제 유입 조사(읽기 전용)
+- 광고 관리자(사용자 캡처, 11/28~12/11): 노출 5,704·클릭 50·전환 0·지출 ₩61,390·CPC ₩1,228.
+- 자료 한계: 운영 Caddy 접속 로그는 URI·쿼리·헤더를 지움(유입 판별 불가). 홈 방문(home_view)·`/`→피드 utm 유지는 운영 미반영이라 crefans.com/ 로 들어온 클릭은 서버 기록 없음. PostHog는 DNT·광고차단·JS 로드 전 이탈을 못 봄.
+- 서버(운영 DB): landing_utm_daily chatgpt/cpc/chatgpt_christmas_202612 = 12-10 2건, 12-11 12건. 랜딩 텔레그램 알림 13건(12-10 22:37 1건, 12-11 00:02~00:18 12건, 모바일 11·데스크톱 2). guest.entry_source에 ChatGPT 없음 = 체험 시작 0.
+- PostHog 세션(12-09 이후): 광고 태그 세션 11개(체류 대부분 0~26초, 4명 랜딩 CTA→체험 동의 화면까지, 동의 0), ChatGPT 안드로이드 앱 참조(com.openai.chatgpt) 태그 없음 12-10 13:51~13:55 6세션(→/service/feed, 당시 광고 링크 crefans.com/ 로 추정, 미확정). 그 이전 ChatGPT 앱/광고 유입 0. utm_source=chatgpt.com(유기 링크) /service/try 4세션은 한 방문자(01a24a46…) — 광고 아님.
+- 가입: 광고 태그 방문자 중 가입 성공 1명(01a24ec1…)은 광고 방문(22:37)보다 먼저(15:08) 다른 경로로 가입 → 광고 기여 아님. 결론: 확인 가능한 광고 유입 약 19~20방문, 체험 0·가입 0. 클릭 50과의 차이는 홈 링크 기간 iOS(참조 없음)·로드 전 이탈 등으로 추정되며 확인 불가.
