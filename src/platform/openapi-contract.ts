@@ -72,6 +72,9 @@ const textBody=object({body:maxString(2000)},['body']);
 const period=[query('from',date),query('to',date)],paging=[query('page',{type:'integer',minimum:1,default:1})];
 
 add('get','health','시스템','DB 연결 상태', {response:object({status:str(),version:str()})});
+const bridgeQuota=object({limit:integer,remaining:integer,resetAt:time},['limit','remaining','resetAt']);
+add('get','arcade/bridge-catch/attempts','아케이드','오늘의 브릿지 캐치 도전 횟수',{response:bridgeQuota});
+add('post','arcade/bridge-catch/attempts','아케이드','하루 5회 중 도전 1회 시작',{body:object({requestId:str('재시도 시 같은 UUID')},['requestId']),response:bridgeQuota});
 add('get','session','인증','로그인 세션 유효성 확인',{response:object({active:bool})});
 add('post','auth/signup/email/request','인증','회원가입 이메일 코드 발송',{body:object({email},['email']),description:'게시·시행 가능한 가입 정책 필요. 코드 10분 유효, 재전송 3분 제한(발송 실패 시 바로 재요청 가능). 같은 접속 IP 시간당 5회·하루 20회(SIGNUP_RATE_LIMITED), 서비스 전체 하루 SIGNUP_MAIL_DAILY_TOTAL(기본 500, SIGNUP_MAIL_BUSY). 실제 이메일을 발송합니다.'});
 add('post','auth/signup/email/verify','인증','이메일 코드 검증',{body:object({email,code},['email','code']),response:object({message:str(),proof:str('가입에 소비하는 30분 유효 일회성 증명')})});
