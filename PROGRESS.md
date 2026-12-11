@@ -4621,3 +4621,6 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 사용자 지시: PASS 인증 완료를 어디서 했는지(회원가입 중 / 기존 회원 / 출금 PIN) 구분해 텔레그램으로 계속 받는다.
 - identity-provider finish 트랜잭션에서 identity.signup_verified / identity.member_verified / identity.withdrawal_verified 이벤트(시도당 1건, dedupe identity.verified:<attemptId>). 회원 ID는 기존 규칙대로 키 해시로만 표시, 가입 중은 회원 ID 없음.
 - 검증: tests/identity-verified-alert.test.cjs 통과, 변경 전 코드 대조 실패(0/1), member-identity-link 통과. dev bebcdfa 배포 실패 0. 운영 미반영(배포 승인 대기).
+## 2026-12-11 본인인증 안내 운영 승격 준비
+- 사용자 "이거 운영에 배포해": 기존회원 본인인증 기능이 운영에 없으므로 member-verify 연결/상태응답을 필수 의존성으로 포함, UI 안내+이미지헤더를 함께 출시. 다른 dev 변경 제외, origin/prod8fec90c에 d002f33만 cherry-pick. 새 DB마이그레이션/환경설정 없음.
+- Nest build 종료0. 격리3307 E2E DB 잠금 후 member-identity-link·platform-kcp-signup 2/2 통과(PortOne fetch 대역, 실제 공급사 호출0), 미로그인목적거절/미성년거절/인증연결/기존인증재시도거절/다른계정CI재사용거절 포함. 기존 가입KCP 전화검증/폴백회귀 통과. OWASP API1:2023 객체권한 기준 공식문서 재확인(2026-12-11): https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/ . 실제PASS완료는 미검증. 증거 .local/qa-member-identity/build.log·tests.log. 운영 api→front 순차배포 예정.
