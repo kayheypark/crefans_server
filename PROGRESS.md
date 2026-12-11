@@ -4657,3 +4657,11 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 검증: tests/bean-visibility.test.cjs 통과 1/1, 대조(게이트 제거) 실패 확인. platform-bean-charge-limit 1/6 실패는 변경 전과 동일(무통장 전용 정책, 기존).
 - dev 배포 완료(admin/bean-visibility 401). 콘솔 화면은 로그인 필요로 미확인.
 - 운영 보류: (1) 화면 배포가 devbox 디스크 부족(7.8GB)으로 사전검사 중단 — 이미지 정리 승인 대기. (2) API는 origin/prod 에 운영 보류 중인 NestJS 11·Prisma 7·Node 22.24 커밋이 있어 지금 빌드하면 함께 나감 → 사용자 결정 필요. 콘솔은 API 뒤에 배포.
+
+## 2026-12-11 이벤트 콩 → 네이버페이 포인트 교환 (dev)
+- 사용자 결정: 이벤트(프로모션) 콩만, 13콩 = 1,000원, 1인 1회, 운영자가 쿠폰번호를 콘솔에 수기 입력 → 회원 교환 내역에 쿠폰번호 표시 + 알림.
+- 서버 9e70ae7: bean_exchanges 테이블(마이그레이션 20261211180000), GET/POST beans/exchange, admin/beans/exchanges(+/:id/fulfill, /:id/reject). 신청 시 promotion lot 차감 → 회사 'exchanged', 반려 시 같은 lot 으로 반환·재신청 가능. 신청 시 텔레그램(beans.exchange_requested).
+- 화면 71d26192(상점 배너 → 교환 모달·내 교환 내역·쿠폰 복사, ?exchange=1), 콘솔 b0699c7(콩 화면 '네이버페이 포인트 교환').
+- 검증: tests/bean-exchange.test.cjs 1/1(대조: 1인 1회 검사 제거 시 실패). dev 배포·migrate status up to date. 화면은 www-dev 기본 인증으로 미확인.
+- 충돌(보고만): 이벤트 콩 만료 알림·메일 문구 "이벤트 콩은 후원에만 쓸 수 있고 출금·환불되지 않습니다", 약관·처리방침의 콩 사용처 문구 검토 필요(수정은 사용자).
+- 운영 미배포.
