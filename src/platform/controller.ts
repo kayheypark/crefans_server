@@ -5,7 +5,10 @@ import {Res} from '@nestjs/common';
 import {Body,Controller,Delete,Get,Header,Param,Post,Put,Query,Req,UseGuards} from '@nestjs/common';
 import {EmailChangeService} from './email-change.service';
 import {PlatformService} from './service';
-import {guestLiker} from './guest-like';
+import {ConfigService} from '@nestjs/config';
+import {bridgeAttempts} from './bridge-attempts';
+import {reject} from './http-error';
+import {ensureGuestLiker,guestLiker} from './guest-like';
 import {updateProfilePhotos} from './profile-photos';
 import {myReferral,referralHistory} from './referrals';
 import {PlatformAuthGuard,PlatformOptionalAuthGuard} from './platform-auth.guard';
@@ -13,7 +16,15 @@ import {lowSuccessCostumes} from './ai-costume-low-success';
 import {eventVisibility} from './event-visibility';
 @Controller()
 export class PlatformController {
- constructor(private service:PlatformService,private emailChange:EmailChangeService,private categories:CategoriesService,private local:LocalMemberService){}
+ constructor(private service:PlatformService,private emailChange:EmailChangeService,private categories:CategoriesService,private local:LocalMemberService,private config:ConfigService=new ConfigService()){}
+ @Get('arcade/bridge-catch/attempts') @Header('Cache-Control','private, no-store') @UseGuards(PlatformOptionalAuthGuard)
+ bridgeStatus(@Req() req:any,@Res({passthrough:true}) res:any){return bridgeAttempts(this.service.db,req.user?.sub??ensureGuestLiker(req,res,this.config));}
+ @Post('arcade/bridge-catch/attempts') @UseGuards(PlatformOptionalAuthGuard)
+ bridgeStart(@Req() req:any,@Body() body:any){
+  const actor=req.user?.sub??guestLiker(req);
+  if(!actor)reject(409,'BRIDGE_SESSION_REQUIRED','게임을 다시 열어 주세요.');
+  return bridgeAttempts(this.service.db,actor,body?.requestId??'');
+ }
  @Get('categories/:id/icon/:version') categoryIcon(@Param('id') id:string,@Param('version') version:string,@Res() res:any){return this.categories.image(id,version,res);}
  @Get('health') async health(){await this.service.db.$queryRaw`SELECT 1`;return{status:'ready',version:'v1'};}
  @Get('events/visibility') @Header('Cache-Control','no-store') async visibleEvents(){return {ids:(await eventVisibility(this.service.db)).filter(e=>e.visible).map(e=>e.id)};}
