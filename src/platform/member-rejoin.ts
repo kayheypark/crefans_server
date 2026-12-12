@@ -3,6 +3,7 @@ import {createHash,randomUUID} from 'crypto';
 import {appendAudit} from './audit';
 import {digest} from '../auth/local/credentials';
 import {suspension} from './suspension';
+import {reject} from './http';
 
 // 2026-11-24 user decision (탈퇴한 사람 재가입 허용): a withdrawn person may sign up again with the same email, phone number and
 // CI (PASS), as a NEW account; the withdrawn account is not merged and its data stays (flags only, member-purge.ts).
@@ -22,6 +23,14 @@ export async function releaseWithdrawnIdentifiers(tx:any,id:string){
  if(m.email!==placeholder||m.identity_hash)await tx.member.update({where:{id},data:{email:placeholder,identity_hash:null,...(m.email!==placeholder?{released_email:m.email}:{}),...(m.identity_hash?{released_identity_hash:m.identity_hash}:{})}});
  const phone=await tx.memberPhone.findUnique({where:{member_id:id},select:{phone_hash:true,released_phone_hash:true}});
  if(phone&&!phone.released_phone_hash)await tx.memberPhone.update({where:{member_id:id},data:{phone_hash:releasedPhoneHash(id),released_phone_hash:phone.phone_hash}});
+}
+
+// 2026-12-12 user request (실명 1명당 이메일 1개): a withdrawn person may rejoin only with the email of an earlier account of the
+// same CI. Different-email rejoin was used to collect signup rewards again. Bounded by what is kept: the console erase and the
+// 30-day purge clear released_identity_hash (member-purge.ts), after which the CI no longer blocks.
+export async function assertCiEmail(db:any,identityHash:string,email:string){
+ const earlier=await db.member.findMany({where:{released_identity_hash:identityHash,withdrawn_at:{not:null}},select:{released_email:true}});
+ if(earlier.length&&!earlier.some((m:any)=>m.released_email===email))reject(409,'IDENTITY_EMAIL_LOCKED','이 본인인증 정보로 가입했던 계정이 있어요. 예전에 쓰던 이메일로만 다시 가입할 수 있어요.');
 }
 
 /** Withdrawn accounts holding (in released_*) the email, CI or verified phone this member uses now, newest withdrawal first. */

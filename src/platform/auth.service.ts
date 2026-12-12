@@ -31,7 +31,7 @@ import {assertReferralCode,linkReferralSignup,referralCodeInput,referralOn,REFER
 import {recordFunnelStep} from './funnel-stats';
 import {sendXConversion,X_EVENT_SIGNUP} from './x-conversions';
 import {recordMemberEntrySource} from './member-entry-source';
-import {linkRejoinedMember} from './member-rejoin';
+import {linkRejoinedMember,assertCiEmail} from './member-rejoin';
 // Sign-in accepts any value a past contract could have stored (reset allowed up to 256 characters).
 const signInPassword=(value:unknown)=>{if(typeof value!=='string'||!value||value.length>256)reject(400,'INVALID_INPUT','입력값을 확인해주세요.');return value as string;};
 @Injectable()
@@ -110,6 +110,7 @@ export class PlatformAuthService {
        if(name&&name.normalize('NFC')!==accountName.normalize('NFC'))reject(400,'IDENTITY_NAME_MISMATCH','이전 단계에서 이름을 휴대폰 명의자의 이름과 동일하게 입력해 주세요.');
        // Only accounts that have not withdrawn hold a CI (withdrawal releases it, member-rejoin.ts); one account per person.
        if(await tx.member.findUnique({where:{identity_hash},select:{id:true}}))reject(409,'IDENTITY_IN_USE','이미 가입한 본인인증 정보입니다.');
+       await assertCiEmail(tx,identity_hash,email);
      }
      const consents=this.legal.consents(input);const member=await tx.member.create({data:{id:randomUUID(),email,password_hash,name:accountName,nickname,preferred_username:await availableSignupHandle(tx),email_verified:true,status:'CONFIRMED',identity_hash}});memberId=member.id;
      // A console invite revoked after the check above must not still let this email in.

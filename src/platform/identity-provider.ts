@@ -10,6 +10,7 @@ import {memberPhoneHash,normalizePhone} from './phone-verification';
 import {reject,text} from './http';
 import {appendAudit} from './audit';
 import {enqueueOperation} from './operations-events';
+import {assertCiEmail} from './member-rejoin';
 // 2026-12-11 user decision: every PASS completion goes to Telegram, labelled by where it happened (가입 중 / 기존 회원 / 출금 PIN).
 const IDENTITY_ALERT_TYPES:Record<string,string>={signup:'identity.signup_verified','member-verify':'identity.member_verified','withdrawal-pin':'identity.withdrawal_verified'};
 // 2026-12-11 user request (기존 회원 실명인증, 설정 줄 + 로그인 후 안내 모달): a member who joined before PASS became required
@@ -45,7 +46,7 @@ export class IdentityProvider {
    if(attempt.purpose==='signup'&&body.adultVerified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 가입할 수 있습니다.');
    if(attempt.purpose===MEMBER_VERIFY&&body.adultVerified!==true)reject(403,'MINIMUM_AGE_REQUIRED','만 19세 이상으로 확인된 경우에만 이용할 수 있어요. 고객센터로 문의해 주세요.');
    const identity=createHmac('sha256',this.config.get('LOCAL_AUTH_SECRET')).update(text(body.identity,1000)).digest('hex');if(attempt.member_id&&attempt.purpose!==MEMBER_VERIFY){const member=await this.service.member(attempt.member_id);if(member.identity_hash!==identity)reject(403,'IDENTITY_MISMATCH','계정 소유자의 본인인증이 필요합니다.');}
-   if(attempt.purpose===MEMBER_VERIFY){const other=await this.service.db.member.findUnique({where:{identity_hash:identity},select:{id:true}});if(other&&other.id!==attempt.member_id)reject(409,'IDENTITY_IN_USE','다른 계정에서 이미 본인인증한 정보예요. 고객센터로 문의해 주세요.');}
+   if(attempt.purpose===MEMBER_VERIFY){const other=await this.service.db.member.findUnique({where:{identity_hash:identity},select:{id:true}});if(other&&other.id!==attempt.member_id)reject(409,'IDENTITY_IN_USE','다른 계정에서 이미 본인인증한 정보예요. 고객센터로 문의해 주세요.');await assertCiEmail(this.service.db,identity,(await this.service.member(attempt.member_id!)).email);}
    let signupPhone:string|null=null;
    if(attempt.purpose==='signup'){
      const kcp=attempt.provider_reference===kcpIdentityId(attempt.id);

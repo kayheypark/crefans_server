@@ -18,7 +18,7 @@ const code=c=>e=>e.getResponse?.().code===c,tag=randomBytes(4).toString('hex'),e
 const legal=new LegalDocumentsService();legal.catalog=publishedCatalog;
 const limiter={limit:async()=>{}},mail={sendCode:async(email,value)=>messages.push({email,code:value})};
 const base={LOCAL_AUTH_SECRET:'rejoin-test-'.repeat(6),OCTOMO_API_KEY:'test-octomo-key',BEAN_LEDGER_ENABLED:'true'};
-const config=new ConfigService({...base,SIGNUP_IDENTITY_MODE:'email-only'}),passConfig=new ConfigService({...base,SIGNUP_IDENTITY_MODE:'pass'});
+const config=new ConfigService({...base,SIGNUP_IDENTITY_MODE:'email-only'}),passConfig=new ConfigService({...base,OCTOMO_API_KEY:'',SIGNUP_IDENTITY_MODE:'pass'});
 const service=new PlatformService(db,undefined,config),phones=new PhoneVerificationService(service,config,limiter);
 phones.fetcher=async(u,init)=>{const body=JSON.parse(init.body);return{ok:true,json:async()=>({exists:sms.has(body.mobileNum+':'+body.text)})};};
 const auth=new PlatformAuthService(db,limiter,mail,config,legal,phones),passAuth=new PlatformAuthService(db,limiter,mail,passConfig,legal);
@@ -99,14 +99,18 @@ test('one-time rewards are once per person: 100콩 event and ad-consent 10콩 of
  assert.equal(fresh.rejoined_from,null);assert.notEqual((await beans.promotionEvent(fresh.id)).status,'ineligible');assert.equal(await marketingRewardEligible(db,fresh.id),true);
 });
 
-test('CI (PASS): an active holder gets 409 IDENTITY_IN_USE (no server error); after withdrawal the same CI signs up as a new account',async()=>{
+test('CI (PASS): an active holder gets 409 IDENTITY_IN_USE (no server error); after withdrawal the same CI signs up again only with its earlier email',async()=>{
  const ci=randomBytes(32).toString('hex');
  const first=await signupWithCi(`ci-${tag}@rejoin.test.invalid`,ci);assert.equal(first.identity_hash,ci);
  const dupEmail=`ci-dup-${tag}@rejoin.test.invalid`;emails.push(dupEmail);const dupProof=await emailProof(passAuth,dupEmail);
  await assert.rejects(passAuth.signup(form(dupEmail,dupProof,{identityProof:await passProof(ci)})),code('IDENTITY_IN_USE'));
  await withdraw(first.id);
  const gone=await db.member.findUniqueOrThrow({where:{id:first.id}});assert.deepEqual([gone.identity_hash,gone.released_identity_hash],[null,ci]);
- const again=await signupWithCi(`ci-new-${tag}@rejoin.test.invalid`,ci);
+ // 2026-12-12: one person, one email — a different email with the same CI is refused, the earlier email rejoins.
+ const other=`ci-new-${tag}@rejoin.test.invalid`;emails.push(other);const otherProof=await emailProof(passAuth,other);
+ await assert.rejects(passAuth.signup(form(other,otherProof,{identityProof:await passProof(ci)})),code('IDENTITY_EMAIL_LOCKED'));
+ assert.equal(await db.member.count({where:{email:other}}),0,'no account created for the other email');
+ const again=await signupWithCi(`ci-${tag}@rejoin.test.invalid`,ci);
  assert.notEqual(again.id,first.id);assert.equal(again.identity_hash,ci);assert.equal(again.rejoined_from,first.id,'matched by CI');
 });
 
