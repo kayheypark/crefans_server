@@ -4667,3 +4667,11 @@ Docker실로그1시간(각tail3000상한,실API142행/worker600행으로상한�
 - 운영 미배포.
 
 - 2026-12-11 콩 → 네이버페이 포인트 교환. 신청은 즉시 접수, 신청 시각(KST)의 다음 영업일 같은 시각부터 수기 지급. 회원에게 신청 전 예상·내역의 확정 가능 시각, 운영자에게 가능 시각 안내. 지급 트랜잭션 안에서 조기 지급 409, 반려·콩 반환 유지. 격리 DB·달력 테스트 2/2. 2026~2027 월력요항 가공 자료 https://holidays.hyunbin.page/basic.json (2026-12-11 확인). 임시공휴일 지정 시 및 2028년 전 달력 갱신 필요, 미지원 연도 신청은 차감 없이 보류.
+
+## 2026-12-12 실명인증(CI) 1명당 이메일 1개
+- 요청: "본인 인증하고 이메일만 바꿔 가입하는 사람들 … 실명 인증 한 명당 이메일 여러 개 가입 못하도록".
+- 확인: 활성 계정끼리는 이미 members.identity_hash @unique + 가입/인증 시 IDENTITY_IN_USE로 막혀 있음(KCP·이니시스 모두 PortOne customer.ci를 HMAC). 남은 경로는 11/24 결정(탈퇴 시 CI 해제→재가입 허용)으로 **탈퇴 후 다른 이메일로 재가입**.
+- 변경(dev 23c65a6): member-rejoin.ts `assertCiEmail` — 같은 CI의 탈퇴 계정이 있으면 그 계정들의 released_email 중 하나로만 가입 가능, 아니면 409 IDENTITY_EMAIL_LOCKED. 가입(auth.service signup tx)과 기존 계정 본인인증 연결(identity-provider MEMBER_VERIFY) 두 곳에 적용. 같은 이메일 재가입은 11/24 결정대로 허용.
+- 한계: 콘솔 완전삭제·30일 파기(member-purge)가 released_identity_hash를 지우므로 그 뒤에는 다른 이메일 가입이 다시 가능. 영구 차단은 CI 해시 장기 보관이 필요해 처리방침 보관기간과 충돌 가능 → 사용자 결정 필요. KCP 이전 휴대폰 확인(OCTOMO)만으로 가입한 계정은 CI가 없어 대상 아님.
+- 검증: tests/platform-member-rejoin 5/5(다른 이메일 거절·계정 미생성·예전 이메일 재가입), 검사 비활성화 대조 시 1 fail. platform-kcp-signup 1/1, member-identity-link 1/1. platform-signup-mode 2 pass/5 fail은 수정 전 기준선과 동일(기존 문제). 재가입 테스트 pass 설정의 OCTOMO 키 제거(KCP 이후 정책과 맞춤, 수정 전엔 첫 가입부터 실패). MEMBER_VERIFY 쪽 차단은 전용 테스트 없음.
+- 배포: dev 서버 배포 실패 0(deploy-logs/20261212-101331.log), api 컨테이너 dist에 IDENTITY_EMAIL_LOCKED 포함 확인. prod 브랜치 반영·운영 배포 안 함(prod 브랜치 push가 권한에서 막힘, 사용자 승인 필요). 운영 DB 실제 사례 집계도 운영 접속 권한이 막혀 미실행.
